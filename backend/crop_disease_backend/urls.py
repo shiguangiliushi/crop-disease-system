@@ -90,6 +90,8 @@ AdminHealthView = import_view('api.views_system_health', 'AdminHealthView')
 # 第 448 批：数据一致性对账 + 定时任务状态（都只读，仅全权管理员）
 AdminConsistencyView = import_view('api.views_consistency', 'AdminConsistencyView')
 AdminTaskStatusView = import_view('api.views_consistency', 'AdminTaskStatusView')
+# 第 450 批：识别置信度阈值（管理端在线调整 + 审计）
+AdminThresholdView = import_view('api.views_thresholds', 'AdminThresholdView')
 # 第 179 批：权限矩阵（给"开通编辑员"对话框用，与自查命令同一份数据）
 AdminRoleMatrixView = import_view('api.views_role_matrix', 'AdminRoleMatrixView')
 # 第 149 批：控制台的评论管理（全局列表 + 软删/硬删/批量软删）
@@ -456,6 +458,7 @@ api_urlpatterns = [
     path('admin/health/', AdminHealthView.as_view(), name='admin-health'),
     path('admin/consistency/', AdminConsistencyView.as_view(), name='admin-consistency'),
     path('admin/task-status/', AdminTaskStatusView.as_view(), name='admin-task-status'),
+    path('admin/thresholds/', AdminThresholdView.as_view(), name='admin-thresholds'),
     path('admin/role-matrix/', AdminRoleMatrixView.as_view(), name='admin-role-matrix'),
     # 第 172 批：控制台「识别记录」—— 跨用户看识别历史（USER_ADMIN 能力；
     # 删除不可逆，仅全权管理员）。注意路径与农户端的 `history/` 不是一回事：

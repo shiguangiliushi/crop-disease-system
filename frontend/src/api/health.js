@@ -12,7 +12,7 @@ export function fetchSystemHealth() {
   return http.get('/admin/health/').then((res) => res.data);
 }
 
-export default { fetchSystemHealth, fetchConsistency, fetchTaskStatus };
+export default { fetchSystemHealth, fetchConsistency, fetchTaskStatus, fetchThresholds, saveThresholds };
 /**
  * 数据一致性对账（第 448 批）
  *
@@ -32,4 +32,18 @@ export function fetchConsistency() {
  */
 export function fetchTaskStatus() {
   return http.get('/admin/task-status/').then((res) => res.data);
+}
+/**
+ * 置信度阈值（第 450 批）
+ *
+ * `GET` 返回 39 个模型类别与当前生效值（`is_custom=false` 表示用全局默认）；
+ * `PUT` 提交整表，后端只处理与库里不同的项，并写一条审计日志。
+ * 阈值**只影响响应里的 `low_confidence` 标记**，不会丢弃识别结果。
+ */
+export function fetchThresholds() {
+  return http.get('/admin/thresholds/').then((res) => res.data);
+}
+
+export function saveThresholds(items) {
+  return http.put('/admin/thresholds/', { items }).then((res) => res.data);
 }

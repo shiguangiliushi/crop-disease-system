@@ -931,3 +931,4 @@ from . import models_token  # noqa: E402,F401
 # 收集器就不知道有这张表；而"删游客账号"正是本功能唯一的清理路径，
 # 一旦漏级联，prune_guests 会在 COMMIT 处报 FOREIGN KEY constraint failed。
 from . import models_guest  # noqa: E402,F401
+from . import models_threshold  # noqa: E402,F401  第 450 批：置信度阈值

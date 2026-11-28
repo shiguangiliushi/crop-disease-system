@@ -1120,6 +1120,14 @@ class DetectView(APIView):
                             '[detect] 作物约束不匹配：用户选 %r，模型指向 %r（%s）',
                             crop_hint, model_crop, disease_identifier)
 
+                    # 第 450 批：按类别取最小置信度，算出"低置信"标记。
+                    # 健康/无叶片这两个合成结果不参与（它们是"没病/没叶"，不是病害概率）。
+                    if disease_identifier in ('healthy_plant', 'no_leaf'):
+                        _threshold_info = {'threshold': None, 'low_confidence': False}
+                    else:
+                        from . import thresholds as _thresholds
+                        _threshold_info = _thresholds.describe(disease_identifier, confidence)
+
                     # 构建返回结果
                     detection_result = {
                         'disease': disease_name,
@@ -1131,6 +1139,10 @@ class DetectView(APIView):
                         # 检索匹配不到任何词条，助手永远答"词条未收录"。
                         'identifier': disease_identifier,
                         'confidence': confidence,
+                        #: 第 450 批：本次类别的最小置信度与"低置信"标记。
+                        #: 阈值只影响标注，不丢结果（见 api/thresholds.py 的说明）。
+                        'threshold': _threshold_info['threshold'],
+                        'low_confidence': _threshold_info['low_confidence'],
                         'description': description,
                         'description_en': description_en,
                         'prevention': prevention,

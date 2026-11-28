@@ -300,6 +300,15 @@
                   <i class="bi bi-info-circle"></i> {{ t('detect.confidenceHint') }}
                 </p>
 
+                <!-- 第 450 批：该病害配置了复核阈值且本次低于它 —— 结果照常给出，
+                     但明确提示"先人工核对再决定用药"（农业场景答错药是事故）。 -->
+                <p v-if="disease.low_confidence" class="low-confidence-note">
+                  <i class="bi bi-exclamation-triangle-fill"></i>
+                  {{ t('detect.lowConfidenceNote', {
+                    threshold: Math.round((disease.threshold || 0) * 100),
+                  }) }}
+                </p>
+
                 <!-- 第 194 批：追问入口。
                      放在"置信度说明"之后、"症状"之前 —— 这是用户看完识别结论、
                      自然产生"那怎么办"的位置；再往下放就会被长正文淹没。
@@ -2367,6 +2376,20 @@ textarea.form-control {
   font-size: var(--font-size-xs, 13px);
   color: var(--ink-500, #78897f);
 }
+/* 第 450 批：低置信提示条 */
+.low-confidence-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin: 8px 0 0;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: #fff7e6;
+  border: 1px solid #ffe0a3;
+  color: #8a5a00;
+  font-size: 13px;
+}
+
 </style>
 
 

@@ -250,6 +250,49 @@
       </div>
     </section>
 
+    <!-- 第 450 批：置信度阈值（39 类，可在线调整；只影响"低置信"标记，不丢结果） -->
+    <section v-if="thresholdData" class="panel-card">
+      <h3 class="panel-title">
+        <span>{{ t('health.thresholdTitle') }}</span>
+        <span class="panel-count">{{ t('health.thresholdHint', { value: thresholdData.default }) }}</span>
+      </h3>
+      <div class="threshold-actions">
+        <el-button type="primary" size="small" :loading="thresholdSaving" @click="saveThresholdsNow">
+          {{ t('health.thresholdSave') }}
+        </el-button>
+        <span class="threshold-tip">{{ t('health.thresholdTip') }}</span>
+      </div>
+      <el-table :data="thresholdData.items" size="small" max-height="340" class="threshold-table">
+        <el-table-column :label="t('health.thresholdColClass')" prop="label" min-width="220">
+          <template #default="{ row }">
+            <span class="threshold-label">{{ row.label }}</span>
+            <el-tag v-if="row.is_custom" size="small" type="warning" effect="plain" class="threshold-custom">
+              {{ t('health.thresholdCustom') }}
+            </el-tag>
+            <el-tag v-if="row.orphan" size="small" type="info" effect="plain" class="threshold-custom">
+              {{ t('health.thresholdOrphan') }}
+            </el-tag>
+          </template>
+        </el-table-column>
+        <el-table-column :label="t('health.thresholdColValue')" width="170">
+          <template #default="{ row }">
+            <el-input-number
+              v-model="thresholdDraft[row.identifier]"
+              :min="0" :max="1" :step="0.05" :precision="2"
+              size="small" controls-position="right" style="width: 118px"
+            />
+          </template>
+        </el-table-column>
+        <el-table-column :label="t('health.thresholdColReset')" width="110">
+          <template #default="{ row }">
+            <el-button size="small" link @click="resetThreshold(row.identifier)">
+              {{ t('health.thresholdReset') }}
+            </el-button>
+          </template>
+        </el-table-column>
+      </el-table>
+    </section>
+
     <!-- 第 448 批：定时任务状态（容器读不到宿主机 crontab，只报能验证的） -->
     <section v-if="taskStatus" class="panel-card">
       <h3 class="panel-title">
@@ -317,7 +360,7 @@
  */
 import { computed, onMounted, ref } from 'vue';
 import { ElMessage } from 'element-plus';
-import { fetchConsistency, fetchSystemHealth, fetchTaskStatus } from '@/api/health';
+import { fetchConsistency, fetchSystemHealth, fetchTaskStatus, fetchThresholds, saveThresholds } from '@/api/health';
 import { formatApiError } from '@/api/http';
 import { useI18n } from '@/i18n';
 import { formatTime } from '@/utils/date';
@@ -334,8 +377,54 @@ export default {
     const consistency = ref(null);
     const taskStatus = ref(null);
 
+    //: 第 450 批：置信度阈值（39 类，可在线调整；只影响 low_confidence 标记）
+    const thresholdData = ref(null);
+    const thresholdDraft = ref({});
+    const thresholdSaving = ref(false);
+
+    const loadThresholds = async () => {
+      try {
+        const data = await fetchThresholds();
+        thresholdData.value = data;
+        thresholdDraft.value = Object.fromEntries(
+          (data.items || []).map((item) => [item.identifier, item.min_confidence]),
+        );
+      } catch (error) {
+        //: 没有权限（内容编辑员）时静默 —— 整页健康数据照常显示
+        thresholdData.value = null;
+      }
+    };
+
+    const saveThresholdsNow = async () => {
+      if (!thresholdData.value) return;
+      thresholdSaving.value = true;
+      try {
+        const items = Object.entries(thresholdDraft.value).map(([identifier, value]) => ({
+          identifier, min_confidence: Number(value),
+        }));
+        const data = await saveThresholds(items);
+        thresholdData.value = data;
+        ElMessage.success(t('health.thresholdSaved', { count: data.changed || 0 }));
+        await loadThresholds();
+      } catch (error) {
+        ElMessage.error(formatApiError(error, t('health.thresholdSaveFailed')));
+      } finally {
+        thresholdSaving.value = false;
+      }
+    };
+
+    const resetThreshold = (identifier) => {
+      if (!thresholdData.value) return;
+      thresholdDraft.value = {
+        ...thresholdDraft.value,
+        [identifier]: thresholdData.value.default,
+      };
+    };
+
     const loadExtras = async () => {
-      const [cons, tasks] = await Promise.allSettled([fetchConsistency(), fetchTaskStatus()]);
+      const [cons, tasks] = await Promise.allSettled([
+        fetchConsistency(), fetchTaskStatus(), loadThresholds(),
+      ]);
       consistency.value = cons.status === 'fulfilled' ? cons.value : null;
       taskStatus.value = tasks.status === 'fulfilled' ? tasks.value : null;
     };
@@ -398,6 +487,7 @@ export default {
     return {
       t, loading, data, sections, alertType, overallTitle, iconOf, countOf, load,
       consistency, taskStatus, formatTime,
+      thresholdData, thresholdDraft, thresholdSaving, saveThresholdsNow, resetThreshold,
       dayClass, trendTitle,
     };
   },
@@ -661,6 +751,25 @@ export default {
   margin-left: 6px;
   font-size: 12px;
   color: var(--ink-400, #98a2b3);
+}
+
+/* 第 450 批：置信度阈值面板 */
+.threshold-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 6px 0 10px;
+}
+.threshold-tip {
+  font-size: 12px;
+  color: var(--ink-400, #98a2b3);
+}
+.threshold-label {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12.5px;
+}
+.threshold-custom {
+  margin-left: 8px;
 }
 
 </style>

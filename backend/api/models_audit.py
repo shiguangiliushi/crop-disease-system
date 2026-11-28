@@ -52,6 +52,8 @@ class AdminAuditLog(models.Model):
         #: 但 choices 里没登记 → 操作日志的"动作"列显示的是**原始标识符**，
         #: 筛选下拉里也找不到它。截图里一眼就能看见（`post.bulk_delete`）。
         ('post.bulk_delete', '批量删除帖子'),
+        # 第 450 批：管理端调整识别置信度阈值（直接影响"低置信"标记）
+        ('model.threshold_update', '调整置信度阈值'),
         ('feedback.bulk_status', '批量流转反馈状态'),
         ('feedback.bulk_delete', '批量删除反馈'),
         # 第 172 批：控制台「识别记录」页的删除（不可逆，图片文件一并删）
