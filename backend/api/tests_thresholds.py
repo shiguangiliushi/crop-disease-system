@@ -106,6 +106,53 @@ class AdminThresholdApiTests(TestCase):
         self.assertTrue(unmatched)
         self.assertTrue(all(item['label'] for item in unmatched))
 
+    def test_every_class_has_a_chinese_label(self):
+        """39 个类别**全部**要有中文名（第 456 批）。
+
+        线上反馈：阈值表里还剩 8 行是英文（`Pepper, bell · Bacterial spot`、
+        `Squash · Powdery mildew`、`Orange · Haunglongbing` …）—— 这些是词库里
+        **没有词条**的类别。模型类别固定 39 个，所以用一张内置中文名表兜底。
+
+        ⚠️ 测试库没有词库数据（`PestInfo` 为空），所以这里只断言**内置表覆盖的
+        那几类**是中文；其余类别在生产由词库提供中文，见
+        `test_labels_prefer_chinese_glossary_name`。
+        """
+        import re
+
+        from .views_thresholds import CLASS_LABELS
+
+        cjk = re.compile('[\u4e00-\u9fff]')
+        data = self.client_admin.get(URL).data
+        self.assertTrue(all(item['label'] for item in data['items']), '类别名不能为空')
+
+        from .ai_service import AIService
+
+        model_classes = set(AIService.class_names)
+        expected = [key for key in CLASS_LABELS if key in model_classes]
+        builtin = [item for item in data['items'] if item['identifier'] in CLASS_LABELS]
+        #: 内置表里还有 `healthy_plant` / `no_leaf` 这类**合成结果**（不是模型类别），
+        #: 它们不会出现在阈值表里，所以按交集算
+        self.assertEqual(len(builtin), len(expected), '内置表里的模型类别都应出现在响应里')
+        english_only = [i['identifier'] for i in builtin if not cjk.search(i['label'])]
+        self.assertEqual(english_only, [], f'内置表里的类别仍显示英文：{english_only}')
+
+
+    def test_glossary_absent_classes_use_builtin_names(self):
+        """词库没有的那几类要有明确中文名（不是拼音、不是英文）。"""
+        data = self.client_admin.get(URL).data
+        by_id = {item['identifier']: item['label'] for item in data['items']}
+        self.assertEqual(by_id['Orange___Haunglongbing_(Citrus_greening)'], '柑橘黄龙病')
+        self.assertEqual(by_id['Squash___Powdery_mildew'], '南瓜白粉病')
+        self.assertEqual(by_id['Pepper,_bell___healthy'], '健康甜椒')
+        self.assertIn('二斑叶螨', by_id['Tomato___Spider_mites Two-spotted_spider_mite'])
+
+    def test_label_en_never_duplicates_label(self):
+        """副行只在"和主行不同"时才给 —— 否则页面会看到两遍同样的英文。"""
+        data = self.client_admin.get(URL).data
+        for item in data['items']:
+            if item['label_en']:
+                self.assertNotEqual(item['label_en'], item['label'], item['identifier'])
+
     def test_put_sets_value_and_takes_effect_immediately(self):
         resp = self.client_admin.put(
             URL, {'items': [{'identifier': 'Tomato___Late_blight', 'min_confidence': 0.55}]},

@@ -34,12 +34,32 @@ from .capabilities import is_full_admin
 from .models_threshold import ModelThreshold
 
 
-#: 模型里有、但词库里没有的"非病害"类别（不是病，给个中文名更好认）
-EXTRA_LABELS = {
+#: 模型类别 → 中文名（第 456 批补全）。
+#:
+#: 词库（`PestInfo`）只有 38 条，模型有 39 类 —— 差额那几类（甜椒、南瓜、柑橘、
+#: 葡萄 Esca/叶枯、玉米灰斑、番茄二斑叶螨…）在词库里没有词条，于是界面只能显示
+#: `Pepper, bell · Bacterial spot` 这种英文，管理员认不出。
+#:
+#: 模型类别是**固定的 39 个**，所以这里直接给全量中文名做兜底：
+#: 词库有词条的优先用词条名（改词条即生效），没有的用这张表，再没有才退回英文。
+CLASS_LABELS = {
+    # 非病害
     'Background_without_leaves': '背景（无叶片）',
     'healthy_plant': '未检出病斑（健康）',
     'no_leaf': '没有识别到叶片',
+    # 词库里没有的病害 / 健康类
+    'Corn___Cercospora_leaf_spot Gray_leaf_spot': '玉米灰斑病（尾孢菌叶斑病）',
+    'Grape___Esca_(Black_Measles)': '葡萄埃斯卡病（黑麻疹）',
+    'Grape___Leaf_blight_(Isariopsis_Leaf_Spot)': '葡萄叶枯病（坐壳孢叶斑）',
+    'Orange___Haunglongbing_(Citrus_greening)': '柑橘黄龙病',
+    'Pepper,_bell___Bacterial_spot': '甜椒细菌性斑点病',
+    'Pepper,_bell___healthy': '健康甜椒',
+    'Squash___Powdery_mildew': '南瓜白粉病',
+    'Tomato___Spider_mites Two-spotted_spider_mite': '番茄二斑叶螨（红蜘蛛）',
 }
+
+#: 兼容旧名字（本批之前叫 EXTRA_LABELS）
+EXTRA_LABELS = CLASS_LABELS
 
 
 def _label(identifier: str) -> str:
@@ -94,10 +114,14 @@ def _payload() -> dict:
         row = stored.get(identifier)
         items.append({
             'identifier': identifier,
-            'label': (EXTRA_LABELS.get(identifier)
-                      or labels.get(identifier)
+            #: 优先级：**词库**（改词条即生效）→ 内置表 → 英文类名
+            'label': (labels.get(identifier)
+                      or CLASS_LABELS.get(identifier)
                       or _label(identifier)),
-            'label_en': _label(identifier),
+            #: 副行只在"和主行不一样"时才有意义（否则页面上会看到两遍同样的英文）
+            'label_en': _label(identifier) if (
+                labels.get(identifier) or CLASS_LABELS.get(identifier)
+            ) else '',
             'min_confidence': round(row.min_confidence if row else default, 4),
             'is_custom': row is not None,
             'note': row.note if row else '',
@@ -108,10 +132,12 @@ def _payload() -> dict:
         if identifier not in AIService.class_names:
             items.append({
                 'identifier': identifier,
-                'label': (EXTRA_LABELS.get(identifier)
-                          or labels.get(identifier)
+                'label': (labels.get(identifier)
+                          or CLASS_LABELS.get(identifier)
                           or _label(identifier)),
-                'label_en': _label(identifier),
+                'label_en': _label(identifier) if (
+                    labels.get(identifier) or CLASS_LABELS.get(identifier)
+                ) else '',
                 'min_confidence': round(row.min_confidence, 4),
                 'is_custom': True,
                 'note': row.note,
