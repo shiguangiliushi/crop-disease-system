@@ -15,6 +15,10 @@
       </div>
       <div class="admin-hero-actions">
         <!--: 第 225 批（P2-8）：按**当前筛选**导出 CSV（后端复用同一套 get_queryset） -->
+        <!-- 第 451 批：导出待训练集（zip：manifest.csv + images/），供复训/误判分析 -->
+        <el-button plain :loading="exportingTraining" @click="exportTraining">
+          <i class="fas fa-box-archive"></i> {{ t('feedbackAdmin.exportTraining') }}
+        </el-button>
         <el-button plain :loading="exporting" @click="exportCsv">
           <i class="fas fa-file-csv"></i> {{ t('feedbackAdmin.exportCsv') }}
         </el-button>
@@ -516,7 +520,7 @@
  */
 import { computed, ref, watch } from 'vue';
 import { ElMessage, ElMessageBox } from 'element-plus';
-import { exportFeedbackCsv, fetchFeedbackStats, verifyFeedbackSample, bulkVerifyFeedbackSamples, fetchMyFeedback, replyFeedback, deleteFeedback, bulkDeleteFeedback, bulkUpdateFeedbackStatus } from '@/api/feedback';
+import { exportFeedbackCsv, exportTrainingSet, fetchFeedbackStats, verifyFeedbackSample, bulkVerifyFeedbackSamples, fetchMyFeedback, replyFeedback, deleteFeedback, bulkDeleteFeedback, bulkUpdateFeedbackStatus } from '@/api/feedback';
 import { formatApiError } from '@/api/http';
 import { formatTime } from '@/utils/date';
 import { useI18n } from '@/i18n';  // 第 67 批：多语言
@@ -649,6 +653,8 @@ export default {
 
     // ═══ 第 225 批（P2-8 / P2-9 / P2-10）═════════════════════════════════
     const exporting = ref(false);
+    //: 第 451 批：待训练集导出（独立 loading，避免和 CSV 导出互相禁用）
+    const exportingTraining = ref(false);
 
     /** 有没有生效中的筛选 —— 空态要能区分"本来就没数据"和"被筛掉了" */
     /**
@@ -706,6 +712,34 @@ export default {
         ElMessage.error(formatApiError(error, t('feedbackAdmin.exportFailed')));
       } finally {
         exporting.value = false;
+      }
+    };
+
+    /**
+     * 导出待训练集（第 451 批）
+     *
+     * 与 CSV 导出的区别：这个导的是**可训练的样本**（用户纠错 + 管理员确认），
+     * 产物是 zip（图片 + manifest），不是当前筛选的列表。所以它**不跟随筛选**，
+     * 只按「样本状态」可选 —— 免得管理员以为"导出的是我筛出来的那些"。
+     */
+    const exportTraining = async () => {
+      exportingTraining.value = true;
+      try {
+        const response = await exportTrainingSet({ verify_status: 'confirmed' });
+        const blob = new Blob([response.data], { type: 'application/zip' });
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = `training-set-${new Date().toISOString().slice(0, 10).replace(/-/g, '')}.zip`;
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        URL.revokeObjectURL(url);
+        ElMessage.success(t('feedbackAdmin.exportTrainingOk'));
+      } catch (error) {
+        ElMessage.error(formatApiError(error, t('feedbackAdmin.exportFailed')));
+      } finally {
+        exportingTraining.value = false;
       }
     };
 
@@ -1035,7 +1069,7 @@ export default {
       filterByStatus,
       //: 第 224 批：样本确认/排除 + 日期区间 + 统计联动
       dateRange, verifyingId, verifyLabel, verifyTagType, changeSample, bulkChangeSamples,
-      exporting, exportCsv, hasActiveFilter, clearFilters, replyTemplates, applyTemplate,
+      exporting, exportCsv, exportingTraining, exportTraining, hasActiveFilter, clearFilters, replyTemplates, applyTemplate,
       formatDetection,
       t,
       items,

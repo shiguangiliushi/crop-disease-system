@@ -54,6 +54,8 @@ class AdminAuditLog(models.Model):
         ('post.bulk_delete', '批量删除帖子'),
         # 第 450 批：管理端调整识别置信度阈值（直接影响"低置信"标记）
         ('model.threshold_update', '调整置信度阈值'),
+        # 第 451 批：导出待训练集（含用户图片，属于数据外带，必须留痕）
+        ('feedback.export_training', '导出待训练集'),
         ('feedback.bulk_status', '批量流转反馈状态'),
         ('feedback.bulk_delete', '批量删除反馈'),
         # 第 172 批：控制台「识别记录」页的删除（不可逆，图片文件一并删）

@@ -259,7 +259,9 @@ api_urlpatterns = [
     path('feedback/<int:pk>/reply/', FeedbackView.as_view({'post': 'reply'}), name='feedback-reply'),
     #: ⚠️ 第 224 批：同样**必须手写**（`@action` 不会自动生成路由，上面两处注释已提醒过）。
     #: 第 225 批（P2-8）：按当前筛选导出 CSV。同样是**手写**路由。
-    path('feedback/export-csv/', FeedbackView.as_view({'get': 'export_csv'}),
+    path('feedback/training-export/', FeedbackView.as_view({'get': 'training_export'}),
+    name='feedback-training-export'),
+path('feedback/export-csv/', FeedbackView.as_view({'get': 'export_csv'}),
          name='feedback-export-csv'),
     #: 统计：四张卡改成一次请求，并且跟随当前筛选。
     path('feedback/stats/', FeedbackView.as_view({'get': 'stats'}), name='feedback-stats'),

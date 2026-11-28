@@ -1829,6 +1829,72 @@ class FeedbackView(viewsets.ModelViewSet):
                     min(queryset.count(), 5000))
         return response
 
+    @action(detail=False, methods=['get'], url_path='training-export',
+            permission_classes=[IsFeedbackEditor])
+    def training_export(self, request):
+        """导出**待训练集**（第 451 批）：把 `export_feedback_dataset` 的产物打成 zip。
+
+        ⚠️ **不重写一遍取样逻辑** —— 管理命令 `export_feedback_dataset` 早就实现了
+        挑选规则、整图框标签、`dataset.yaml`、以及导出后打 `exported_at`（增量导出）。
+        界面上再写一份，两边的"什么算样本"迟早不一致，而这类不一致最难发现
+        （导出的数据看着正常，只是少了几条 / 多了几条）。
+
+        所以这里只做三件事：调用命令 → 把输出目录打包 → 写审计日志。
+        """
+        import io
+        import os
+        import tempfile
+        import zipfile
+        from datetime import datetime
+
+        from django.core.management import call_command
+        from django.http import HttpResponse
+
+        from .audit import log_admin_action
+
+        verify = (request.query_params.get('verify_status') or 'confirmed').strip().lower()
+
+        buffer = io.BytesIO()
+        with tempfile.TemporaryDirectory() as tmp:
+            out_dir = os.path.join(tmp, 'dataset')
+            args = ['export_feedback_dataset', '--out', out_dir, '--mark-exported']
+            if verify in ('pending', 'all'):
+                args.append('--include-pending')
+
+            log = io.StringIO()
+            try:
+                call_command(*args, stdout=log, stderr=log)
+            except Exception as exc:  # noqa: BLE001 - 命令失败要如实告诉前端
+                logger.error('导出训练集失败: %s', exc, exc_info=True)
+                return Response({'detail': '导出训练集失败，请查看服务端日志'},
+                                status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+
+            exported = 0
+            with zipfile.ZipFile(buffer, 'w', zipfile.ZIP_DEFLATED) as archive:
+                for root, _dirs, files in os.walk(out_dir):
+                    for name in files:
+                        full = os.path.join(root, name)
+                        archive.write(full, os.path.relpath(full, out_dir))
+                        if os.path.relpath(full, out_dir).startswith('images' + os.sep):
+                            exported += 1
+                archive.writestr('export-log.txt', log.getvalue())
+
+        log_admin_action(
+            actor=request.user, action='feedback.export_training',
+            target_type='feedback', target_id='',
+            target_repr='待训练集导出',
+            detail=f'verify_status={verify} 图片={exported}',
+            request=request,
+        )
+        logger.info('导出训练集 by=%s verify=%s 图片=%s',
+                    request.user.username, verify, exported)
+
+        response = HttpResponse(buffer.getvalue(), content_type='application/zip')
+        response['Content-Disposition'] = (
+            'attachment; filename="training-set-%s.zip"' % datetime.now().strftime('%Y%m%d')
+        )
+        return response
+
     @action(detail=False, methods=['get'], url_path='stats',
             permission_classes=[IsFeedbackEditor])
     def stats(self, request):

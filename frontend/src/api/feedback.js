@@ -151,4 +151,14 @@ export default {
   fetchFeedbackStats,
   verifyFeedbackSample,
   bulkVerifyFeedbackSamples,
+  exportTrainingSet,
 };
+/**
+ * 导出**待训练集** zip（第 451 批）：`manifest.csv` + `images/`。
+ *
+ * 口径与 `Feedback.is_trainable` 一致（识别纠错 + 用户说错了 + 给了正确类别）；
+ * 默认只导管理员确认过的样本，`{ verify_status: 'all' }` 可放开。
+ */
+export async function exportTrainingSet(params = {}) {
+  return http.get('/feedback/training-export/', { params, responseType: 'blob' });
+}

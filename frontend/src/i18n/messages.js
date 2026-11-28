@@ -1466,6 +1466,8 @@ export const zhCN = {
     dateRange: '时间范围',
     // ── 第 225 批（P2-7 / P2-8 / P2-9 / P2-10）──
     exportCsv: '导出 CSV',
+    exportTraining: '导出训练集',
+    exportTrainingOk: '训练集已导出（zip：manifest.csv + images/）',
     exported: '已开始下载',
     exportedCount: '已导出 {count} 条（当前筛选结果），可用 Excel 打开',
     exportFailed: '导出失败',
@@ -4947,6 +4949,8 @@ export const en = {
     filterVerifyStatus: 'Sample status',
     dateRange: 'Date range',
     exportCsv: 'Export CSV',
+    exportTraining: 'Export training set',
+    exportTrainingOk: 'Training set exported (zip: manifest.csv + images/)',
     exported: 'Download started',
     exportedCount: 'Exported {count} rows (current filter)',
     exportFailed: 'Export failed',
