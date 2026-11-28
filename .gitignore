@@ -108,3 +108,7 @@ _tmp_logs/
 backend/media/detection_history/202601/
 backend/media/feedback_images/shot.png
 backend/media/pest_images/open.png
+
+# 本机临时补丁脚本（第 451 批误提交过一次）
+.git_*.py
+backend/.git_*.py
