@@ -174,6 +174,87 @@
       <p v-else class="empty-line">{{ t('assistantAdmin.uselessEmpty') }}</p>
     </section>
 
+    <!-- 第 458 批：最近问答 —— 点一行看它调了哪个工具、成不成、多久 -->
+    <section class="panel">
+      <header class="panel-head">
+        <h2>{{ t('assistantAdmin.turnsTitle') }}</h2>
+        <div class="turns-filters">
+          <el-checkbox v-model="onlyFailed" :label="t('assistantAdmin.turnsOnlyFailed')"
+                       @change="loadTurns" />
+        </div>
+      </header>
+      <el-table v-if="turns.length" :data="turns" size="small" row-key="id"
+                class="admin-table" @row-click="openTurn">
+        <el-table-column :label="t('assistantAdmin.turnsColTime')" width="150">
+          <template #default="{ row }">{{ formatTime(row.created_at, 'MM-DD HH:mm') }}</template>
+        </el-table-column>
+        <el-table-column :label="t('assistantAdmin.turnsColQuestion')" min-width="240">
+          <template #default="{ row }">
+            <span class="turn-question">{{ row.question }}</span>
+            <el-tag v-if="row.degraded" size="small" type="warning" effect="plain" class="turn-tag">
+              {{ row.degrade_reason || t('assistantAdmin.turnsDegraded') }}
+            </el-tag>
+          </template>
+        </el-table-column>
+        <el-table-column :label="t('assistantAdmin.turnsColTools')" width="210">
+          <template #default="{ row }">
+            <span v-if="row.tool_names.length" class="turn-tools">
+              {{ row.tool_names.join(', ') }}
+            </span>
+            <span v-else class="muted">{{ t('assistantAdmin.turnsNoTools') }}</span>
+            <el-tag v-if="row.failed_tools.length" size="small" type="danger" effect="plain">
+              {{ t('assistantAdmin.turnsFailed', { count: row.failed_tools.length }) }}
+            </el-tag>
+          </template>
+        </el-table-column>
+        <el-table-column :label="t('assistantAdmin.turnsColLatency')" width="100">
+          <template #default="{ row }">{{ row.latency_ms }} ms</template>
+        </el-table-column>
+      </el-table>
+      <p v-else class="empty-line">{{ t('assistantAdmin.turnsEmpty') }}</p>
+    </section>
+
+    <el-drawer v-model="turnDrawer" size="560px" :title="t('assistantAdmin.turnDetailTitle')">
+      <template v-if="turnDetail">
+        <el-descriptions :column="1" border size="small">
+          <el-descriptions-item :label="t('assistantAdmin.turnsColQuestion')">
+            {{ turnDetail.question }}
+          </el-descriptions-item>
+          <el-descriptions-item :label="t('assistantAdmin.turnDetailIntent')">
+            {{ turnDetail.intent || '—' }}
+          </el-descriptions-item>
+          <el-descriptions-item :label="t('assistantAdmin.turnDetailModel')">
+            {{ turnDetail.model || '—' }}
+          </el-descriptions-item>
+          <el-descriptions-item :label="t('assistantAdmin.turnsColLatency')">
+            {{ turnDetail.latency_ms }} ms
+          </el-descriptions-item>
+          <el-descriptions-item v-if="turnDetail.degraded"
+                                :label="t('assistantAdmin.turnDetailDegrade')">
+            {{ turnDetail.degrade_reason || '—' }}
+          </el-descriptions-item>
+        </el-descriptions>
+
+        <h4 class="drawer-subtitle">{{ t('assistantAdmin.turnDetailTools') }}</h4>
+        <el-table v-if="turnDetail.tool_calls.length" :data="turnDetail.tool_calls" size="small">
+          <el-table-column prop="name" :label="t('assistantAdmin.turnDetailToolName')" min-width="180" />
+          <el-table-column :label="t('assistantAdmin.turnDetailToolOk')" width="90">
+            <template #default="{ row }">
+              <el-tag size="small" :type="row.ok ? 'success' : 'danger'" effect="plain">
+                {{ row.ok ? 'OK' : 'FAIL' }}
+              </el-tag>
+            </template>
+          </el-table-column>
+          <el-table-column prop="ms" :label="t('assistantAdmin.turnsColLatency')" width="90" />
+          <el-table-column prop="error" :label="t('assistantAdmin.turnDetailToolError')" min-width="140" />
+        </el-table>
+        <p v-else class="empty-line">{{ t('assistantAdmin.turnsNoTools') }}</p>
+
+        <h4 class="drawer-subtitle">{{ t('assistantAdmin.turnDetailAnswer') }}</h4>
+        <pre class="turn-answer">{{ turnDetail.answer }}</pre>
+      </template>
+    </el-drawer>
+
     <!-- 五、被引用最多的词条：哪几条语料在撑回答 -->
     <section class="panel">
       <header class="panel-head">
@@ -206,9 +287,10 @@
  *   · 空白日也画（后端补齐）：缺日会让折线/柱状把两个有数据的日子连成一条假趋势。
  */
 import { computed, onMounted, ref } from 'vue';
-import { fetchAssistantStats } from '@/api/assistantAdmin';
+import { fetchAssistantTurn, fetchAssistantStats, fetchAssistantTurns } from '@/api/assistantAdmin';
 import { formatApiError } from '@/api/http';
 import { formatTime } from '@/utils/date';
+import { ElMessage } from 'element-plus';
 import { useI18n } from '@/i18n';
 
 const { t, locale } = useI18n();
@@ -231,6 +313,34 @@ const suggestedEntries = computed(() => data.value?.gaps?.suggested_entries ?? [
 const useless = computed(() => data.value?.gaps?.useless ?? []);
 const sources = computed(() => data.value?.top_sources ?? []);
 const tokenTotal = computed(() => totals.value.tokens.prompt + totals.value.tokens.completion);
+
+// ══ 第 458 批：最近问答（单轮下钻）═══════════════════════════════════════
+const turns = ref([]);
+const onlyFailed = ref(false);
+const turnDrawer = ref(false);
+const turnDetail = ref(null);
+
+const loadTurns = async () => {
+  try {
+    const data = await fetchAssistantTurns({
+      days: days.value, failed: onlyFailed.value ? 1 : undefined, page_size: 20,
+    });
+    turns.value = data.results || [];
+  } catch (error) {
+    turns.value = [];
+  }
+};
+
+const openTurn = async (row) => {
+  turnDrawer.value = true;
+  turnDetail.value = null;
+  try {
+    turnDetail.value = await fetchAssistantTurn(row.id);
+  } catch (error) {
+    ElMessage.error(formatApiError(error, t('assistantAdmin.turnDetailFailed')));
+    turnDrawer.value = false;
+  }
+};
 
 /** 回答语言分布：把后端给的 `{zh: 43, en: 4}` 变成"中文 43 / English 4" */
 const langRows = computed(() => {
@@ -277,6 +387,7 @@ const percent = (value) => `${((Number(value) || 0) * 100).toFixed(1)}%`;
 const load = async () => {
   loading.value = true;
   errorMessage.value = '';
+  loadTurns();
   try {
     data.value = await fetchAssistantStats(days.value);
   } catch (error) {

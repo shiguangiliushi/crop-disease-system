@@ -46,6 +46,7 @@ from rest_framework.views import APIView
 from .capabilities import is_full_admin
 from .models import PestInfo
 from .models_assistant import AssistantMessage
+from .models_assistant_ops import OpsAssistantTurn  # 第 458 批：问答明细
 
 logger = logging.getLogger(__name__)
 
@@ -418,3 +419,113 @@ class AdminAssistantStatsView(APIView):
             'top_sources': _top_sources(answers),
         }
         return Response(payload)
+
+
+# ══════════════════════════════════════════════════════════════════════
+# 第 458 批：问答明细（列表 + 详情）
+# ----------------------------------------------------------------------
+# 起因：外部实测说"对话记录、工具调用明细没看到"。其实 `OpsAssistantTurn`
+# 一直在存（question/answer/intent/tool_calls/degraded/degrade_reason/latency/
+# usage/model），只是管理端只给聚合数字，没有单轮下钻。
+#
+# ⚠️ `tool_calls` 里**只有 name/ok/ms/error**，没有返回值 —— 这是刻意的
+#    （见 `models_assistant_ops` 的注释：返回值含部署细节，落库会扩大泄露面）。
+#    所以详情页能回答"调了什么、成不成、多久"，不能回答"返回了什么"。
+# ══════════════════════════════════════════════════════════════════════
+
+ANSWER_SNIPPET = 160
+
+
+def _turn_payload(row, *, detail: bool = False) -> dict:
+    """一条问答的展示载荷。列表只要摘要，详情给全量 `tool_calls`。"""
+    tools = row.tool_calls or []
+    data = {
+        'id': row.id,
+        'question': row.question,
+        'answer_snippet': (row.answer or '')[:ANSWER_SNIPPET],
+        'intent': row.intent,
+        'degraded': row.degraded,
+        'degrade_reason': row.degrade_reason,
+        'verified': row.verified,
+        'latency_ms': row.latency_ms,
+        'model': row.model,
+        'created_at': row.created_at,
+        'tool_count': len(tools),
+        'tool_names': [item.get('name') for item in tools if isinstance(item, dict)],
+        'failed_tools': [
+            item.get('name') for item in tools
+            if isinstance(item, dict) and not item.get('ok')
+        ],
+        'user': getattr(row.user, 'username', '') if row.user_id else '',
+    }
+    if detail:
+        data['answer'] = row.answer
+        data['tool_calls'] = tools
+        data['usage'] = row.usage or {}
+    return data
+
+
+class AdminAssistantTurnListView(APIView):
+    """`GET /api/admin/assistant/turns/?days=7&degraded=1&page=1&page_size=20`"""
+
+    permission_classes = [permissions.IsAuthenticated]
+
+    @extend_schema(responses={200: OpenApiTypes.OBJECT})
+    def get(self, request):
+        if not is_full_admin(request.user):
+            return Response({'detail': '仅全权管理员可查看助手问答明细'},
+                            status=status.HTTP_403_FORBIDDEN)
+
+        days = _days_from(request)
+        queryset = OpsAssistantTurn.objects.select_related('user').filter(
+            created_at__gte=timezone.now() - timedelta(days=days),
+        )
+
+        degraded_param = (request.query_params.get('degraded') or '').strip().lower()
+        if degraded_param in ('1', 'true', 'yes'):
+            queryset = queryset.filter(degraded=True)
+        elif degraded_param in ('0', 'false', 'no'):
+            queryset = queryset.filter(degraded=False)
+
+        #: 失败工具筛选：`?failed=1` 只看"有工具报错"的轮次 —— 排查时最常用
+        if (request.query_params.get('failed') or '').strip().lower() in ('1', 'true', 'yes'):
+            queryset = [row for row in queryset[:500]
+                        if any(not item.get('ok') for item in (row.tool_calls or [])
+                               if isinstance(item, dict))]
+
+        try:
+            page = max(1, int(request.query_params.get('page') or 1))
+        except (TypeError, ValueError):
+            page = 1
+        try:
+            page_size = min(100, max(1, int(request.query_params.get('page_size') or 20)))
+        except (TypeError, ValueError):
+            page_size = 20
+
+        total = len(queryset) if isinstance(queryset, list) else queryset.count()
+        rows = (queryset[(page - 1) * page_size: page * page_size]
+                if isinstance(queryset, list)
+                else queryset[(page - 1) * page_size: page * page_size])
+        return Response({
+            'count': total,
+            'page': page,
+            'page_size': page_size,
+            'results': [_turn_payload(row) for row in rows],
+        })
+
+
+class AdminAssistantTurnDetailView(APIView):
+    """`GET /api/admin/assistant/turns/<id>/` —— 单轮明细（含 tool_calls 全量）"""
+
+    permission_classes = [permissions.IsAuthenticated]
+
+    @extend_schema(responses={200: OpenApiTypes.OBJECT})
+    def get(self, request, turn_id: int):
+        if not is_full_admin(request.user):
+            return Response({'detail': '仅全权管理员可查看助手问答明细'},
+                            status=status.HTTP_403_FORBIDDEN)
+        row = OpsAssistantTurn.objects.select_related('user').filter(pk=turn_id).first()
+        if row is None:
+            return Response({'detail': '这条问答不存在（可能已被清理）'},
+                            status=status.HTTP_404_NOT_FOUND)
+        return Response(_turn_payload(row, detail=True))

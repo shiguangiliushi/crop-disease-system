@@ -1,0 +1,88 @@
+"""助手问答明细（第 458 批）的接口测试。
+
+## 为什么要有这两个接口
+
+外部实测说"对话记录、工具调用明细没看到" —— 数据一直在 `OpsAssistantTurn`，
+但管理端只给聚合数字（周趋势、降级率），没有单轮下钻。所以缺的是**展示**，不是存储。
+
+## 口径要点
+
+- `tool_calls` 里只有 `name/ok/ms/error`，**没有返回值**（刻意：返回值含部署细节）；
+- 列表给摘要（问题 / 意图 / 工具名 / 是否降级），详情才给全量 `tool_calls`；
+- `?failed=1` 只看"有工具报错"的轮次 —— 排查时最常用；
+- 只有全权管理员能看（与操作日志同档）。
+"""
+from django.contrib.auth import get_user_model
+from django.test import TestCase
+from rest_framework.test import APIClient
+
+from .models_assistant_ops import OpsAssistantTurn
+
+User = get_user_model()
+
+LIST_URL = '/api/admin/assistant/turns/'
+
+
+class AssistantTurnAdminTests(TestCase):
+    def setUp(self):
+        self.admin = User.objects.create_user(
+            username='turn_admin', password='pw123456', is_staff=True, is_superuser=True,
+        )
+        self.plain = User.objects.create_user(username='turn_plain', password='pw123456')
+
+        self.ok_turn = OpsAssistantTurn.objects.create(
+            user=self.admin, question='系统健康什么状态', answer='整体 ok，32 项检查。',
+            intent='health', latency_ms=22, model='deepseek-chat',
+            tool_calls=[{'name': 'get_system_health', 'ok': True, 'ms': 22, 'error': ''}],
+            usage={'prompt_tokens': 100, 'completion_tokens': 20},
+        )
+        self.degraded_turn = OpsAssistantTurn.objects.create(
+            user=self.admin, question='把反馈 #999 标为已处理', answer='没有执行：反馈不存在',
+            intent='', degraded=True, degrade_reason='action_failed', latency_ms=1,
+            tool_calls=[{'name': 'mark_feedback_handled', 'ok': False, 'ms': 1, 'error': 'not found'}],
+        )
+
+        self.client_admin = APIClient()
+        self.client_admin.force_authenticate(user=self.admin)
+        self.client_plain = APIClient()
+        self.client_plain.force_authenticate(user=self.plain)
+
+    def test_requires_full_admin(self):
+        self.assertEqual(self.client_plain.get(LIST_URL).status_code, 403)
+        self.assertEqual(
+            self.client_plain.get(f'{LIST_URL}{self.ok_turn.id}/').status_code, 403,
+        )
+
+    def test_list_is_summary_only(self):
+        data = self.client_admin.get(LIST_URL).data
+        self.assertEqual(data['count'], 2)
+        row = next(item for item in data['results'] if item['id'] == self.ok_turn.id)
+        self.assertEqual(row['tool_names'], ['get_system_health'])
+        self.assertEqual(row['tool_count'], 1)
+        self.assertIn('系统健康', row['question'])
+        #: 列表不带全量 tool_calls / answer（避免一次拉太多）
+        self.assertNotIn('tool_calls', row)
+        self.assertNotIn('answer', row)
+
+    def test_detail_returns_full_tool_calls(self):
+        data = self.client_admin.get(f'{LIST_URL}{self.degraded_turn.id}/').data
+        self.assertTrue(data['degraded'])
+        self.assertEqual(data['degrade_reason'], 'action_failed')
+        self.assertEqual(len(data['tool_calls']), 1)
+        self.assertFalse(data['tool_calls'][0]['ok'])
+        self.assertEqual(data['failed_tools'], ['mark_feedback_handled'])
+
+    def test_degraded_filter(self):
+        data = self.client_admin.get(LIST_URL, {'degraded': 1}).data
+        self.assertEqual(data['count'], 1)
+        self.assertEqual(data['results'][0]['id'], self.degraded_turn.id)
+
+    def test_failed_tool_filter(self):
+        data = self.client_admin.get(LIST_URL, {'failed': 1}).data
+        self.assertEqual(data['count'], 1)
+        self.assertEqual(data['results'][0]['id'], self.degraded_turn.id)
+
+    def test_missing_turn_returns_404(self):
+        resp = self.client_admin.get(f'{LIST_URL}999999/')
+        self.assertEqual(resp.status_code, 404)
+        self.assertIn('不存在', resp.data['detail'])

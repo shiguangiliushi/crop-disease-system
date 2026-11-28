@@ -16,4 +16,21 @@ export function fetchAssistantStats(days = 14) {
   return http.get('/admin/assistant/stats/', { params: { days } }).then((res) => res.data);
 }
 
-export default { fetchAssistantStats };
+export default { fetchAssistantStats, fetchAssistantTurns, fetchAssistantTurn };
+/**
+ * 最近问答列表（第 458 批）
+ *
+ * 数据来自 `OpsAssistantTurn`（一直在落库，只是此前没有界面读）。
+ * 列表只给摘要；要看"这轮调了哪些工具、成不成、多久"用 `fetchAssistantTurn`。
+ *
+ * @param {{days?: number, degraded?: number|string, failed?: number|string,
+ *          page?: number, page_size?: number}} params
+ */
+export function fetchAssistantTurns(params = {}) {
+  return http.get('/admin/assistant/turns/', { params }).then((res) => res.data);
+}
+
+/** 单轮明细：含 `tool_calls` 全量与 `usage`（第 458 批） */
+export function fetchAssistantTurn(turnId) {
+  return http.get(`/admin/assistant/turns/${turnId}/`).then((res) => res.data);
+}
