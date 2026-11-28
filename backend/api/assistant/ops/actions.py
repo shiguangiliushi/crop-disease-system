@@ -376,7 +376,7 @@ def execute(validated: Validated, *, user=None, confirmed: bool = False) -> Tool
 
     if validated.spec.reversibility != 'reversible' and not confirmed:
         result = ToolResult(
-            name=validated.name, ok=False,
+            name=validated.name, ok=False, code='needs_confirm',
             error='这是一条不可逆操作，必须经"待确认 → 二次确认"执行，不能直接调用')
         result.ms = int((time.time() - started) * 1000)
         return result
@@ -386,6 +386,7 @@ def execute(validated: Validated, *, user=None, confirmed: bool = False) -> Tool
     result = ToolResult(name=name, ok=False)
     feedback = Feedback.objects.filter(pk=feedback_id).first()
     if feedback is None:
+        result.code = 'not_found'
         result.error = f'反馈 #{feedback_id} 不存在'
         result.ms = int((time.time() - started) * 1000)
         return result

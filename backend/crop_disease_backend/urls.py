@@ -175,6 +175,7 @@ AdminAssistantStatsView = import_view('api.views_assistant_admin', 'AdminAssista
 # 第 458 批：助手问答明细（列表 + 单轮）
 AdminAssistantTurnListView = import_view('api.views_assistant_admin', 'AdminAssistantTurnListView')
 AdminAssistantTurnDetailView = import_view('api.views_assistant_admin', 'AdminAssistantTurnDetailView')
+AdminAssistantTurnFeedbackView = import_view('api.views_assistant_admin', 'AdminAssistantTurnFeedbackView')  # 第 460 批
 # 系统助手（管理端运维侧）：工具调用 + 降级，仅全权管理员
 OpsAssistantAskView = import_view('api.views_assistant_ops', 'OpsAssistantAskView')
 OpsAssistantAskStreamView = import_view('api.views_assistant_ops', 'OpsAssistantAskStreamView')
@@ -554,6 +555,9 @@ path('feedback/export-csv/', FeedbackView.as_view({'get': 'export_csv'}),
          name='admin-assistant-turns'),
     path('admin/assistant/turns/<int:turn_id>/', AdminAssistantTurnDetailView.as_view(),
          name='admin-assistant-turn-detail'),
+    path('admin/assistant/turns/<int:turn_id>/feedback/',
+         AdminAssistantTurnFeedbackView.as_view(),
+         name='admin-assistant-turn-feedback'),
     # 系统助手（管理端运维侧）：问"现在什么状态 / 该跑什么命令"
     path('admin/assistant/ops/ask/', OpsAssistantAskView.as_view(),
          name='admin-assistant-ops-ask'),

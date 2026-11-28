@@ -457,6 +457,8 @@ def _turn_payload(row, *, detail: bool = False) -> dict:
             if isinstance(item, dict) and not item.get('ok')
         ],
         'user': getattr(row.user, 'username', '') if row.user_id else '',
+        'verdict': row.verdict,
+        'feedback_note': row.feedback_note,
     }
     if detail:
         data['answer'] = row.answer
@@ -529,3 +531,38 @@ class AdminAssistantTurnDetailView(APIView):
             return Response({'detail': '这条问答不存在（可能已被清理）'},
                             status=status.HTTP_404_NOT_FOUND)
         return Response(_turn_payload(row, detail=True))
+
+
+class AdminAssistantTurnFeedbackView(APIView):
+    """`POST /api/admin/assistant/turns/<id>/feedback/` —— 给一轮问答打"有用 / 没用"。
+
+    第 460 批。为什么加：农户侧助手早有 verdict，运维助手没有 ——
+    于是"哪类问题答得不好"在运维侧只能靠降级率猜。
+    """
+
+    permission_classes = [permissions.IsAuthenticated]
+
+    @extend_schema(request=OpenApiTypes.OBJECT, responses={200: OpenApiTypes.OBJECT})
+    def post(self, request, turn_id: int):
+        if not is_full_admin(request.user):
+            return Response({'detail': '仅全权管理员可评价助手回答'},
+                            status=status.HTTP_403_FORBIDDEN)
+
+        row = OpsAssistantTurn.objects.filter(pk=turn_id).first()
+        if row is None:
+            return Response({'detail': '这条问答不存在（可能已被清理）'},
+                            status=status.HTTP_404_NOT_FOUND)
+
+        verdict = str(request.data.get('verdict') or '').strip().lower()
+        if verdict not in ('helpful', 'useless'):
+            return Response({'detail': 'verdict 只能是 helpful 或 useless'},
+                            status=status.HTTP_400_BAD_REQUEST)
+
+        note = str(request.data.get('note') or '').strip()[:200]
+        row.verdict = verdict
+        row.feedback_note = note
+        row.feedback_at = timezone.now()
+        row.save(update_fields=['verdict', 'feedback_note', 'feedback_at'])
+        return Response({'id': row.id, 'verdict': row.verdict,
+                         'feedback_note': row.feedback_note,
+                         'feedback_at': row.feedback_at})

@@ -16,7 +16,7 @@ export function fetchAssistantStats(days = 14) {
   return http.get('/admin/assistant/stats/', { params: { days } }).then((res) => res.data);
 }
 
-export default { fetchAssistantStats, fetchAssistantTurns, fetchAssistantTurn };
+export default { fetchAssistantStats, fetchAssistantTurns, fetchAssistantTurn, submitTurnFeedback };
 /**
  * 最近问答列表（第 458 批）
  *
@@ -33,4 +33,16 @@ export function fetchAssistantTurns(params = {}) {
 /** 单轮明细：含 `tool_calls` 全量与 `usage`（第 458 批） */
 export function fetchAssistantTurn(turnId) {
   return http.get(`/admin/assistant/turns/${turnId}/`).then((res) => res.data);
+}
+/**
+ * 给一轮问答打"有用 / 没用"（第 460 批）
+ *
+ * 农户侧助手早就有 verdict，运维助手没有 —— 于是"哪类问题答得不好"只能靠降级率猜。
+ * @param {number} turnId
+ * @param {'helpful'|'useless'} verdict
+ * @param {string} [note]
+ */
+export function submitTurnFeedback(turnId, verdict, note = '') {
+  return http.post(`/admin/assistant/turns/${turnId}/feedback/`, { verdict, note })
+    .then((res) => res.data);
 }

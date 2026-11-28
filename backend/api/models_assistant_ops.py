@@ -58,6 +58,12 @@ class OpsAssistantTurn(models.Model):
     latency_ms = models.PositiveIntegerField('耗时（毫秒）', default=0)
     usage = models.JSONField('token 用量', default=dict, blank=True)
     model = models.CharField('实际使用的模型', max_length=60, blank=True, default='')
+    #: 第 460 批：管理员的"有用 / 没用"判定（与农户侧 `AssistantMessage.verdict`
+    #: 同一套取值，便于将来合并统计）。**只记判定，不回写答案**。
+    verdict = models.CharField('有用性', max_length=10, blank=True, default='',
+                               choices=(('helpful', '有用'), ('useless', '没用')))
+    feedback_note = models.CharField('判定备注', max_length=200, blank=True, default='')
+    feedback_at = models.DateTimeField('判定时间', null=True, blank=True)
     created_at = models.DateTimeField('时间', auto_now_add=True)
 
     class Meta:

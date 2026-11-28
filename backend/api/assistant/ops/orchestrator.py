@@ -60,6 +60,7 @@ INTENT_TOOLS: dict[str, tuple[tuple[str, dict], ...]] = {
     'stats': (('get_ops_stats', {}),),
     'samples': (('get_feedback_samples', {}),),
     'quality': (('get_quality_metrics', {'weeks': 8}),),
+    'model': (('get_model_thresholds', {}),),
     'errors': (('get_detection_errors', {}),),
     'howto': (('search_ops_docs', {'query': None}),),
 }
@@ -130,8 +131,18 @@ def _plan(intents: list[str], question: str) -> list[tuple[str, dict]]:
 # ══════════════════════════════════════════════════════════════════════
 
 def _refuse(name: str, message: str) -> tools.ToolResult:
-    """一次**没有发生**的写操作。`ok=False` 是关键：编排层据此不入生成路径。"""
-    return tools.ToolResult(name=name or 'action', ok=False, error=message)
+    """一次**没有发生**的写操作。`ok=False` 是关键：编排层据此不入生成路径。
+
+    第 459 批：顺手给出 `code` —— 校验阶段就会拦下"记录不存在"这类问题
+    （`actions.validate` 有前置查询），如果不分类，它和真正的服务异常都只会
+    记成 `action_failed`。
+    """
+    code = ''
+    if '不存在' in message:
+        code = 'not_found'
+    elif '未开启' in message or '没有权限' in message:
+        code = 'permission'
+    return tools.ToolResult(name=name or 'action', ok=False, error=message, code=code)
 
 
 def _model_may_plan(question: str) -> bool:
@@ -207,6 +218,22 @@ def _run_action(*, user, question: str, history=None, lang: str = 'zh'):
     return False, None
 
 
+#: 失败分类 → 降级原因（第 459 批）。
+#:
+#: 之前所有写失败都写成 `action_failed`，"记录不存在"和"服务异常"在统计里长得一样，
+#: 排查时只能一条条翻正文。现在由 `ToolResult.code` 细分。
+FAILURE_REASONS = {
+    'not_found': 'action_not_found',
+    'needs_confirm': 'action_needs_confirm',
+    'permission': 'action_permission',
+}
+
+
+def _failure_reason(result) -> str:
+    """写操作失败时的降级原因（成功不调用）。"""
+    return FAILURE_REASONS.get(getattr(result, 'code', '') or '', 'action_failed')
+
+
 def _action_payload(result: tools.ToolResult, *, user, question: str, started: float,
                     lang: str = 'zh') -> dict:
     """写操作这一轮的完整返回体（**不经模型**，见模块说明）。"""
@@ -215,7 +242,7 @@ def _action_payload(result: tools.ToolResult, *, user, question: str, started: f
         user=user, question=question, answer=answer, intents=[ACTION_INTENT],
         results=[result],
         # 成功执行**不算降级**：答案是准确的，只是不经模型（见模块说明）
-        degraded=not result.ok, reason='' if result.ok else 'action_failed',
+        degraded=not result.ok, reason='' if result.ok else _failure_reason(result),
         verified=True, started=started,
     )
 

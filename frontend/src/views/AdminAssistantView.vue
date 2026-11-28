@@ -252,6 +252,20 @@
 
         <h4 class="drawer-subtitle">{{ t('assistantAdmin.turnDetailAnswer') }}</h4>
         <pre class="turn-answer">{{ turnDetail.answer }}</pre>
+
+        <!-- 第 460 批：这轮回答有没有用（与农户侧 verdict 同一套取值） -->
+        <div class="turn-verdict">
+          <span class="turn-verdict-label">{{ t('assistantAdmin.turnVerdict') }}</span>
+          <el-button size="small" :type="turnDetail.verdict === 'helpful' ? 'success' : 'default'"
+                     @click="markTurn('helpful')">{{ t('assistantAdmin.turnHelpful') }}</el-button>
+          <el-button size="small" :type="turnDetail.verdict === 'useless' ? 'danger' : 'default'"
+                     @click="markTurn('useless')">{{ t('assistantAdmin.turnUseless') }}</el-button>
+          <span v-if="turnDetail.verdict" class="turn-verdict-state">
+            {{ turnDetail.verdict === 'helpful'
+              ? t('assistantAdmin.turnHelpful')
+              : t('assistantAdmin.turnUseless') }}
+          </span>
+        </div>
       </template>
     </el-drawer>
 
@@ -287,7 +301,7 @@
  *   · 空白日也画（后端补齐）：缺日会让折线/柱状把两个有数据的日子连成一条假趋势。
  */
 import { computed, onMounted, ref } from 'vue';
-import { fetchAssistantTurn, fetchAssistantStats, fetchAssistantTurns } from '@/api/assistantAdmin';
+import { fetchAssistantTurn, fetchAssistantStats, fetchAssistantTurns, submitTurnFeedback } from '@/api/assistantAdmin';
 import { formatApiError } from '@/api/http';
 import { formatTime } from '@/utils/date';
 import { ElMessage } from 'element-plus';
@@ -328,6 +342,17 @@ const loadTurns = async () => {
     turns.value = data.results || [];
   } catch (error) {
     turns.value = [];
+  }
+};
+
+const markTurn = async (verdict) => {
+  if (!turnDetail.value) return;
+  try {
+    const data = await submitTurnFeedback(turnDetail.value.id, verdict);
+    turnDetail.value = { ...turnDetail.value, verdict: data.verdict };
+    ElMessage.success(t('assistantAdmin.turnVerdictSaved'));
+  } catch (error) {
+    ElMessage.error(formatApiError(error, t('assistantAdmin.turnVerdictFailed')));
   }
 };
 
@@ -650,4 +675,20 @@ onMounted(load);
 .source-count {
   color: #6b7d72;
 }
+/* 第 460 批：问答评价 */
+.turn-verdict {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 14px;
+}
+.turn-verdict-label {
+  font-size: 13px;
+  color: var(--ink-600, #475467);
+}
+.turn-verdict-state {
+  font-size: 12px;
+  color: var(--ink-400, #98a2b3);
+}
+
 </style>

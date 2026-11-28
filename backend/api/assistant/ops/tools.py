@@ -68,11 +68,15 @@ class ToolResult:
     #: ok=False 时的人读原因。**会进上下文**，所以必须已脱敏。
     error: str = ''
     truncated: bool = False
+    #: 机器可读的失败分类（第 459 批）：`not_found` / `needs_confirm` / `permission`
+    #: / 空 = 一般失败。降级原因据此细分，避免所有失败都笼统写成 `action_failed`。
+    code: str = ''
 
     def as_dict(self) -> dict:
         return {
             'name': self.name, 'ok': self.ok, 'data': self.data, 'evidence': self.evidence,
             'ms': self.ms, 'error': self.error, 'truncated': self.truncated,
+            'code': self.code,
         }
 
     @property
@@ -767,6 +771,54 @@ def run_check(name: str) -> ToolResult:
 # ══════════════════════════════════════════════════════════════════════
 
 #: 编排层按名字取；顺序即默认展示顺序（也是"能问什么"的清单）
+@_tool
+def get_model_thresholds() -> ToolResult:
+    """模型状态 + 当前置信度阈值（第 459 批）。
+
+    回答"用的什么模型 / 多少类 / 阈值调过没有"这类问题。两段数据各有唯一来源：
+
+    - 模型状态：`ai_service.model_status()`（**只读，不触发加载**）
+    - 阈值：`thresholds.thresholds()`（未配置的类别用全局默认）
+
+    `custom` 只列**被调过**的类别（通常个位数）：全量 39 类对问答没有价值，
+    要看全量去管理端「系统 → 健康 → 置信度阈值」。
+    """
+    import time
+
+    started = time.time()
+    try:
+        from ...ai_service import model_status
+        from ...thresholds import default_min_confidence, thresholds
+
+        status = model_status()
+        custom = thresholds()
+    except Exception as exc:  # pragma: no cover
+        return ToolResult(name='get_model_thresholds', ok=False,
+                          error=f'取模型/阈值信息失败：{exc}')
+
+    return ToolResult(
+        name='get_model_thresholds',
+        ok=True,
+        data={
+            'model': {
+                'loaded': status.get('loaded'),
+                'classes': status.get('classes'),
+                'warm_up_at': status.get('warm_up_at'),
+                'load_seconds': status.get('load_seconds'),
+            },
+            'default_threshold': round(default_min_confidence(), 4),
+            'custom_count': len(custom),
+            'custom': [
+                {'identifier': key, 'min_confidence': round(value, 4)}
+                for key, value in sorted(custom.items())
+            ][:20],
+            'note': '阈值只影响 low_confidence 标记，不会丢弃识别结果；'
+                    '全量 39 类可在管理端「系统 → 健康 → 置信度阈值」调整。',
+        },
+        ms=int((time.time() - started) * 1000),
+    )
+
+
 TOOLS = {
     'get_system_health': get_system_health,
     'get_health_trend': get_health_trend,
@@ -776,5 +828,6 @@ TOOLS = {
     'get_detection_errors': get_detection_errors,
     'search_ops_docs': search_ops_docs,
     'get_quality_metrics': get_quality_metrics,
+    'get_model_thresholds': get_model_thresholds,
     'run_check': run_check,
 }

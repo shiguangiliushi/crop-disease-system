@@ -86,3 +86,28 @@ class AssistantTurnAdminTests(TestCase):
         resp = self.client_admin.get(f'{LIST_URL}999999/')
         self.assertEqual(resp.status_code, 404)
         self.assertIn('不存在', resp.data['detail'])
+
+    def test_feedback_marks_verdict(self):
+        """给一轮问答打"有用/没用"（第 460 批）。"""
+        resp = self.client_admin.post(
+            f'{LIST_URL}{self.ok_turn.id}/feedback/',
+            {'verdict': 'useless', 'note': '结论太笼统'}, format='json',
+        )
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(resp.data['verdict'], 'useless')
+
+        detail = self.client_admin.get(f'{LIST_URL}{self.ok_turn.id}/').data
+        self.assertEqual(detail['verdict'], 'useless')
+        self.assertEqual(detail['feedback_note'], '结论太笼统')
+
+    def test_feedback_rejects_bad_verdict(self):
+        resp = self.client_admin.post(
+            f'{LIST_URL}{self.ok_turn.id}/feedback/', {'verdict': 'meh'}, format='json',
+        )
+        self.assertEqual(resp.status_code, 400)
+
+    def test_feedback_requires_full_admin(self):
+        resp = self.client_plain.post(
+            f'{LIST_URL}{self.ok_turn.id}/feedback/', {'verdict': 'helpful'}, format='json',
+        )
+        self.assertEqual(resp.status_code, 403)
