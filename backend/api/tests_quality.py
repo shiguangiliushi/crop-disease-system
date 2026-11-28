@@ -109,6 +109,29 @@ class QualityMetricsTests(TestCase):
         self.assertIsNone(row['unmatched_rate'])
         self.assertIsNone(row['correction_rate'])
 
+
+    def test_ops_tool_and_intent_reuse_same_numbers(self):
+        """系统助手的 `get_quality_metrics` 必须和管理端算同一份（第 455 批）。
+
+        否则会出现"页面说 12%、助手说 30%"这类最难查的不一致。
+        """
+        from .assistant.ops import intent, tools
+
+        self._detection(self.plain, 0.9, self.pest)
+        self._detection(self.plain, 0.5, None)
+
+        result = tools.get_quality_metrics(weeks=1)
+        self.assertTrue(result.ok)
+        page = self.client_admin.get(URL, {'weeks': 1}).data
+
+        self.assertEqual(result.data['totals']['detections'], page['totals']['detections'])
+        self.assertEqual(result.data['totals']['unmatched_rate'],
+                         page['totals']['unmatched_rate'])
+        # 只回最近 4 周：明细太多会把上下文撑爆，问答也用不上
+        self.assertLessEqual(len(result.data['recent_weeks']), 4)
+
+        self.assertIn('quality', intent.detect('最近识别质量怎么样，低置信率多少'))
+
     def test_totals_match_weekly_sum(self):
         self._detection(self.plain, 0.9, self.pest)
         self._detection(self.plain, 0.5, None)

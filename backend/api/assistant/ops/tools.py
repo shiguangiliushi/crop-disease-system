@@ -609,6 +609,51 @@ def _snippet(text: str, pos: int, width: int = 90) -> str:
 
 
 @_tool
+def get_quality_metrics(weeks: int = 4) -> ToolResult:
+    """识别质量：未收录率 / 低置信率 / 纠错率（第 455 批）。
+
+    数据与`/api/admin/quality-metrics/`**同源**（都走 `api.quality.weekly_metrics`），
+    所以助手说的数字和管理端页面上的数字永远一致。
+
+    只回**汇总 + 最近几周**：完整的 8 周明细对问答没用，还会把上下文撑大。
+    """
+    import time
+
+    started = time.time()
+    try:
+        from ...quality import weekly_metrics
+
+        data = weekly_metrics(weeks)
+    except Exception as exc:  # pragma: no cover - 诊断工具不能把助手打挂
+        return ToolResult(name='get_quality_metrics', ok=False, ms=0,
+                          error=f'取识别质量指标失败：{exc}')
+
+    weeks_rows = data['weeks'][-4:]          # 最近 4 周足够回答"最近怎么样"
+    return ToolResult(
+        name='get_quality_metrics',
+        ok=True,
+        data={
+            'totals': data['totals'],
+            'default_threshold': data['default_threshold'],
+            'recent_weeks': [
+                {
+                    'week': f"{row['start']}~{row['end']}",
+                    'is_current': row['is_current'],
+                    'detections': row['detections'],
+                    'unmatched_rate': row['unmatched_rate'],
+                    'low_confidence_rate': row['low_confidence_rate'],
+                    'correction_rate': row['correction_rate'],
+                    'samples_confirmed': row['samples_confirmed'],
+                }
+                for row in weeks_rows
+            ],
+            'note': '低置信率按当前阈值回看历史；分母为 0 的周比例是 null（不是 0）。',
+        },
+        ms=int((time.time() - started) * 1000),
+    )
+
+
+@_tool
 def search_ops_docs(query: str, top_k: int = 5) -> ToolResult:
     """在 `docs/` 里检索运维知识（关键词 + 标题加权；v1 不建向量库）。
 
@@ -730,5 +775,6 @@ TOOLS = {
     'get_feedback_samples': get_feedback_samples,
     'get_detection_errors': get_detection_errors,
     'search_ops_docs': search_ops_docs,
+    'get_quality_metrics': get_quality_metrics,
     'run_check': run_check,
 }

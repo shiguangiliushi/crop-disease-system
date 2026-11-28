@@ -59,6 +59,7 @@ INTENT_TOOLS: dict[str, tuple[tuple[str, dict], ...]] = {
     'audit': (('get_audit_summary', {}),),
     'stats': (('get_ops_stats', {}),),
     'samples': (('get_feedback_samples', {}),),
+    'quality': (('get_quality_metrics', {'weeks': 8}),),
     'errors': (('get_detection_errors', {}),),
     'howto': (('search_ops_docs', {'query': None}),),
 }
