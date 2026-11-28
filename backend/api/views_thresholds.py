@@ -48,14 +48,20 @@ CLASS_LABELS = {
     'healthy_plant': '未检出病斑（健康）',
     'no_leaf': '没有识别到叶片',
     # 词库里没有的病害 / 健康类
-    'Corn___Cercospora_leaf_spot Gray_leaf_spot': '玉米灰斑病（尾孢菌叶斑病）',
-    'Grape___Esca_(Black_Measles)': '葡萄埃斯卡病（黑麻疹）',
-    'Grape___Leaf_blight_(Isariopsis_Leaf_Spot)': '葡萄叶枯病（坐壳孢叶斑）',
+    #: ⚠️ 第 461 批：这 8 个名字按**词条草稿修订版**校正过（`docs/knowledge_base/
+    #: 待审核_新增8条词条.md`）。修正点：
+    #:   · `Grape___Leaf_blight` 是国内"葡萄大褐斑病"，不是"叶枯病"（直译）；
+    #:   · `Grape___Esca` 国内通称"葡萄衰枯病"；
+    #:   · `Pepper,_bell___Bacterial_spot` 是"细菌性疮痂病"（疮痂本身就是细菌性症状）；
+    #:   · `Tomato___Spider_mites` 俗称**白蜘蛛** —— "红蜘蛛"通常指朱砂叶螨，别混。
+    'Corn___Cercospora_leaf_spot Gray_leaf_spot': '玉米灰斑病（尾孢叶斑病）',
+    'Grape___Esca_(Black_Measles)': '葡萄衰枯病（黑麻疹）',
+    'Grape___Leaf_blight_(Isariopsis_Leaf_Spot)': '葡萄大褐斑病',
     'Orange___Haunglongbing_(Citrus_greening)': '柑橘黄龙病',
-    'Pepper,_bell___Bacterial_spot': '甜椒细菌性斑点病',
+    'Pepper,_bell___Bacterial_spot': '甜椒细菌性疮痂病',
     'Pepper,_bell___healthy': '健康甜椒',
-    'Squash___Powdery_mildew': '南瓜白粉病',
-    'Tomato___Spider_mites Two-spotted_spider_mite': '番茄二斑叶螨（红蜘蛛）',
+    'Squash___Powdery_mildew': '南瓜（瓜类）白粉病',
+    'Tomato___Spider_mites Two-spotted_spider_mite': '番茄二斑叶螨（白蜘蛛）',
 }
 
 #: 兼容旧名字（本批之前叫 EXTRA_LABELS）

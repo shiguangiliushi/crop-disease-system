@@ -142,9 +142,13 @@ class AdminThresholdApiTests(TestCase):
         data = self.client_admin.get(URL).data
         by_id = {item['identifier']: item['label'] for item in data['items']}
         self.assertEqual(by_id['Orange___Haunglongbing_(Citrus_greening)'], '柑橘黄龙病')
-        self.assertEqual(by_id['Squash___Powdery_mildew'], '南瓜白粉病')
+        self.assertIn('白粉病', by_id['Squash___Powdery_mildew'])
         self.assertEqual(by_id['Pepper,_bell___healthy'], '健康甜椒')
         self.assertIn('二斑叶螨', by_id['Tomato___Spider_mites Two-spotted_spider_mite'])
+        # 第 461 批校正：叶枯病是国内不用的直译，应为"大褐斑病"；Esca 通称"衰枯病"
+        self.assertEqual(by_id['Grape___Leaf_blight_(Isariopsis_Leaf_Spot)'], '葡萄大褐斑病')
+        self.assertIn('衰枯病', by_id['Grape___Esca_(Black_Measles)'])
+        self.assertIn('疮痂病', by_id['Pepper,_bell___Bacterial_spot'])
 
     def test_label_en_never_duplicates_label(self):
         """副行只在"和主行不同"时才给 —— 否则页面会看到两遍同样的英文。"""
