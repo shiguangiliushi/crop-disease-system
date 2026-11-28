@@ -862,6 +862,16 @@ export const zhCN = {
   },
 
   health: {
+    qualityTitle: '识别质量（按周）',
+    qualityTotals: '近 8 周：识别 {total} 次 · 未收录 {unmatched} · 低置信 {low} · 纠错 {correction}',
+    qualityThisWeek: '本周',
+    qualityColWeek: '自然周（周一起）',
+    qualityColDetections: '识别量',
+    qualityColUnmatched: '未收录率',
+    qualityColLowConf: '低置信率',
+    qualityColCorrection: '纠错率',
+    qualityColSamples: '已确认样本',
+    qualityNote: '仅统计真实用户；低置信率按当前阈值（{value}）回看历史，调整阈值后历史比例会变化。',
     thresholdTitle: '置信度阈值',
     thresholdHint: '未单独配置的类别使用默认 {value}',
     thresholdSave: '保存全部',
@@ -4353,6 +4363,16 @@ export const en = {
   },
 
   health: {
+    qualityTitle: 'Recognition quality (weekly)',
+    qualityTotals: 'Last 8 weeks: {total} detections · unmatched {unmatched} · low confidence {low} · corrections {correction}',
+    qualityThisWeek: 'This week',
+    qualityColWeek: 'Week (Mon start)',
+    qualityColDetections: 'Detections',
+    qualityColUnmatched: 'Unmatched',
+    qualityColLowConf: 'Low confidence',
+    qualityColCorrection: 'Corrections',
+    qualityColSamples: 'Confirmed samples',
+    qualityNote: 'Real users only. Low-confidence is computed against the current threshold ({value}); changing it also changes past weeks.',
     thresholdTitle: 'Confidence thresholds',
     thresholdHint: 'Classes without an override use the default {value}',
     thresholdSave: 'Save all',

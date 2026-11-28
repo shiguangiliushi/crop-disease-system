@@ -12,7 +12,7 @@ export function fetchSystemHealth() {
   return http.get('/admin/health/').then((res) => res.data);
 }
 
-export default { fetchSystemHealth, fetchConsistency, fetchTaskStatus, fetchThresholds, saveThresholds };
+export default { fetchSystemHealth, fetchConsistency, fetchTaskStatus, fetchThresholds, saveThresholds, fetchQualityMetrics };
 /**
  * 数据一致性对账（第 448 批）
  *
@@ -46,4 +46,12 @@ export function fetchThresholds() {
 
 export function saveThresholds(items) {
   return http.put('/admin/thresholds/', { items }).then((res) => res.data);
+}
+/**
+ * 识别质量指标（第 452 批）：按周看 未收录率 / 低置信率 / 纠错率。
+ *
+ * 只统计真实用户；低置信率按**当前**阈值回看历史（阈值调整后历史比例会变）。
+ */
+export function fetchQualityMetrics(weeks = 8) {
+  return http.get('/admin/quality-metrics/', { params: { weeks } }).then((res) => res.data);
 }

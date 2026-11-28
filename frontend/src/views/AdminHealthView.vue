@@ -250,6 +250,53 @@
       </div>
     </section>
 
+    <!-- 第 452 批：识别质量（按周）—— 未收录率 / 低置信率 / 纠错率 -->
+    <section v-if="quality" class="panel-card">
+      <h3 class="panel-title">
+        <span>{{ t('health.qualityTitle') }}</span>
+        <span class="panel-count">
+          {{ t('health.qualityTotals', {
+            total: quality.totals.detections,
+            unmatched: rateText(quality.totals.unmatched_rate),
+            low: rateText(quality.totals.low_confidence_rate),
+            correction: rateText(quality.totals.correction_rate),
+          }) }}
+        </span>
+      </h3>
+      <el-table :data="quality.weeks" size="small" max-height="320">
+        <el-table-column :label="t('health.qualityColWeek')" min-width="168">
+          <template #default="{ row }">
+            <span class="quality-week">{{ row.start }} ~ {{ row.end }}</span>
+            <el-tag v-if="row.is_current" size="small" type="success" effect="plain"
+                    class="quality-current">{{ t('health.qualityThisWeek') }}</el-tag>
+          </template>
+        </el-table-column>
+        <el-table-column :label="t('health.qualityColDetections')" prop="detections" width="90" />
+        <el-table-column :label="t('health.qualityColUnmatched')" width="130">
+          <template #default="{ row }">
+            {{ rateText(row.unmatched_rate) }}
+            <span class="quality-sub">{{ row.unmatched }}</span>
+          </template>
+        </el-table-column>
+        <el-table-column :label="t('health.qualityColLowConf')" width="130">
+          <template #default="{ row }">
+            {{ rateText(row.low_confidence_rate) }}
+            <span class="quality-sub">{{ row.low_confidence }}</span>
+          </template>
+        </el-table-column>
+        <el-table-column :label="t('health.qualityColCorrection')" width="130">
+          <template #default="{ row }">
+            {{ rateText(row.correction_rate) }}
+            <span class="quality-sub">{{ row.feedback_wrong }}/{{ row.feedback }}</span>
+          </template>
+        </el-table-column>
+        <el-table-column :label="t('health.qualityColSamples')" prop="samples_confirmed" width="110" />
+      </el-table>
+      <p class="quality-note">
+        <i class="bi bi-info-circle"></i> {{ t('health.qualityNote', { value: quality.default_threshold }) }}
+      </p>
+    </section>
+
     <!-- 第 450 批：置信度阈值（39 类，可在线调整；只影响"低置信"标记，不丢结果） -->
     <section v-if="thresholdData" class="panel-card">
       <h3 class="panel-title">
@@ -360,7 +407,7 @@
  */
 import { computed, onMounted, ref } from 'vue';
 import { ElMessage } from 'element-plus';
-import { fetchConsistency, fetchSystemHealth, fetchTaskStatus, fetchThresholds, saveThresholds } from '@/api/health';
+import { fetchConsistency, fetchQualityMetrics, fetchSystemHealth, fetchTaskStatus, fetchThresholds, saveThresholds } from '@/api/health';
 import { formatApiError } from '@/api/http';
 import { useI18n } from '@/i18n';
 import { formatTime } from '@/utils/date';
@@ -421,9 +468,25 @@ export default {
       };
     };
 
+    //: 第 452 批：识别质量（按周）—— 未收录率 / 低置信率 / 纠错率
+    const quality = ref(null);
+
+    const loadQuality = async () => {
+      try {
+        quality.value = await fetchQualityMetrics(8);
+      } catch (error) {
+        quality.value = null;
+      }
+    };
+
+    /** 比例显示：\`null\` 表示"这一周没有样本"，显示「—」而不是 0% */
+    const rateText = (value) => (value === null || value === undefined
+      ? '—'
+      : `${(value * 100).toFixed(1)}%`);
+
     const loadExtras = async () => {
       const [cons, tasks] = await Promise.allSettled([
-        fetchConsistency(), fetchTaskStatus(), loadThresholds(),
+        fetchConsistency(), fetchTaskStatus(), loadThresholds(), loadQuality(),
       ]);
       consistency.value = cons.status === 'fulfilled' ? cons.value : null;
       taskStatus.value = tasks.status === 'fulfilled' ? tasks.value : null;
@@ -488,6 +551,7 @@ export default {
       t, loading, data, sections, alertType, overallTitle, iconOf, countOf, load,
       consistency, taskStatus, formatTime,
       thresholdData, thresholdDraft, thresholdSaving, saveThresholdsNow, resetThreshold,
+      quality, rateText,
       dayClass, trendTitle,
     };
   },
@@ -770,6 +834,24 @@ export default {
 }
 .threshold-custom {
   margin-left: 8px;
+}
+
+/* 第 452 批：识别质量面板 */
+.quality-week {
+  font-variant-numeric: tabular-nums;
+}
+.quality-current {
+  margin-left: 6px;
+}
+.quality-sub {
+  margin-left: 6px;
+  font-size: 11.5px;
+  color: var(--ink-400, #98a2b3);
+}
+.quality-note {
+  margin: 8px 0 0;
+  font-size: 12px;
+  color: var(--ink-400, #98a2b3);
 }
 
 </style>
