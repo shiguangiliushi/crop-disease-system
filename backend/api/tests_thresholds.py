@@ -77,6 +77,35 @@ class AdminThresholdApiTests(TestCase):
         self.assertGreaterEqual(data['default'], 0)
         self.assertTrue(all(item['is_custom'] is False for item in data['items']))
 
+    def test_labels_prefer_chinese_glossary_name(self):
+        """类别名要显示中文（第 453 批）。
+
+        线上反馈：阈值表里全是 `Tomato · Late blight`，管理员认不出哪个是哪个。
+        词库里有 `english_identifier='tomato_late_blight'` → 显示「番茄晚疫病」；
+        词库没有的（如 Background）用内置中文名；都没有才退回英文类名。
+        """
+        from .models import PestInfo
+
+        PestInfo.objects.create(
+            name='番茄晚疫病', crop_type='番茄', english_identifier='tomato_late_blight',
+        )
+        data = self.client_admin.get(URL).data
+        by_id = {item['identifier']: item for item in data['items']}
+
+        self.assertEqual(by_id['Tomato___Late_blight']['label'], '番茄晚疫病')
+        # 英文类名仍然保留在 label_en 里（排查模型问题时要看原始类名）
+        self.assertEqual(by_id['Tomato___Late_blight']['label_en'], 'Tomato · Late blight')
+
+        background = by_id['Background_without_leaves']
+        self.assertEqual(background['label'], '背景（无叶片）')
+
+        # 词库与内置表都没有的类别：退回英文，不能空白
+        unmatched = [i for i in data['items'] if i['identifier'] not in (
+            'Tomato___Late_blight', 'Background_without_leaves',
+        )]
+        self.assertTrue(unmatched)
+        self.assertTrue(all(item['label'] for item in unmatched))
+
     def test_put_sets_value_and_takes_effect_immediately(self):
         resp = self.client_admin.put(
             URL, {'items': [{'identifier': 'Tomato___Late_blight', 'min_confidence': 0.55}]},

@@ -312,7 +312,9 @@
       <el-table :data="thresholdData.items" size="small" max-height="340" class="threshold-table">
         <el-table-column :label="t('health.thresholdColClass')" prop="label" min-width="220">
           <template #default="{ row }">
-            <span class="threshold-label">{{ row.label }}</span>
+            <!-- 第 453 批：主行显示中文词条名（认得出是哪个病），副行保留模型原始类名 -->
+            <div class="threshold-label">{{ row.label }}</div>
+            <div class="threshold-class">{{ row.label_en || row.identifier }}</div>
             <el-tag v-if="row.is_custom" size="small" type="warning" effect="plain" class="threshold-custom">
               {{ t('health.thresholdCustom') }}
             </el-tag>
@@ -829,8 +831,14 @@ export default {
   color: var(--ink-400, #98a2b3);
 }
 .threshold-label {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink-800, #1f2937);
+}
+.threshold-class {
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 12.5px;
+  font-size: 11.5px;
+  color: var(--ink-400, #98a2b3);
 }
 .threshold-custom {
   margin-left: 8px;

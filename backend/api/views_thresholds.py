@@ -34,9 +34,52 @@ from .capabilities import is_full_admin
 from .models_threshold import ModelThreshold
 
 
+#: 模型里有、但词库里没有的"非病害"类别（不是病，给个中文名更好认）
+EXTRA_LABELS = {
+    'Background_without_leaves': '背景（无叶片）',
+    'healthy_plant': '未检出病斑（健康）',
+    'no_leaf': '没有识别到叶片',
+}
+
+
 def _label(identifier: str) -> str:
-    """`Tomato___Late_blight` → `Tomato · Late blight`（只做展示，不改数据）。"""
+    """`Tomato___Late_blight` → `Tomato · Late blight`（英文兜底，只做展示）。"""
     return (identifier or '').replace('___', ' · ').replace('_', ' ')
+
+
+def _norm(text: str) -> str:
+    """归一化用于匹配：`Tomato___Late_blight` 与 `tomato_late_blight` 都能对上。"""
+    import re
+
+    return re.sub(r'[^a-z0-9]', '', (text or '').lower())
+
+
+def _chinese_labels() -> dict[str, str]:
+    """`{模型类名: 中文词条名}` —— 词库里按 `english_identifier` 反查。
+
+    ⚠️ 两边写法不一致：模型是 PlantVillage 风格 `Apple___Apple_scab`，
+    词库存的是 `apple_scab`（**只有病害部分**）。所以每个类名准备两种归一化键
+    （整串 / `___` 之后的部分），任一对上就算命中。
+    """
+    from .ai_service import AIService
+    from .models import PestInfo
+
+    mapping: dict[str, str] = {}
+    for identifier, name in PestInfo.objects.values_list('english_identifier', 'name'):
+        if not identifier:
+            continue
+        mapping[_norm(identifier)] = name
+
+    labels: dict[str, str] = {}
+    for class_name in AIService.class_names:
+        keys = [_norm(class_name)]
+        if '___' in class_name:
+            keys.append(_norm(class_name.split('___', 1)[1]))
+        for key in keys:
+            if key and key in mapping:
+                labels[class_name] = mapping[key]
+                break
+    return labels
 
 
 def _payload() -> dict:
@@ -45,12 +88,16 @@ def _payload() -> dict:
 
     stored = {row.identifier: row for row in ModelThreshold.objects.all()}
     default = thresholds.default_min_confidence()
+    labels = _chinese_labels()          # 第 453 批：优先显示中文词条名
     items = []
     for identifier in AIService.class_names:
         row = stored.get(identifier)
         items.append({
             'identifier': identifier,
-            'label': _label(identifier),
+            'label': (EXTRA_LABELS.get(identifier)
+                      or labels.get(identifier)
+                      or _label(identifier)),
+            'label_en': _label(identifier),
             'min_confidence': round(row.min_confidence if row else default, 4),
             'is_custom': row is not None,
             'note': row.note if row else '',
@@ -61,7 +108,10 @@ def _payload() -> dict:
         if identifier not in AIService.class_names:
             items.append({
                 'identifier': identifier,
-                'label': _label(identifier),
+                'label': (EXTRA_LABELS.get(identifier)
+                          or labels.get(identifier)
+                          or _label(identifier)),
+                'label_en': _label(identifier),
                 'min_confidence': round(row.min_confidence, 4),
                 'is_custom': True,
                 'note': row.note,
