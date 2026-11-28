@@ -355,12 +355,16 @@ def _lang(value) -> str:
 
 
 def _dump(value) -> str:
-    try:
-        text = json.dumps(value, ensure_ascii=False, default=str, separators=(',', ':'))
-    except (TypeError, ValueError):
-        text = str(value)
-    if len(text) > CONTEXT_ITEM_LIMIT:
-        text = text[:CONTEXT_ITEM_LIMIT] + '…（已截断）'
+    """工具结果 → 文本。
+
+    ⚠️ 第 454 批：**不能再按字符硬切 JSON**。线上症状是助手答"用户相关计数无法给出"，
+    而健康接口明明返回了 `counts` —— 原因是 `sections`（30 多项检查）排在 `counts`
+    前面，3000 字符刚好切在 `counts` 中间，模型看到半截 JSON 只能回答"拿不到"。
+    现在交给 `evidence.compact()`：按结构压缩，保证是合法 JSON 且摘要字段优先保留。
+    """
+    from .evidence import compact
+
+    text, _truncated = compact(value, limit=CONTEXT_ITEM_LIMIT)
     return text
 
 
