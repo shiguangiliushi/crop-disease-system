@@ -34,9 +34,11 @@ services:
       # 容器内固定值（会覆盖 .env 里的同名项，避免"本地开发值"被带进容器）
       DJANGO_DEBUG: "False"
       DJANGO_WHITENOISE: "True"
-      # 生产由 Nginx 托管 /media/（见 nginx.conf 的 /media/ location）。
-      # 若不用 Nginx，把这里改成 "True" 让 Django 自己发。
-      DJANGO_SERVE_MEDIA: "False"
+      # 第 490 批改 True：识别图私有化（DJANGO_PRIVATE_DETECTION_UPLOADS=True）时，
+      # /media/detection_uploads/ 需要由 Django 的 MediaView 验签后再发；
+      # 其余目录仍由 Nginx `alias` 直出（nginx.conf 里只有 detection_uploads 走代理），
+      # 所以打开它不会让所有图片都过 gunicorn。
+      DJANGO_SERVE_MEDIA: "True"
       GUNICORN_BIND: "0.0.0.0:8000"
     volumes:
       # 上传的图片必须落在宿主机上，否则重建容器就丢
