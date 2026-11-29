@@ -105,6 +105,10 @@ _tmp_logs/
 *.zip
 # ── 本机测试/截图产物（第 444 批补）─────────────────────────────────
 # 这几个是测试脚本写出来的 8 字节占位图，没有业务价值，误提交过两次。
+# 用户上传的图片只在服务器生成，不入库。
+# 已跟踪的 91 张历史示例图不受影响（gitignore 只管未跟踪文件）。
+backend/media/
+
 backend/media/detection_history/202601/
 backend/media/feedback_images/shot.png
 backend/media/pest_images/open.png
