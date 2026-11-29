@@ -71,3 +71,29 @@ def verify(path: str, sig: str, exp: str) -> bool:
     if not sig or len(sig) > 128:
         return False
     return hmac.compare_digest(_digest(path, exp_int), sig)
+
+
+def signed_url(path: str, ttl: int = DEFAULT_TTL) -> str:
+    """把 media 相对路径变成**客户端可直接用的 URL**（第 495 批）。
+
+    ## 为什么需要它
+
+    私有目录（`detection_uploads/` 等）只接受带签名的请求。而有些地方是
+    **手拼字符串** `settings.MEDIA_URL + path` 的（识别结果里的原图/标注图），
+    私有化之后这些 URL 全部 404 —— 页面看着"图片加载失败"。
+
+    这里统一出口：
+      · 私有前缀 → `/media/<path>?sig=...&exp=...`
+      · 公开前缀 → `/media/<path>`（不加参数，保持可缓存）
+
+    返回的是**相对路径**，需要绝对地址时由调用方 `request.build_absolute_uri()`。
+    """
+    from django.conf import settings
+
+    clean = str(path or '').lstrip('/')
+    if clean.startswith(settings.MEDIA_URL.lstrip('/')):
+        clean = clean[len(settings.MEDIA_URL.lstrip('/')):]
+    base = f'{settings.MEDIA_URL}{clean}'
+    if any(clean.startswith(prefix) for prefix in private_prefixes()):
+        return f'{base}?{sign_path(clean, ttl)}'
+    return base

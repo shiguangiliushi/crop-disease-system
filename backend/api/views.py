@@ -104,6 +104,7 @@ from .audit import log_admin_action  # noqa: E402  第 146 批：管理操作日
 from .bulk import parse_ids  # noqa: E402  第 147 批：批量接口的公共校验
 
 from .ai_service import get_ai_service
+from .media_sign import signed_url
 from .models import (
     CustomUser, DetectionHistory, PestInfo,
     PreventionMethod, Feedback, News
@@ -1147,9 +1148,10 @@ class DetectView(APIView):
                         'description_en': description_en,
                         'prevention': prevention,
                         'prevention_en': prevention_en,
-                        'original_image': request.build_absolute_uri(settings.MEDIA_URL + file_path),
+                        # 第 495 批：私有目录必须带签名，否则前端 404（手拼 MEDIA_URL 的老写法）
+                'original_image': request.build_absolute_uri(signed_url(file_path)),
                         'annotated_image': request.build_absolute_uri(
-                            settings.MEDIA_URL + (annotated_image_path or file_path)),
+                            signed_url(annotated_image_path or file_path)),
                         'bbox': prediction.get('bbox', []),  # 边界框信息
                         # 第 214 批：回传**实际生效的作物约束**。
                         # 前端据此说明"按你选的苹果匹配"，也让"用户选了但被忽略"

@@ -13,6 +13,7 @@
 这组用例钉住开关本身的行为：默认不签名、打开后签名、且不影响原本就私有的目录。
 """
 from __future__ import annotations
+from django.test import TestCase, override_settings
 
 from django.test import SimpleTestCase, override_settings
 
@@ -47,3 +48,25 @@ class PrivateDetectionUploadsSwitchTests(SimpleTestCase):
         for name in ('avatars/a.png', 'pest_images/b.png', 'news_images/c.png'):
             with self.subTest(name=name):
                 self.assertNotIn('sig=', signed_media_storage.url(name))
+
+
+class DetectImageUrlPrivacyTests(TestCase):
+    """识别结果里的图片 URL 必须带签名（第 495 批）。
+
+    起因：私有化之后，`views.py` 里手拼 `MEDIA_URL + path` 的两处（原图 / 标注图）
+    没有签名 → 前端全 404（页面显示"图片加载失败"）。
+    """
+
+    #: 测试环境默认关着私有化，必须显式打开才走签名分支
+    @override_settings(PRIVATE_DETECTION_UPLOADS=True)
+    def test_signed_url_contains_signature_for_private_prefix(self):
+        from .media_sign import signed_url
+
+        url = signed_url('detection_uploads/x.JPG')
+        self.assertIn('sig=', url, '私有目录必须带签名')
+        self.assertIn('exp=', url)
+
+    def test_public_prefix_stays_clean(self):
+        from .media_sign import signed_url
+
+        self.assertNotIn('sig=', signed_url('pest_images/a.jpg'))
