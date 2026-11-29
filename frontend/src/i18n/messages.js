@@ -669,6 +669,8 @@ export const zhCN = {
   // 降级率多少、哪类问题答不上来、用户说没用时在说什么、成本与延迟水位。
   // ==========================================================================
   assistantAdmin: {
+    uselessColPest: '病害',
+    pestUnknown: '未知词条',
     title: '助手质量',
     subtitle: '降级率、答不上来的问题、用户说“没用”的反馈 —— 数据本来就在库里，这里只是把它们聚到一页。',
     readonlyNote: '只读页：数据来自助手问答的落库记录（消息表），不会修改任何内容。',
@@ -1491,6 +1493,7 @@ export const zhCN = {
     general: '通用建议',
   },
   feedbackAdmin: {
+    screenshot: '识别截图',
     emptyPendingHint: '当前筛选下 0 条，但待处理反馈共有 {count} 条（侧栏角标统计的就是它）。',
     title: '意见反馈管理',
     subtitle: '全部用户的反馈（含「病害识别」页的识别纠错反馈）—— 可查看提交人、流转处理状态并填写回复',
@@ -2628,6 +2631,7 @@ export const zhCN = {
     shootFailed: '拍照失败，请重试',
   },
   detect: {
+    analyzing: '识别中…',
     uploadTitle: '上传农作物图片进行识别',
     // 第 84 批：上传进度（进度浮层的标题/说明）
     uploadingPhoto: '正在上传图片...',
@@ -2723,6 +2727,7 @@ export const zhCN = {
     feedbackCorrectHint: '选了它，这条纠错就能用来改进识别模型；不选也能提交。',
   },
   assistant: {
+    relatedTitle: '同作物的其他病害',
     suggestTitle: '你可能还想问',
     askSymptoms: '{name}有哪些症状？',
     askPrevent: '怎么预防{name}？',
@@ -3362,6 +3367,8 @@ export const zhCN = {
     loadBoardFailed: '获取版块数据失败：{detail}',
   },
   dashboard: {
+    kpiPendingFeedback: '待处理反馈',
+    kpiPendingFeedbackHint: '去「意见反馈」处理',
     title: '数据看板',
     subtitle: '识别量、用户活跃度、病害分布与待办事项（数据实时聚合）',
     range7: '最近 7 天',
@@ -4226,6 +4233,8 @@ export const en = {
   // Assistant quality board (admin console /admin/assistant, batch 228) — see the Chinese
   // side for why these keys follow "the four questions the page answers".
   assistantAdmin: {
+    uselessColPest: 'Disease',
+    pestUnknown: 'Unknown entry',
     title: 'Assistant quality',
     subtitle: 'Degrade rate, questions it cannot answer, and the “not useful” notes users left — the data was always in the database; this page just gathers it.',
     readonlyNote: 'Read-only: everything here comes from stored assistant messages; nothing is modified.',
@@ -5034,6 +5043,7 @@ export const en = {
     general: 'General advice',
   },
   feedbackAdmin: {
+    screenshot: 'Screenshot',
     emptyPendingHint: 'No results with the current filters, but {count} are still pending (that is what the sidebar badge counts).',
     title: 'Feedback management',
     subtitle: 'Feedback from all users (including diagnosis corrections from the Detect page) — see the submitter, move the status and write a reply',
@@ -6150,6 +6160,7 @@ export const en = {
     shootFailed: 'Capture failed, please retry',
   },
   detect: {
+    analyzing: 'Analyzing…',
     uploadTitle: 'Upload a crop image to diagnose',
     // 第 84 批
     uploadingPhoto: 'Uploading the photo...',
@@ -6242,6 +6253,7 @@ export const en = {
     feedbackCorrectHint: 'Picking one turns this correction into a sample we can train on. Optional.',
   },
   assistant: {
+    relatedTitle: 'Other diseases for this crop',
     suggestTitle: 'You may also want to ask',
     askSymptoms: 'What are the symptoms of {name}?',
     askPrevent: 'How do I prevent {name}?',
@@ -6875,6 +6887,8 @@ export const en = {
     loadBoardFailed: 'Could not load board data: {detail}',
   },
   dashboard: {
+    kpiPendingFeedback: 'Feedback to handle',
+    kpiPendingFeedbackHint: 'Handle in Feedback',
     title: 'Dashboard',
     subtitle: 'Diagnoses, user activity, disease distribution and to-dos (live data)',
     range7: 'Last 7 days',
