@@ -579,7 +579,7 @@ const allFilteredPests = computed(() => {
 
 
   // 获取当前选中的作物类型（支持中英文）
-  let targetCrop = selectedCrop.value;
+  const targetCrop = selectedCrop.value;
 
   // 如果是英文且存在于映射中，获取中文名
   const chineseCropName = cropTypeMap[targetCrop.toLowerCase()];
@@ -718,7 +718,7 @@ watch(() => props.query, async (newQuery) => {
       // 3. 检查是否是中文作物名称（在cropTypeMap的value中）
       else if (Object.values(cropTypeMap).includes(cropValue)) {
         // 找到对应的英文key
-        const enKey = Object.entries(cropTypeMap).find(([_, zh]) => zh === cropValue)?.[0];
+        const enKey = Object.entries(cropTypeMap).find(([, zh]) => zh === cropValue)?.[0];
         if (enKey) {
           selectedCrop.value = enKey;
         } else {

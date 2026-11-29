@@ -176,7 +176,8 @@ export default {
         const unknown = list.filter((id) => !selected.value.some((tag) => tag.id === id));
         for (const id of unknown) {
           try {
-            // eslint-disable-next-line no-await-in-loop —— 一次最多几个，逐个补齐
+            // 一次最多几个，逐个补齐
+             
             const detail = await fetchPestDetail(id);
             if (detail?.id && !selected.value.some((tag) => tag.id === detail.id)) {
               selected.value = [...selected.value, detail];

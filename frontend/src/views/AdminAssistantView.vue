@@ -340,7 +340,7 @@ const loadTurns = async () => {
       days: days.value, failed: onlyFailed.value ? 1 : undefined, page_size: 20,
     });
     turns.value = data.results || [];
-  } catch (error) {
+  } catch {
     turns.value = [];
   }
 };

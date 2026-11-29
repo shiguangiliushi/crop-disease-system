@@ -511,7 +511,7 @@
 </template>
 
 <script>
-import { ref, onMounted, computed, watch, nextTick, getCurrentInstance, onBeforeUnmount } from 'vue';
+import { ref, onMounted, computed, watch, nextTick, onBeforeUnmount } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import { 
@@ -549,7 +549,7 @@ export default {
   components: { LikersDialog, ReportDialog, ContentTranslationBar, UserAvatarLink },
   setup() {
     const { t } = useI18n();  // 第 60 批：多语言
-    const { localizedField, hasTranslation, isTranslationStale } = useLocalized();
+    const { localizedField } = useLocalized();
     // 路由和状态管理
     const route = useRoute();
     const router = useRouter();
@@ -711,10 +711,7 @@ export default {
     });
     const formRef = ref(null);
     const commentSection = ref(null);
-    const commentList = ref(null);
     const commentListRef = ref(null);
-    const replyFormRefs = ref({});
-    const replyFormRef = ref(null);  // 添加缺失的replyFormRef
     
     // 分页状态
     const pagination = ref({
@@ -916,8 +913,7 @@ export default {
           loadingComments.value = true;
           pagination.value.currentPage = 1;
           // 清空评论前先记录当前评论ID，用于去重
-          const currentCommentIds = new Set(comments.value.map(c => c.id));
-          comments.value = [];
+                comments.value = [];
         }
 
         const params = {
@@ -929,7 +925,7 @@ export default {
 
         const response = await getComments(postId.value, params);
         
-        let results = response.results || [];
+        const results = response.results || [];
         const count = response.count || 0;
         const next = response.next;
 
@@ -1597,7 +1593,7 @@ export default {
           : (originalLikeCount || 0) + 1;
         
         // 2. 发送点赞/取消点赞请求
-        const response = await toggleLike({ post: postId.value });
+        await toggleLike({ post: postId.value });
         
         // 3. 显示操作成功提示
         ElMessage.success(post.value.is_liked ? t('msg.likeOk') : t('msg.unlikeOk'));

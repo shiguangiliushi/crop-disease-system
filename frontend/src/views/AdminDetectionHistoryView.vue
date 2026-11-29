@@ -339,7 +339,7 @@ export default {
         pestOptions.value = (data?.results || data || []).map((item) => ({
           id: item.id, name: item.name,
         }));
-      } catch (error) {
+      } catch {
         pestOptions.value = [];
       }
     };

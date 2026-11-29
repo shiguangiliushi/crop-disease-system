@@ -325,7 +325,6 @@ export default {
     const draftSavedAt = ref('');
     const saveStatus = ref('');
     let draftTimer = null;
-    let restoredDraft = false;
 
     const isModerator = computed(() => authStore.user?.is_staff || false);
 

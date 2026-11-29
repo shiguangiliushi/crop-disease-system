@@ -197,9 +197,9 @@
 //   · english_identifier 是**数据集类别名**（Apple___Apple_scab 这种），
 //     不要拿它做展示 —— 展示一律用 name / name_en。
 import { ref, computed, onMounted } from 'vue';
-import { useRouter, useRoute } from 'vue-router';
+import { useRouter} from 'vue-router';
 import { Search } from '@element-plus/icons-vue';
-import { ElMessage } from 'element-plus';
+import { } from 'element-plus';
 import api from '@/api';
 import { useI18n } from '@/i18n';  // 第 68 批：多语言
 import { useLocalized } from '@/utils/localized';  // 第 78 批：内容数据（病害名/防治措施）多语言
@@ -316,18 +316,8 @@ const resetPestFilter = () => {
 };
 
 // 计算每个分类下的唯一病害数量
-const getPestCountForCategory = (category) => {
-  const pestIds = new Set();
-  category.measures.forEach(measure => {
-    if (measure.pest && measure.pest.id) {
-      pestIds.add(measure.pest.id);
-    }
-  });
-  return pestIds.size;
-};
 
 const router = useRouter();
-const route = useRoute();
 
 const goToHome = () => {
   router.push('/');
@@ -454,7 +444,7 @@ const fetchPreventionData = async () => {
       }
       
       // 打印接收到的数据格式
-      preventionData.value.categories.forEach((category, index) => {
+      preventionData.value.categories.forEach(() => {
       });
       
       // 初始化展开状态
@@ -495,33 +485,8 @@ const retryLoad = () => {
   fetchPreventionData();
 };
 
-const toggleAccordion = (index) => {
-  if (activeIndex.value === index) {
-    activeIndex.value = null; // Close if already open
-  } else {
-    activeIndex.value = index; // Open the clicked item
-  }
-};
 
-const getDiseaseName = (measure) => {
-  // 如果 measure 是字符串，保持原有逻辑
-  if (typeof measure === 'string') {
-    const match = measure.match(/^([^：]+)：/);
-    return match ? match[1] : '';
-  }
-  // 如果 measure 是对象，直接返回其 type 或 category 属性
-  return measure.type || measure.category || '';
-};
 
-const getMeasureType = (measure) => {
-  // 如果 measure 是字符串，保持原有逻辑
-  if (typeof measure === 'string') {
-    const match = measure.match(/：([^:]+):/);
-    return match ? match[1] : '';
-  }
-  // 如果 measure 是对象，直接返回其 type 属性
-  return measure.type || '';
-};
 
 const getMeasureText = (measure) => {
   // 如果 measure 是字符串，保持原有逻辑

@@ -4,7 +4,6 @@ import { useAuthStore } from './stores/auth';
 import { computed, onMounted, onBeforeUnmount, nextTick, ref, watch, onUnmounted } from 'vue';
 import zhCn from 'element-plus/es/locale/lang/zh-cn';
 import enUs from 'element-plus/es/locale/lang/en';
-import { Setting, ArrowDown, HomeFilled, Document } from '@element-plus/icons-vue';
 import NotificationBell from '@/components/NotificationBell.vue';  // 第 37 批：通知铃铛
 import MessageEntry from '@/components/MessageEntry.vue';  // 第 42 批：私信入口
 import LanguageSwitcher from '@/components/LanguageSwitcher.vue';  // 第 48 批：语言切换
@@ -24,14 +23,6 @@ import { locale, useI18n } from '@/i18n';  // 第 77 批：Element Plus 语言�
 const elementLocale = computed(() => (locale.value === 'en' ? enUs : zhCn));
 
 
-
-// 注册图标组件
-const components = {
-  HomeFilled,
-  Document,
-  Setting,
-  ArrowDown
-};
 
 const authStore = useAuthStore();
 const route = useRoute();

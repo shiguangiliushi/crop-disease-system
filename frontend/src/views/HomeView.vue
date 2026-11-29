@@ -21,7 +21,6 @@ import { ref, onMounted, computed } from 'vue';
 import { useRouter } from 'vue-router';
 import { fetchLatestAnnouncement } from '@/api/notify';  // 第 37 批：首页公告横幅
 import { fetchAlerts } from '@/api/alert';  // 第 46 批：首页病害预警提示条
-import { useAuthStore } from '@/stores/auth';
 import { useI18n } from '@/i18n';  // 第 57 批：多语言（首页此前漏接）
 import { useLocalized } from '@/utils/localized';  // 第 72 批：预警文案/热门作物的英文内容
 
@@ -33,10 +32,6 @@ const { localizedField } = useLocalized();
 import { Carousel, Slide } from 'vue3-carousel';
 
 // 注册组件
-const components = {
-  Carousel,
-  Slide
-};
 
 // 说明：原来这里维护了 isLoading / carouselLoaded / preloadImages 三个状态，
 // 但模板里从未使用（真正的加载遮罩早就不存在了），且 onMounted 里用固定
@@ -86,7 +81,6 @@ const closeAnnouncement = () => {
 // `is_personal` / `alerted_before` 恒为 False、`my_count` 恒为 0、
 // message 里不会出现"你…"前缀（实测 4 条预警，含个人信息 0 条）。
 // ============================================================================
-const authStore = useAuthStore();
 const alertData = ref(null);
 
 const topAlert = computed(() => {

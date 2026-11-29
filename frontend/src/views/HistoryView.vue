@@ -437,9 +437,8 @@ import { ElMessage, ElMessageBox, ElLoading } from 'element-plus'; // 更新 Ele
 // 第 31 批：页面底部"识别记录能做什么"补充信息区
 import PageExtras from '@/components/PageExtras.vue';
 import apiClient from '@/api';
-import axios from 'axios';
-import { formatDate, formatTime } from '@/utils/date';
-import { getImageUrl } from '@/utils/image';
+import { } from '@/utils/date';
+import { } from '@/utils/image';
 import { downloadDetectionReportPdf } from '@/utils/pdfReport';
 import { toAbsoluteMediaUrl } from '@/api/http';
 import { useAuthStore } from '@/stores/auth';
@@ -649,14 +648,6 @@ const monthlyStats = ref([]);
 const diseaseDistribution = ref([]);
 
 // --- 计算属性 ---
-const monthCount = computed(() => {
-  if (!history.value) return 0;
-  const now = new Date();
-  return history.value.filter(item => {
-    const d = new Date(item.timestamp);
-    return d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth();
-  }).length;
-});
 
 // 更新 topPest 的函数（第 72 批：同时记下英文名，英文界面下显示英文）
 //
@@ -747,9 +738,6 @@ const fetchStatistics = async (silent = true) => {
 };
 
 // 刷新统计数据
-const refreshStatistics = async () => {
-  return await fetchStatistics(false);
-};
 
 // --- 方法 ---
 // 获取完整图片地址

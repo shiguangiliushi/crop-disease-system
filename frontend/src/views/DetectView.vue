@@ -842,7 +842,7 @@ const handleImageError = (event) => {
 };
 
 // 图片加载成功
-const handleImageLoad = (event) => {
+const handleImageLoad = () => {
 };
 
 // 识别结果列表（第 73 批：删除了此前的"作物类型筛选"死代码 ——
@@ -938,7 +938,7 @@ const queueForOffline = async () => {
   isDetecting.value = false;
   stopProgressTimer();
   try {
-    const item = await enqueueOfflineImage(selectedFile.value);
+    await enqueueOfflineImage(selectedFile.value);
     const counts = await getOfflineQueue().count();
     window.dispatchEvent(new Event('offline-queue-changed'));
     $toast.success(t('detect.queuedOffline', { count: counts.pending }));
@@ -1281,7 +1281,7 @@ const submitFeedback = async (disease, isCorrect = false) => {
 
     // 发送multipart/form-data请求
     // 使用axios实例，确保已经配置了baseURL
-    const response = await axios.post('/feedback/', formData, {
+    await axios.post('/feedback/', formData, {
       headers: {
         'Content-Type': 'multipart/form-data',
         'X-CSRFToken': csrftoken || ''
@@ -1461,7 +1461,7 @@ const formatPreventionText = (text) => {
   if (lines.length === 1) return text;
 
   // 多行文本，添加有序列表
-  return lines.map((line, index) => {
+  return lines.map((line) => {
     const trimmed = line.trim();
     // 如果行以数字加句点开头，保持原样
     if (/^\d+\./.test(trimmed)) {

@@ -1463,7 +1463,7 @@ export default {
       canResetLink, resetLinkBlockedReason, openResetLink, copyResetLink,
       // 第 127 批：改角色（超级管理员 + 普通账号 才出现）
       canChangeRole, roleDialogVisible, roleSubmitting, roleTarget, roleDraft,
-      openRoleDialog, submitRole, roleLabel,
+      openRoleDialog, submitRole,
       // 第 128 批：改角色时勾选内容模块
       moduleOptions, moduleDraft,
       // 第 131 批：开通编辑员账号

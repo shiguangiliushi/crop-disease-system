@@ -438,7 +438,7 @@ export default {
         thresholdDraft.value = Object.fromEntries(
           (data.items || []).map((item) => [item.identifier, item.min_confidence]),
         );
-      } catch (error) {
+      } catch {
         //: 没有权限（内容编辑员）时静默 —— 整页健康数据照常显示
         thresholdData.value = null;
       }
@@ -476,7 +476,7 @@ export default {
     const loadQuality = async () => {
       try {
         quality.value = await fetchQualityMetrics(8);
-      } catch (error) {
+      } catch {
         quality.value = null;
       }
     };

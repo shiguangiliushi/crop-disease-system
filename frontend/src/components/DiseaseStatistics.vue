@@ -44,7 +44,7 @@
 import { ref, onMounted, computed, watch } from 'vue';
 import { RouterLink } from 'vue-router';
 import api from '@/api';
-import { Bar, Line, Pie } from 'vue-chartjs';
+import { Bar, Pie } from 'vue-chartjs';
 import { useI18n } from '@/i18n';  // 第 62 批：多语言
 import { useLocalized } from '@/utils/localized';  // 第 77 批：内容数据（病害名/作物名）多语言
 
@@ -71,14 +71,6 @@ const chartLabel = (row, base) => {
   return localizedField(row, base);
 };
 
-// 第 77 批：12 个月的短标签跟随语言（原来写死成 '1月'…'12月'）
-const monthLabels = computed(() =>
-  Array.from({ length: 12 }, (_, index) =>
-    new Date(2024, index, 1).toLocaleDateString(locale.value === 'en' ? 'en-US' : 'zh-CN', {
-      month: 'short',
-    }),
-  ),
-);
 import {
   Chart as ChartJS,
   Title,
@@ -382,180 +374,7 @@ const diseaseTypeOptions = computed(() => ({
   }
 }));
 
-// 病害趋势数据
-// ⚠️ 本块（diseaseTrendData / diseaseTrendOptions）当前**没有被模板使用**：
-//    页面只渲染"病害类型分布"与"作物病害分布"两张图。保留下来的示例数字是**假的**，
-//    将来要恢复趋势图请改用 statisticsData.monthly_trends 的真实数据。
-//    第 77 批：这里的月份/文案也接上了多语言，避免将来直接启用时英文界面又冒出中文。
-const diseaseTrendData = computed(() => {
-  // 默认数据
-  const defaultData = {
-    labels: monthLabels.value,
-    datasets: [
-      {
-        label: t('stats.datasetN', { n: 1 }),
-        data: [12, 19, 3, 5, 2, 3, 15, 25, 32, 28, 18, 10],
-        borderColor: 'rgba(75, 192, 192, 1)',
-        backgroundColor: 'rgba(75, 192, 192, 0.2)',
-        borderWidth: 2,
-        tension: 0.4,
-        fill: {
-          target: 'origin',
-          above: 'rgba(75, 192, 192, 0.2)'
-        },
-        pointBackgroundColor: '#fff',
-        pointBorderColor: 'rgba(75, 192, 192, 1)',
-        pointHoverBackgroundColor: 'rgba(75, 192, 192, 1)',
-        pointHoverBorderColor: '#fff',
-        pointRadius: 4,
-        pointHoverRadius: 6,
-        pointBorderWidth: 2,
-        pointHoverBorderWidth: 2,
-        pointHitRadius: 10
-      },
-      {
-        label: t('stats.datasetN', { n: 2 }),
-        data: [8, 12, 15, 18, 22, 25, 28, 35, 30, 25, 18, 12],
-        borderColor: 'rgba(54, 162, 235, 1)',
-        backgroundColor: 'rgba(54, 162, 235, 0.2)',
-        borderWidth: 2,
-        tension: 0.4,
-        fill: {
-          target: 'origin',
-          above: 'rgba(54, 162, 235, 0.2)'
-        },
-        pointBackgroundColor: '#fff',
-        pointBorderColor: 'rgba(54, 162, 235, 1)',
-        pointHoverBackgroundColor: 'rgba(54, 162, 235, 1)',
-        pointHoverBorderColor: '#fff',
-        pointRadius: 4,
-        pointHoverRadius: 6,
-        pointBorderWidth: 2,
-        pointHoverBorderWidth: 2,
-        pointHitRadius: 10
-      }
-    ]
-  };
 
-  try {
-    // 如果API返回了月度趋势数据，则使用API数据
-    if (statisticsData.value?.monthly_trends?.length > 0) {
-      const colors = [
-        { border: 'rgba(75, 192, 192, 1)', background: 'rgba(75, 192, 192, 0.2)' },
-        { border: 'rgba(54, 162, 235, 1)', background: 'rgba(54, 162, 235, 0.2)' },
-        { border: 'rgba(255, 159, 64, 1)', background: 'rgba(255, 159, 64, 0.2)' },
-        { border: 'rgba(255, 99, 132, 1)', background: 'rgba(255, 99, 132, 0.2)' },
-        { border: 'rgba(153, 102, 255, 1)', background: 'rgba(153, 102, 255, 0.2)' }
-      ];
-
-      const datasets = statisticsData.value.monthly_trends.map((item, index) => {
-        const colorIndex = index % colors.length;
-        return {
-          label: item.label || t('stats.datasetN', { n: index + 1 }),
-          data: Array.isArray(item.data) ? item.data : [],
-          borderColor: colors[colorIndex].border,
-          backgroundColor: colors[colorIndex].background,
-          borderWidth: 2,
-          tension: 0.4,
-          fill: {
-            target: 'origin',
-            above: colors[colorIndex].background
-          },
-          pointBackgroundColor: '#fff',
-          pointBorderColor: colors[colorIndex].border,
-          pointHoverBackgroundColor: colors[colorIndex].border,
-          pointHoverBorderColor: '#fff',
-          pointRadius: 4,
-          pointHoverRadius: 6,
-          pointBorderWidth: 2,
-          pointHoverBorderWidth: 2,
-          pointHitRadius: 10
-        };
-      });
-
-      return {
-        labels: defaultData.labels.slice(0, Math.max(...datasets.map(ds => ds.data.length))),
-        datasets
-      };
-    }
-  } catch (error) {
-    console.error('处理趋势数据时出错:', error);
-    // 返回默认数据时确保数据结构完整
-    if (!defaultData.datasets || !Array.isArray(defaultData.datasets)) {
-      defaultData.datasets = [];
-    }
-  }
-
-  return defaultData;
-});
-
-// 病害趋势图配置
-const diseaseTrendOptions = computed(() => ({
-  responsive: true,
-  maintainAspectRatio: false,
-  plugins: {
-    legend: {
-      position: 'top',
-      labels: {
-        font: {
-          family: '"PingFang SC", "Microsoft YaHei", sans-serif',
-          size: 14,
-          weight: 'bold'
-        }
-      }
-    },
-    title: {
-      display: true,
-      text: t('stats.chartTrend'),
-      font: {
-        family: '"PingFang SC", "Microsoft YaHei", sans-serif',
-        size: 16,
-        weight: 'bold'
-      }
-    },
-    tooltip: {
-      titleFont: {
-        family: '"PingFang SC", "Microsoft YaHei", sans-serif',
-        size: 14,
-        weight: 'bold'
-      },
-      bodyFont: {
-        family: '"PingFang SC", "Microsoft YaHei", sans-serif',
-        size: 14
-      }
-    }
-  },
-  scales: {
-    y: {
-      beginAtZero: true,
-      ticks: {
-        font: {
-          family: '"PingFang SC", "Microsoft YaHei", sans-serif',
-          size: 12,
-          weight: 'bold'
-        }
-      },
-      title: {
-        display: true,
-        text: t('stats.cases'),
-        font: {
-          family: '"PingFang SC", "Microsoft YaHei", sans-serif',
-          size: 14,
-          weight: 'bold'
-        }
-      }
-    },
-    x: {
-      ticks: {
-        font: {
-          family: '"PingFang SC", "Microsoft YaHei", sans-serif',
-          size: 12,
-          weight: 'bold'
-        }
-      }
-    }
-  }
-}));
 
 // 作物病害数据
 const cropDiseaseData = computed(() => {

@@ -367,7 +367,7 @@ const removeWord = async (item) => {
     await deleteSensitiveWord(item.id);
     ElMessage.success(t('msg.deleteOk'));
     await loadWords();
-  } catch (error) {
+  } catch {
     ElMessage.error(t('msg.deleteFailed'));
   }
 };

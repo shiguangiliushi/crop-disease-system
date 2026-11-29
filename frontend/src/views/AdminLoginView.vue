@@ -24,13 +24,11 @@
 import { computed } from 'vue';
 import { RouterLink } from 'vue-router';
 import { useI18n } from '@/i18n';
-import { useAuthStore } from '@/stores/auth';
 import { useLoginForm } from '@/composables/useLoginForm';
 // 第 53 批的约定：认证页没有站点顶栏，语言切换必须自带 —— 否则英文用户第一屏没法切语言
 import LanguageSwitcher from '@/components/LanguageSwitcher.vue';
 
 const { t } = useI18n();
-const authStore = useAuthStore();
 
 const form = useLoginForm({ adminEntry: true });
 

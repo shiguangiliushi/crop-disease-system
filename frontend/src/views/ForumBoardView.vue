@@ -225,7 +225,6 @@ import { useI18n } from '@/i18n';  // 第 60 批：多语言
 import { useLocalized } from '@/utils/localized';  // 第 79 批：版块名/描述等内容数据
 import UserAvatarLink from '@/components/UserAvatarLink.vue';
 
-const API_PREFIX = '/api';
 
 export default {
   name: 'ForumBoardView',
@@ -256,7 +255,6 @@ export default {
     const board = ref({});
     const posts = ref([]);
     const loading = ref(false);
-    const loadingPosts = ref(false);
     const activeTab = ref('all');
     const sortBy = ref('-created_at'); // 排序
     const searchQuery = ref(''); // 搜索查询

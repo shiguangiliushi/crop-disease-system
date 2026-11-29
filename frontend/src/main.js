@@ -52,7 +52,7 @@ import { getToken, clearIdentity } from './utils/authStorage'
 // 逐条清理仍值得做，但那需要一轮专门的“日志审计”，不是顺手能完成的。
 // ============================================================================
 if (import.meta.env.PROD) {
-  // eslint-disable-next-line no-console
+   
   console.log = () => {};
   console.info = () => {};
   console.debug = () => {};

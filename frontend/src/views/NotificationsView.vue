@@ -496,7 +496,7 @@ export default {
         item.is_read = true;
         unread.value = Math.max(0, unread.value - 1);
         if (activeTab.value === 'unread') load();
-      } catch (error) {
+      } catch {
         ElMessage.error(t('msg.operationFailed'));
       }
     };
@@ -506,7 +506,7 @@ export default {
         await markAllNotificationsRead();
         ElMessage.success(t('notify.allReadOk'));
         load();
-      } catch (error) {
+      } catch {
         ElMessage.error(t('msg.operationFailed'));
       }
     };
@@ -516,7 +516,7 @@ export default {
         await deleteNotification(item.id);
         ElMessage.success(t('msg.deleteOk'));
         load();
-      } catch (error) {
+      } catch {
         ElMessage.error(t('msg.deleteFailed'));
       }
     };
@@ -579,7 +579,7 @@ export default {
         await deleteAnnouncement(item.id);
         ElMessage.success(t('msg.deleteOk'));
         loadAnnouncements();
-      } catch (error) {
+      } catch {
         ElMessage.error(t('msg.deleteFailed'));
       }
     };

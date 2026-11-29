@@ -207,7 +207,7 @@
 </template>
 
 <script>
-import { ref, onMounted, computed, nextTick, watch, onBeforeUnmount, getCurrentInstance } from 'vue';
+import { ref, onMounted, computed, watch, onBeforeUnmount} from 'vue';
 import { goBackOr } from '@/utils/navigation';  // 第 165 批：返回兜底
 import { pickReadableMessage } from '@/utils/readableError';  // 第 165 批：英文错误不弹给农户
 import { useRouter, useRoute } from 'vue-router';
@@ -216,10 +216,9 @@ import { getForumBoards, getPost, updatePost, createPost, deletePost, uploadImag
 import { useUserStore } from '@/stores/user';
 import PestTagPicker from '@/components/PestTagPicker.vue';  // 第 168 批：病害标签选择器
 import RichTextEditor from '@/components/RichTextEditor.vue';  // 第 164 批：与发帖页共用同一个富文本编辑器
-import { sanitizeRichText } from '@/utils/richText';  // 提交前净化（纵深防御）
 import { debounce } from 'lodash-es';
 // 身份读写统一走适配器（sessionStorage 优先）
-import { getToken } from '@/utils/authStorage';
+import { } from '@/utils/authStorage';
 import { timeAgo } from '@/utils/date';  // 第 84 批：相对时间跟随语言
 import { useI18n } from '@/i18n';
 import { useLocalized } from '@/utils/localized';  // 第 55 批：多语言（第 72 批起也用于版块名等内容数据）
@@ -231,9 +230,6 @@ import { showDebugPanel as showDebugPanelFlag } from '@/utils/debugFlags';
 // （与详情页同一口径），marked 不再参与渲染，这段配置随之删除。
 
 // 辅助函数：检查字符串是否是Base64图片
-const isBase64Image = (str) => {
-  return /^data:image\/(jpeg|jpg|png|gif|webp);base64,/.test(str);
-};
 
 // 辅助函数：从Base64字符串中提取内容和类型
 const extractBase64Data = (base64) => {
@@ -378,7 +374,7 @@ export default {
     });
     
     // 监听表单变化
-    watch(() => ({ ...form.value }), (newVal, oldVal) => {
+    watch(() => ({ ...form.value }), (newVal) => {
       if (loading.value) return;
       isDirty.value = JSON.stringify(newVal) !== JSON.stringify(originalForm);
     }, { deep: true });
@@ -443,7 +439,7 @@ export default {
           }
           
           // 直接使用原始内容，不进行HTML标签处理
-          let content = response.content || '';
+          const content = response.content || '';
           
           // 设置表单数据
           form.value = {
@@ -737,7 +733,7 @@ export default {
         if (!isDraft) {
           try {
             await postForm.value.validate();
-          } catch (validateError) {
+          } catch {
             // 验证失败时提供保存草稿的选项
             try {
               await ElMessageBox.confirm(
@@ -753,7 +749,7 @@ export default {
               // 用户选择保存草稿（第 84 批：原来调用的 saveDraft 未定义）
               await performDraftSave(true);
               return;
-            } catch (e) {
+            } catch {
               // 用户取消保存草稿
               return;
             }
@@ -890,7 +886,7 @@ export default {
             
             // 用户选择重试（第 84 批：原来调用的 saveDraft 未定义）
             await performDraftSave(true);
-          } catch (e) {
+          } catch {
             // 用户取消重试
           }
         }

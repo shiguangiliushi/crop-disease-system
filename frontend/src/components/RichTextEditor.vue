@@ -253,7 +253,7 @@ export default {
         const quill = editor.getQuill()
         if (quill) this.quillInstance = quill
         return quill || undefined
-      } catch (error) {
+      } catch {
         return undefined
       }
     },
@@ -412,7 +412,8 @@ export default {
       if (!files.length) return
       event.preventDefault()
       for (const file of files) {
-        // eslint-disable-next-line no-await-in-loop —— 逐张上传，顺序即插入顺序
+        // 逐张上传，顺序即插入顺序
+         
         await this.uploadAndInsert(file, isDrop)
       }
     },

@@ -69,7 +69,7 @@
             <span class="panel-count">{{ t('alerts.summaryRange', { days }) }}</span>
           </div>
           <div class="panel-body chart-body">
-            <Line :data="detectionChart" :options="lineOptions" />
+            <LineChart :data="detectionChart" :options="lineOptions" />
           </div>
         </section>
 
@@ -93,7 +93,7 @@
             <span class="panel-count">{{ t('alerts.summaryRange', { days }) }}</span>
           </div>
           <div class="panel-body chart-body">
-            <Line :data="userChart" :options="lineOptions" />
+            <LineChart :data="userChart" :options="lineOptions" />
           </div>
         </section>
 
@@ -209,7 +209,7 @@
  */
 import { computed, onMounted, ref } from 'vue';
 import { ElMessage } from 'element-plus';
-import { Bar, Doughnut, Line } from 'vue-chartjs';
+import { Bar, Doughnut, Line as LineChart } from 'vue-chartjs';
 import {
   BarController,
   BarElement,
@@ -243,7 +243,7 @@ const PALETTE = ['#3d9a68', '#5fb088', '#93cdad', '#2a7f53', '#d9922f', '#3d7ea6
 
 export default {
   name: 'AdminDashboardView',
-  components: { Line, Bar, Doughnut },
+  components: { LineChart, Bar, Doughnut },
   setup() {
     const { t, locale } = useI18n();  // 第 54 批：多语言（第 77 批起也要 locale）
     const { localizedField } = useLocalized();  // 第 77 批：分布图的内容数据
