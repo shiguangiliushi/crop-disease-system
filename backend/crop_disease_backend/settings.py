@@ -278,9 +278,19 @@ SESSION_COOKIE_AGE = 60 * 60 * 24 * 7  # 会话过期时间（秒），这里设
 #: （前提是配了 SECURE_PROXY_SSL_HEADER，见下）。
 SECURE_SSL_REDIRECT = _env_bool('DJANGO_SECURE_SSL_REDIRECT', not DEBUG)
 
-#: HSTS：告诉浏览器"以后只用 https 访问我"。默认 0（关）——
-#: 一旦开了且有子域，回退代价很大（浏览器会记住 max-age），**确认 HTTPS 稳定后再开**。
-SECURE_HSTS_SECONDS = int(os.environ.get('DJANGO_SECURE_HSTS_SECONDS') or 0)
+#: HSTS：告诉浏览器"以后只用 https 访问我"。
+#:
+#: 第 488 批：由"默认 0（关）"改为**生产默认 1 年**。
+#: 依据：`manage.py check --deploy` 的 security.W004 一直在报，而本站已经是
+#: "HTTP→HTTPS 301 + 证书到 2027 + 只服务 80/443"，属于 HSTS 的典型适用场景；
+#: 不开的话，首次访问被劫持到 http 的一瞬间 cookie/token 就已明文出去了。
+#:
+#: 回退办法（万一以后要降级）：`DJANGO_SECURE_HSTS_SECONDS=0` 重启，
+#: 但**浏览器已记住的 max-age 无法从服务端撤销**，需等它自然过期或让用户清缓存 ——
+#: 所以子域（includeSubDomains）与 preload 仍然默认关，只对本域生效。
+SECURE_HSTS_SECONDS = int(
+    os.environ.get('DJANGO_SECURE_HSTS_SECONDS') or (0 if DEBUG else 31536000)
+)
 SECURE_HSTS_INCLUDE_SUBDOMAINS = _env_bool('DJANGO_SECURE_HSTS_SUBDOMAINS', False)
 SECURE_HSTS_PRELOAD = _env_bool('DJANGO_SECURE_HSTS_PRELOAD', False)
 
@@ -288,6 +298,13 @@ SECURE_HSTS_PRELOAD = _env_bool('DJANGO_SECURE_HSTS_PRELOAD', False)
 SECURE_CONTENT_TYPE_NOSNIFF = True
 #: 同源 opener 隔离（现代浏览器的默认行为，显式声明更稳）
 SECURE_REFERRER_POLICY = os.environ.get('DJANGO_SECURE_REFERRER_POLICY', 'same-origin')
+
+#: 第 488 批：这三项 Django 5 的默认值已经是对的，**显式写出来**是为了
+#: 以后有人改默认值或加中间件时能一眼看到"我们是这个策略"，而不是靠猜。
+X_FRAME_OPTIONS = 'DENY'                      # 禁止被任何站点用 iframe 嵌套（防点击劫持）
+SECURE_CROSS_ORIGIN_OPENER_POLICY = 'same-origin'
+SESSION_COOKIE_SAMESITE = 'Lax'
+CSRF_COOKIE_SAMESITE = 'Lax'
 
 #: 反代（Nginx/宝塔/云负载均衡）终止 TLS 时，Django 靠这个头判断"原始请求是 https"。
 #: 不配的话 SECURE_SSL_REDIRECT 会把所有请求判成 http → **无限重定向**。
