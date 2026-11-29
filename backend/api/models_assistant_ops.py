@@ -158,3 +158,58 @@ class OpsPendingWrite(models.Model):
     def is_open(self) -> bool:
         return self.status == 'pending'
 
+
+class OpsActionUndo(models.Model):
+    """可逆写的"撤销凭据"（第 477 批）。
+
+    ## 为什么需要它
+
+    助手能自动做三类**可逆**写（标已处理 / 确认或排除样本 / 写回复）。
+    这些都是"改一个字段"，但**改错了没有退路** —— 只能人工去反馈页把状态改回去，
+    而且改回去之后审计里只留下两条互不相干的操作，看不出"第二条是在撤销第一条"。
+
+    所以在执行时就落一条撤销凭据：**改之前的字段值 + 10 分钟有效期**。
+    撤销 = 按凭据把字段写回原值，并把凭据标记为已消费（一次性）。
+
+    ## 三条边界
+
+    1. **只对可逆写发凭据** —— 删除反馈是不可逆的，它走另一条路（`OpsPendingWrite` 二次确认）；
+    2. **凭据一次性**：撤销成功即 `consumed_at` 落时间，重复点会得到"已经撤销过/已过期"，
+       而不是把状态写成第三次的样子；
+    3. **只留状态类字段**：`status` / `verify_status` / `admin_reply` / `handled_at` / `handled_by`。
+       其中 `admin_reply` 是管理员自己写的文字（不是农户隐私），撤销必须能还原它。
+    """
+
+    user = models.ForeignKey(
+        django_settings.AUTH_USER_MODEL, on_delete=models.CASCADE,
+        related_name='ops_action_undos', verbose_name='执行人',
+    )
+    action = models.CharField('动作', max_length=64)
+    target_type = models.CharField('目标类型', max_length=20, default='feedback')
+    target_id = models.PositiveIntegerField('目标 id')
+    target_repr = models.CharField('目标描述', max_length=200, blank=True, default='')
+    #: 改之前的值：`{status, verify_status, admin_reply, handled_at, handled_by_id}`
+    before_state = models.JSONField('改之前的字段值', default=dict)
+    created_at = models.DateTimeField('创建时间', auto_now_add=True)
+    expires_at = models.DateTimeField('过期时间', db_index=True)
+    consumed_at = models.DateTimeField('消费时间', null=True, blank=True)
+    undone_by = models.ForeignKey(
+        django_settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
+        related_name='ops_action_undos_done', verbose_name='撤销人',
+    )
+
+    class Meta:
+        verbose_name = '系统助手撤销凭据'
+        verbose_name_plural = '系统助手撤销凭据'
+        ordering = ['-created_at']
+        indexes = [models.Index(fields=['user', 'consumed_at', 'expires_at'])]
+
+    def __str__(self) -> str:
+        return f'{self.action} #{self.target_id} @{self.created_at:%m-%d %H:%M}'
+
+    @property
+    def usable(self) -> bool:
+        """还能不能撤销：没被消费、也没过期。"""
+        from django.utils import timezone
+
+        return self.consumed_at is None and self.expires_at > timezone.now()

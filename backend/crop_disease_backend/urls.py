@@ -182,6 +182,8 @@ AdminAssistantTurnFeedbackView = import_view('api.views_assistant_admin', 'Admin
 OpsAssistantAskView = import_view('api.views_assistant_ops', 'OpsAssistantAskView')
 OpsAssistantAskStreamView = import_view('api.views_assistant_ops', 'OpsAssistantAskStreamView')
 OpsAssistantStatsView = import_view('api.views_assistant_ops', 'OpsAssistantStatsView')
+# 第 477 批：可逆写的撤销
+OpsUndoView = import_view('api.views_assistant_ops', 'OpsUndoView')
 # 第 425 批：待确认写的确认/取消（token 一次性，不经过模型）
 OpsAssistantConfirmView = import_view('api.views_assistant_ops', 'OpsAssistantConfirmView')
 # 第 428 批：我自己还开着的待确认（刷新页面后靠它把队列找回来）
@@ -567,6 +569,10 @@ path('feedback/export-csv/', FeedbackView.as_view({'get': 'export_csv'}),
          name='admin-assistant-ops-ask'),
     path('admin/assistant/ops/ask/stream/', OpsAssistantAskStreamView.as_view(),
          name='admin-assistant-ops-ask-stream'),
+    path('admin/assistant/ops/undo/', OpsUndoView.as_view(),
+         name='ops-undo-list'),
+    path('admin/assistant/ops/undo/<int:pk>/', OpsUndoView.as_view(),
+         name='ops-undo'),
     path('admin/assistant/ops/stats/', OpsAssistantStatsView.as_view(),
          name='admin-assistant-ops-stats'),
     path('admin/assistant/ops/confirm/', OpsAssistantConfirmView.as_view(),

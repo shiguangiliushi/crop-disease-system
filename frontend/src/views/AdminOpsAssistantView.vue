@@ -200,6 +200,25 @@
               <i class="fas fa-copy"></i> {{ t('opsAssistant.copy') }}
             </el-button>
 
+            <!-- 第 477 批：刚才的可逆改动可以撤销（10 分钟、一次性） -->
+            <div v-if="turn.undo && turn.undo.length" class="ops-undo">
+              <span class="ops-undo-title">
+                <i class="fas fa-rotate-left"></i>
+                {{ t('opsAssistant.undoHint', { count: turn.undo.length }) }}
+              </span>
+              <el-button
+                v-for="item in turn.undo"
+                :key="item.id"
+                size="small"
+                type="warning"
+                plain
+                :loading="item._loading"
+                :disabled="item._done"
+                @click="undoAction(item)"
+              >
+                {{ item._done ? t('opsAssistant.undoDone') : item.label }}
+              </el-button>
+            </div>
             <template v-if="turn.turn_id">
               <span class="ops-verdict-label">{{ t('opsAssistant.verdictQuestion') }}</span>
               <el-button size="small" :type="turn.verdict === 'helpful' ? 'success' : ''"
@@ -388,6 +407,22 @@ const copyAnswer = async (turn) => {
 };
 
 /* ── 有用 / 没用（第 470 批）───────────────────────────────────────── */
+const undoAction = async (item) => {
+  if (!item || item._done || item._loading) return;
+  item._loading = true;
+  try {
+    const data = await undoOpsAction(item.id);
+    item._done = true;
+    ElMessage.success(data.detail || t('opsAssistant.undoSuccess'));
+  } catch (error) {
+    //: 409 = 已经撤销过 / 窗口已过 —— 直接把后端那句人话显示出来，别翻译成"失败"
+    ElMessage.warning(formatApiError(error, t('opsAssistant.undoFailed')));
+    item._done = true;
+  } finally {
+    item._loading = false;
+  }
+};
+
 const rate = async (turn, verdict) => {
   if (!turn.turn_id) return;
   try {
@@ -768,6 +803,24 @@ function reset() {
   max-height: 220px;
   overflow: hidden;
   mask-image: linear-gradient(180deg, #000 70%, transparent);
+}
+
+/* 第 477 批：撤销块 */
+.ops-undo {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: #fff8e6;
+  border: 1px solid #f5deb0;
+}
+
+.ops-undo-title {
+  font-size: 12.5px;
+  color: #8a6d1f;
 }
 
 .ops-answer-tools {

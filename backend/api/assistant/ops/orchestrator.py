@@ -333,6 +333,13 @@ def _respond(*, user, question: str, answer: str, intents: list[str],
             )
         except Exception:  # noqa: BLE001 —— 观测写不进去不该让回答失败
             logger.exception('系统助手问答落库失败')
+    #: 第 477 批：本轮若做了可逆写，把撤销凭据的摘要带回去（前端画"撤销"按钮）。
+    #: 只取前 3 条 —— 一次问答里连做 5 个写的场景不存在，多了是噪声。
+    undos = [r.data['undo'] for r in results
+             if getattr(r, 'data', None) and r.data.get('undo')]
+    if undos:
+        payload['undo'] = undos[:3]
+
     #: 第 470 批：把这一轮的行 id 带回去 —— 前端要拿它打"有用 / 没用"
     #: （`POST /api/admin/assistant/turns/<id>/feedback/`，第 460 批的接口）。
     #: 落库失败时是 None，前端据此隐藏按钮而不是报错。
@@ -667,6 +674,8 @@ def _done(payload: dict) -> dict:
         #: 第 470 批：这一轮的行 id（前端拿它打"有用/没用"）。
         #: 与同步接口保持一致：字段恒定存在，落库失败时是 None。
         'turn_id': payload.get('turn_id'),
+        #: 第 477 批：可撤销的改动（没有就是空列表，前端据此不画那块）。
+        'undo': payload.get('undo') or [],
     }
 
 

@@ -524,3 +524,69 @@ class OpsAssistantStatsView(APIView):
             'tool_failures': _tool_failures(turns),
             'recent_unverified': recent_unverified,
         })
+
+
+class OpsUndoView(APIView):
+    """可逆写的撤销（第 477 批）。
+
+    ## 接口
+
+      · `GET  /api/admin/assistant/ops/undo/`     列出**自己**还生效的撤销凭据（最多 20 条）
+      · `POST /api/admin/assistant/ops/undo/<id>/` 执行撤销
+
+    ## 三条口径
+
+    1. **只能撤销自己的**：凭据绑 `user`，不绑就变成"任何管理员都能改别人刚才的操作"；
+       全权管理员之间也不互相撤销 —— 谁的判断谁负责，需要时让对方自己撤；
+    2. **一次性**：撤销后凭据落 `consumed_at`，再点得到"已经撤销过"；
+    3. **过期即失效**（10 分钟）：超过窗口让去反馈页手动改，避免"以为是版本回退"。
+    """
+
+    permission_classes = [permissions.IsAuthenticated]
+
+    @extend_schema(responses={200: OpenApiTypes.OBJECT})
+    def get(self, request):
+        if not is_full_admin(request.user):
+            return Response({'detail': '只有管理员可以查看撤销队列'},
+                            status=status.HTTP_403_FORBIDDEN)
+
+        from django.utils import timezone
+
+        from .models_assistant_ops import OpsActionUndo
+
+        rows = (OpsActionUndo.objects
+                .filter(user=request.user, consumed_at__isnull=True,
+                        expires_at__gt=timezone.now())
+                .order_by('-created_at')[:20])
+        return Response({
+            'rows': [{
+                'id': row.pk,
+                'action': row.action,
+                'target': row.target_repr,
+                'created_at': row.created_at.isoformat(),
+                'expires_at': row.expires_at.isoformat(),
+                'seconds_left': max(0, int((row.expires_at - timezone.now()).total_seconds())),
+            } for row in rows],
+        })
+
+    @extend_schema(responses={200: OpenApiTypes.OBJECT})
+    def post(self, request, pk):
+        if not is_full_admin(request.user):
+            return Response({'detail': '只有管理员可以撤销助手操作'},
+                            status=status.HTTP_403_FORBIDDEN)
+
+        from .assistant.ops import undo as undo_mod
+        from .models_assistant_ops import OpsActionUndo
+
+        entry = OpsActionUndo.objects.filter(pk=pk).first()
+        if entry is None:
+            return Response({'detail': '撤销凭据不存在'}, status=status.HTTP_404_NOT_FOUND)
+        if entry.user_id != request.user.id:
+            return Response({'detail': '只能撤销你自己刚才的操作'},
+                            status=status.HTTP_403_FORBIDDEN)
+
+        ok, message = undo_mod.undo(entry, user=request.user)
+        if not ok:
+            return Response({'ok': False, 'detail': message},
+                            status=status.HTTP_409_CONFLICT)
+        return Response({'ok': True, 'detail': message, 'id': entry.pk})

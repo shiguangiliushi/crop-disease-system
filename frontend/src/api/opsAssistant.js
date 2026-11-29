@@ -27,7 +27,7 @@
  *
  * 会话不落库：`history` 由页面持有，最多带最近 8 条（后端只取最近几轮）。
  */
-import { baseURL } from './http';
+import http, { baseURL } from './http';
 import { useAuthStore } from '@/stores/auth';
 
 /**
@@ -85,6 +85,9 @@ export async function askOpsAssistantStream({ question, history, lang = 'zh' } =
     //: ⚠️ 第 472 批修：这个字段**必须在 done 里显式拷**，漏了它评价按钮就不显示 ——
     //: 因为这里的 `result` 是手动逐字段拼的，不是把 data 整体摊进来。
     turn_id: null,
+    //: 第 477 批：可撤销的改动（`[{id, label, expires_at, ttl_seconds}]`）。
+    //: 同样必须显式拷 —— 472 批的教训：逐字段拼的返回体最容易漏新字段。
+    undo: [],
   };
 
   const reader = response.body.getReader();
@@ -130,6 +133,7 @@ export async function askOpsAssistantStream({ question, history, lang = 'zh' } =
       result.pending = data.pending || null;
       result.token = data.token || '';
       result.turn_id = data.turn_id ?? null;
+      result.undo = Array.isArray(data.undo) ? data.undo : [];
       if (onDelta) onDelta(null, result.answer);
     }
   };
@@ -234,4 +238,16 @@ async function httpError(response) {
   }
   error.response = { status: response.status, data };
   return error;
+}
+
+/**
+ * 撤销助手刚才的可逆改动（第 477 批）
+ *
+ * 凭据 10 分钟有效、一次性；撤销后再点会得到 409「已经撤销过 / 窗口已过」。
+ *
+ * @param {number} id 撤销凭据 id（来自问答响应的 `undo[].id`）
+ * @returns {Promise<{ok: boolean, detail: string, id: number}>}
+ */
+export async function undoOpsAction(id) {
+  return http.post(`/admin/assistant/ops/undo/${id}/`).then((res) => res.data);
 }

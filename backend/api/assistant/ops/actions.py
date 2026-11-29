@@ -313,6 +313,22 @@ def _snapshot(feedback) -> dict:
     }
 
 
+def _undo_snapshot(feedback) -> dict:
+    """撤销用的现场（第 477 批）——**与 `_snapshot` 刻意分开**。
+
+    `_snapshot` 是要拼进答案/上下文的，所以**不带反馈正文**（框架文档 9.1：正文会发给外部模型）。
+    而撤销要能把字段写回原样，必须留着 `admin_reply` 的真实值和 `handled_by_id`。
+    两个用途、两种取舍，混成一个函数就会在"要不要脱敏"上打架。
+    """
+    return {
+        'status': feedback.status,
+        'verify_status': feedback.verify_status,
+        'admin_reply': feedback.admin_reply or '',
+        'admin_reply_en': feedback.admin_reply_en or '',
+        'handled_at': feedback.handled_at.isoformat() if feedback.handled_at else '',
+    }
+
+
 def _target_of(feedback) -> str:
     """人读目标：`反馈 #12 番茄晚疫病`。病害名是**用户可控**的，所以过脱敏。"""
     name = redact.text(feedback.disease_name or '')[:40]
@@ -392,6 +408,8 @@ def execute(validated: Validated, *, user=None, confirmed: bool = False) -> Tool
         return result
 
     before = _snapshot(feedback)
+    #: 撤销用的现场必须在**任何写入之前**抓（写入之后 refresh 会看到新值）
+    _undo_snapshot_before = _undo_snapshot(feedback)
     if name == 'delete_feedback':
         # 删除不写 Feedback 的字段，走单独一条路径（删完就没法 refresh 了）
         return _execute_delete(validated, feedback, before, user=user, started=started)
@@ -443,6 +461,21 @@ def execute(validated: Validated, *, user=None, confirmed: bool = False) -> Tool
             f'样本状态：{before["verify_status"]} → {after["verify_status"]}',
         ],
     }]
+    #: 第 477 批：可逆写留一条 10 分钟有效的撤销凭据。
+    #: 只对 `reversibility='reversible'` 的写发 —— 删除走的另一条路径，不在这里。
+    if validated.spec.reversibility == 'reversible':
+        try:
+            from . import undo as undo_mod
+
+            undo_info = undo_mod.capture(
+                user=user, action=name, feedback=feedback,
+                before=_undo_snapshot_before, target=target,
+            )
+            if undo_info:
+                result.data['undo'] = undo_info
+        except Exception:  # noqa: BLE001 —— 凭据没落上，写本身仍然成功
+            logger.exception('撤销凭据创建失败 action=%s', name)
+
     result.ms = int((time.time() - started) * 1000)
     return result
 
