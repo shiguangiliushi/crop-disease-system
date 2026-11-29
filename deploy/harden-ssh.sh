@@ -1,0 +1,186 @@
+#!/usr/bin/env bash
+# =============================================================================
+# SSH 加固：密钥登录 + 关闭密码认证 + fail2ban（第 474 批）
+# -----------------------------------------------------------------------------
+# 目标（`docs/安全加固清单.md` 的 A1）：
+#
+#   1. 装 fail2ban，sshd 连续失败 5 次封 1 小时；
+#   2. 关闭 `PasswordAuthentication` / `PermitRootLogin`；
+#   3. **全程保留 22 端口**（用了手机热点/换网络，不按 IP 限源）。
+#
+# ⚠️ **这个脚本最危险的一步是第 2 步。** 顺序错了会把自己锁在门外：
+#
+#   错误顺序：先关密码认证 → 发现没装公钥 → 进不去。
+#   正确顺序：确认 `authorized_keys` 里**已有一把能用的公钥**（并且你刚用它登录成功）
+#             → 再关密码。
+#
+# 所以本脚本分两段：
+#
+#   --keys-only   只装 fail2ban + 打印现状（安全，随时可跑）
+#   --apply       关闭密码认证（**先确认你能用密钥登录**，脚本会拦一次）
+#
+# 用法：
+#   sudo bash deploy/harden-ssh.sh --check       # 只预演
+#   sudo bash deploy/harden-ssh.sh --keys-only   # 装 fail2ban、打印现状
+#   sudo bash deploy/harden-ssh.sh --apply       # 关密码认证（最后一步）
+#
+# 事后确认（**另开一个终端**，不要关掉当前这个）：
+#   ssh -o PreferredAuthentications=publickey ubuntu@<你的服务器IP>
+# 能进去，再关掉旧会话。
+# =============================================================================
+set -euo pipefail
+
+MODE="--check"
+for arg in "$@"; do
+  case "$arg" in
+    --check|--keys-only|--apply) MODE="$arg" ;;
+    -h|--help) sed -n '2,40p' "$0"; exit 0 ;;
+    *) echo "未知参数：$arg（可用：--check / --keys-only / --apply）" >&2; exit 2 ;;
+  esac
+done
+
+SSHD_CONFIG="/etc/ssh/sshd_config"
+SSHD_DIR="/etc/ssh/sshd_config.d"
+FAIL2BAN_JAIL="/etc/fail2ban/jail.d/sshd.local"
+TARGET_USER="${SUDO_USER:-${USER}}"
+
+say()  { printf '%s\n' "$*"; }
+head2() { printf '\n\033[1m%s\033[0m\n' "$*"; }
+ok()   { printf '  \033[32m✓\033[0m %s\n' "$*"; }
+warn() { printf '  \033[33m!\033[0m %s\n' "$*"; }
+bad()  { printf '  \033[31m✗\033[0m %s\n' "$*"; }
+
+# ---------------------------------------------------------------------------
+# 0. 现状
+# ---------------------------------------------------------------------------
+head2 "〇、现状"
+say "  目标用户：${TARGET_USER}"
+say "  模式：${MODE}"
+
+AUTH_KEYS="/home/${TARGET_USER}/.ssh/authorized_keys"
+KEY_COUNT=0
+if sudo test -f "$AUTH_KEYS"; then
+  KEY_COUNT=$(sudo grep -cE '^(ssh-|ecdsa-|sk-)' "$AUTH_KEYS" 2>/dev/null || echo 0)
+fi
+if [ "$KEY_COUNT" -gt 0 ]; then
+  ok "authorized_keys 里有 ${KEY_COUNT} 把公钥"
+else
+  bad "authorized_keys 里没有公钥 —— **现在关密码认证会把自己锁在外面**"
+  warn "先在本机执行：ssh-keygen -t ed25519，再用 ssh-copy-id 把公钥传上来"
+fi
+
+PASSWORD_AUTH=$(sudo sshd -T 2>/dev/null | awk '/^passwordauthentication/{print $2}')
+PERMIT_ROOT=$(sudo sshd -T 2>/dev/null | awk '/^permitrootlogin/{print $2}')
+say "  当前 PasswordAuthentication = ${PASSWORD_AUTH:-未知}"
+say "  当前 PermitRootLogin        = ${PERMIT_ROOT:-未知}"
+
+if systemctl list-unit-files 2>/dev/null | grep -q '^fail2ban\.service'; then
+  ok "fail2ban 已安装"
+else
+  warn "fail2ban 未安装"
+fi
+
+if [ "$MODE" = "--check" ]; then
+  head2 "预演结束（没有修改任何文件）"
+  say "  确认上面 authorized_keys 有公钥后，再跑：sudo bash deploy/harden-ssh.sh --keys-only"
+  exit 0
+fi
+
+# ---------------------------------------------------------------------------
+# 1. fail2ban（两个模式都做）
+# ---------------------------------------------------------------------------
+head2 "一、fail2ban（sshd 爆破防护）"
+if ! command -v fail2ban-client >/dev/null 2>&1; then
+  say "  安装 fail2ban…"
+  sudo DEBIAN_FRONTEND=noninteractive apt-get update -qq
+  sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq fail2ban
+fi
+
+sudo mkdir -p "$(dirname "$FAIL2BAN_JAIL")"
+sudo tee "$FAIL2BAN_JAIL" >/dev/null <<'JAIL'
+# 第 474 批：sshd 爆破防护
+#   · 只封 SSH（别把 HTTP 也封了 —— 那是 fail2ban 默认不碰的，显式说明避免误配）
+#   · findtime/maxretry 取 Ubuntu 默认值附近：5 次 / 10 分钟 → 封 1 小时
+[sshd]
+enabled  = true
+port     = ssh
+filter   = sshd
+logpath  = /var/log/auth.log
+maxretry = 5
+findtime = 10m
+bantime  = 1h
+JAIL
+ok "写入 $FAIL2BAN_JAIL"
+
+sudo systemctl enable --now fail2ban >/dev/null 2>&1 || true
+sudo systemctl restart fail2ban
+# 注意：sshd 的日志路径因发行版而异（Ubuntu 有 auth.log，部分系统只有 journal）。
+# 启起来后必须看状态，否则会出现"装了但一个也没封"的假象。
+if sudo fail2ban-client status sshd >/dev/null 2>&1; then
+  ok "jail sshd 已启用：$(sudo fail2ban-client status sshd | awk -F: '/Currently banned/{gsub(/ /,"",$2);print $2}') 个 IP 在封禁中"
+else
+  warn "jail sshd 没起来（可能日志路径不对）：sudo fail2ban-client status"
+  warn "Ubuntu 24.04 可把 logpath 换成 backend = systemd 再 reload"
+fi
+
+if [ "$MODE" = "--keys-only" ]; then
+  head2 "完成（只装了 fail2ban，未改 SSH 认证方式）"
+  say "  下一步：另开一个终端确认密钥登录可用"
+  say "    ssh -o PreferredAuthentications=publickey -o PasswordAuthentication=no ${TARGET_USER}@<IP>"
+  say "  成功后再执行：sudo bash deploy/harden-ssh.sh --apply"
+  exit 0
+fi
+
+# ---------------------------------------------------------------------------
+# 2. 关密码认证（--apply）—— 先硬拦一道
+# ---------------------------------------------------------------------------
+head2 "二、关闭密码认证"
+if [ "${KEY_COUNT:-0}" -eq 0 ]; then
+  bad "拒绝执行：authorized_keys 里没有公钥。"
+  bad "先做这一步，否则关掉密码认证后你将无法登录（只能走云控制台 VNC 救场）。"
+  exit 1
+fi
+
+if [ -t 0 ]; then
+  say "  即将写入：PasswordAuthentication no / PermitRootLogin prohibit-password / KbdInteractiveAuthentication no"
+  printf '  确认你**已经能用密钥登录**？输入 yes 继续：'
+  read -r CONFIRM
+  [ "$CONFIRM" = "yes" ] || { bad "已取消，未做修改"; exit 1; }
+fi
+
+sudo install -d -m 0755 "$SSHD_DIR"
+sudo tee "$SSHD_DIR/99-hardening.conf" >/dev/null <<'CONF'
+# 第 474 批：SSH 加固（放在 sshd_config.d 里，不改主配置，方便回滚：删掉本文件即可）
+PasswordAuthentication no
+KbdInteractiveAuthentication no
+PermitRootLogin prohibit-password
+PubkeyAuthentication yes
+MaxAuthTries 3
+CONF
+ok "写入 $SSHD_DIR/99-hardening.conf（回滚 = 删掉这个文件 + systemctl reload ssh）"
+
+# 先 -t 校验语法：写坏了 sshd 不重启，等于把新会话也挡了
+if ! sudo sshd -t; then
+  bad "sshd 配置语法检查不通过，已停在 reload 之前。"
+  bad "删掉 $SSHD_DIR/99-hardening.conf 后重试。"
+  exit 1
+fi
+sudo systemctl reload ssh 2>/dev/null || sudo systemctl reload sshd
+ok "sshd 已 reload"
+
+AFTER=$(sudo sshd -T 2>/dev/null | awk '/^passwordauthentication/{print $2}')
+if [ "$AFTER" = "no" ]; then
+  ok "PasswordAuthentication 现在是 no"
+else
+  bad "PasswordAuthentication 仍是 ${AFTER} —— 可能被别的 sshd_config.d 覆盖（检查编号更小的文件）"
+  exit 1
+fi
+
+head2 "⚠️ 收尾（务必照做）"
+say "  1. **不要关当前这个会话**，另开一个终端试："
+say "       ssh -o PreferredAuthentications=password -o PubkeyAuthentication=no ${TARGET_USER}@<IP>"
+say "     期望：Permission denied (publickey).  ← 说明密码确实关掉了"
+say "  2. 再用密钥登录一次确认正常："
+say "       ssh ${TARGET_USER}@<IP>"
+say "  3. 两条都对，才关掉旧会话。"
+say "  4. 回滚（万一自己被挡）：云控制台 VNC 登录后删除 $SSHD_DIR/99-hardening.conf 并 reload ssh"
