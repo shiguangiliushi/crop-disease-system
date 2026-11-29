@@ -31,15 +31,17 @@
 set -euo pipefail
 
 MODE="--check"
+ASSUME_YES=0
 for arg in "$@"; do
   case "$arg" in
     --check|--keys-only|--apply) MODE="$arg" ;;
     --ip=*) IP_OVERRIDE="${arg#*=}" ;;
+    --yes|-y) ASSUME_YES=1 ;;
     --ip) shift_next_ip=1 ;;
     -h|--help) sed -n '2,40p' "$0"; exit 0 ;;
     *)
       if [ "${shift_next_ip:-0}" = "1" ]; then IP_OVERRIDE="$arg"; shift_next_ip=0
-      else echo "未知参数：$arg（可用：--check / --keys-only / --apply / --ip <公网IP>）" >&2; exit 2
+      else echo "未知参数：$arg（可用：--check / --keys-only / --apply / --yes / --ip <公网IP>）" >&2; exit 2
       fi
       ;;
   esac
@@ -150,14 +152,17 @@ fi
 
 sudo mkdir -p "$(dirname "$FAIL2BAN_JAIL")"
 sudo tee "$FAIL2BAN_JAIL" >/dev/null <<'JAIL'
-# 第 474 批：sshd 爆破防护
-#   · 只封 SSH（别把 HTTP 也封了 —— 那是 fail2ban 默认不碰的，显式说明避免误配）
-#   · findtime/maxretry 取 Ubuntu 默认值附近：5 次 / 10 分钟 → 封 1 小时
+# 第 474 批：sshd 爆破防护；第 478 批改用 systemd 后端
+#   · 只封 SSH（别把 HTTP 也封了 —— fail2ban 默认就不碰 HTTP，这里显式说明）
+#   · **不用 logpath**：Ubuntu 22.04+ 上有 rsyslog 才有 /var/log/auth.log，
+#     而云镜像常没有 rsyslog（只有 journal）。第一版写死 logpath，结果 jail 起不来：
+#     fail2ban 找不到日志就静默禁用该 jail，`fail2ban-client status sshd` 直接报错。
+#   · backend=systemd 读 journal，两种情况都能用
 [sshd]
 enabled  = true
 port     = ssh
 filter   = sshd
-logpath  = /var/log/auth.log
+backend  = systemd
 maxretry = 5
 findtime = 10m
 bantime  = 1h
@@ -166,6 +171,9 @@ ok "写入 $FAIL2BAN_JAIL"
 
 sudo systemctl enable --now fail2ban >/dev/null 2>&1 || true
 sudo systemctl restart fail2ban
+#: 重启是**异步**的：立刻 `fail2ban-client status` 会撞上还没建好的 socket
+#: （第 474 批第一次跑就遇到过，报 "Failed to access socket path"）。等两秒再查。
+sleep 2
 # 注意：sshd 的日志路径因发行版而异（Ubuntu 有 auth.log，部分系统只有 journal）。
 # 启起来后必须看状态，否则会出现"装了但一个也没封"的假象。
 if sudo fail2ban-client status sshd >/dev/null 2>&1; then
@@ -193,10 +201,19 @@ if [ "${KEY_COUNT:-0}" -eq 0 ]; then
   exit 1
 fi
 
-if [ -t 0 ]; then
+#: 第 478 批：确认改成"可跳过"。
+#: 起因：在 Web 终端/非交互环境下 `read` 读到空值，脚本把"没读到"当成"用户拒绝"，
+#: 于是显示"已取消，未做修改" —— 人会以为是自己按错了。
+#: 现在：`--yes` 直接跳过；否则读不到输入时**明确报错**（而不是假装用户取消）。
+if [ "$ASSUME_YES" != "1" ]; then
   say "  即将写入：PasswordAuthentication no / PermitRootLogin prohibit-password / KbdInteractiveAuthentication no"
-  printf '  确认你**已经能用密钥登录**？输入 yes 继续：'
-  read -r CONFIRM
+  printf '  确认你**已经能用密钥登录**？输入 yes 继续（或加 --yes 跳过）：'
+  CONFIRM=""
+  read -r CONFIRM || CONFIRM=""
+  if [ -z "$CONFIRM" ]; then
+    bad "没有读到确认输入（终端不支持交互）。确认密钥可登录后，改用：sudo bash deploy/harden-ssh.sh --apply --yes"
+    exit 1
+  fi
   [ "$CONFIRM" = "yes" ] || { bad "已取消，未做修改"; exit 1; }
 fi
 
