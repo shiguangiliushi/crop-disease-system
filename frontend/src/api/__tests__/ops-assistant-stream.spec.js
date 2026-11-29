@@ -101,3 +101,26 @@ describe('askOpsAssistantStream（系统助手 SSE 客户端）', () => {
     });
   });
 });
+
+it('done 里的 turn_id 要带出来 —— 评价按钮靠它（第 472 批）', async () => {
+  // 漏这个字段的后果不是报错，而是"有用/没用"按钮**静默不显示**：
+  // 模板里是 `v-if="turn.turn_id"`，undefined 就当这一轮没有行 id。
+  // 这个 spec 钉住"别再把新字段漏在逐字段拷贝里"。
+  vi.stubGlobal('fetch', vi.fn(async () => sseResponse([
+    event('meta', { intent: 'health', tools: [] }),
+    event('done', { answer: '答', turn_id: 123 }),
+  ])));
+
+  const result = await askOpsAssistantStream({ question: 'q' });
+  expect(result.turn_id).toBe(123);
+});
+
+it('done 缺 turn_id 时是 null（落库失败的情形）', async () => {
+  vi.stubGlobal('fetch', vi.fn(async () => sseResponse([
+    event('meta', { intent: 'health', tools: [] }),
+    event('done', { answer: '答' }),
+  ])));
+
+  const result = await askOpsAssistantStream({ question: 'q' });
+  expect(result.turn_id).toBeNull();
+});

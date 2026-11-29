@@ -151,3 +151,46 @@ class OpsStatsVerdictTests(APITestCase):
         OpsAssistantTurn.objects.create(user=self.admin, question='q', answer='a')
         data = self.client.get('/api/admin/assistant/ops/stats/').data
         self.assertIsNone(data['totals']['useless_rate'])
+
+
+class OpsTurnIdContractTests(TestCase):
+    """`_respond()` 必须把本轮行 id 带回响应（第 472 批）。
+
+    前端靠 `turn_id` 决定要不要显示"有用/没用"。漏了这个字段不会报错，
+    只会让按钮**静默消失** —— 所以两端各钉一个 spec/测试。
+    """
+
+    def test_respond_and_done_carry_turn_id(self):
+        import time
+
+        from django.contrib.auth import get_user_model
+
+        from .assistant.ops import orchestrator
+
+        user = get_user_model().objects.create_user(
+            username='tid_admin', password='pw123456',
+        )
+        payload = orchestrator._respond(
+            user=user, question='q', answer='a', intents=['health'],
+            results=[], degraded=False, reason='', verified=True,
+            started=time.time(),
+        )
+        self.assertIsNotNone(payload['turn_id'])
+        self.assertEqual(orchestrator._done(payload)['turn_id'], payload['turn_id'])
+
+    def test_respond_without_persist_has_null_turn_id(self):
+        import time
+
+        from django.contrib.auth import get_user_model
+
+        from .assistant.ops import orchestrator
+
+        user = get_user_model().objects.create_user(
+            username='tid_admin2', password='pw123456',
+        )
+        payload = orchestrator._respond(
+            user=user, question='q', answer='a', intents=['health'],
+            results=[], degraded=False, reason='', verified=True,
+            started=time.time(), persist=False,
+        )
+        self.assertIsNone(payload['turn_id'])

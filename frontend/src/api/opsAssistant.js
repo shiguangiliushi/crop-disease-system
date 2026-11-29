@@ -36,7 +36,8 @@ import { useAuthStore } from '@/stores/auth';
  * @param {object} payload
  * @param {string} payload.question   问题（后端上限 2000 字，闸门另有 500 字软上限）
  * @param {Array<{role: string, content: string}>} [payload.history] 最近几轮
- * @returns {Promise<{answer, intent, tools, degraded, degrade_reason, verified, evidence, usage, latency_ms}>}
+ * @returns {Promise<{answer, intent, tools, degraded, degrade_reason, verified,
+ *   evidence, usage, latency_ms, pending, token, turn_id}>}
  */
 export async function askOpsAssistant({ question, history, lang = 'zh' } = {}) {
   const authStore = useAuthStore();
@@ -80,6 +81,10 @@ export async function askOpsAssistantStream({ question, history, lang = 'zh' } =
     evidence: [], usage: {}, latency_ms: 0,
     //: 第 426 批：不可逆写的提议（`pending` 非空 = 还没执行，等管理员确认）
     pending: null, token: '',
+    //: 第 470 批：本轮问答的行 id（前端拿它打"有用/没用"）。
+    //: ⚠️ 第 472 批修：这个字段**必须在 done 里显式拷**，漏了它评价按钮就不显示 ——
+    //: 因为这里的 `result` 是手动逐字段拼的，不是把 data 整体摊进来。
+    turn_id: null,
   };
 
   const reader = response.body.getReader();
@@ -124,6 +129,7 @@ export async function askOpsAssistantStream({ question, history, lang = 'zh' } =
       //: 第 426 批：提议 + 一次性凭据。**必须在 done 里取** —— meta 阶段还没提出写。
       result.pending = data.pending || null;
       result.token = data.token || '';
+      result.turn_id = data.turn_id ?? null;
       if (onDelta) onDelta(null, result.answer);
     }
   };
