@@ -87,6 +87,27 @@ if [ -n "$NEED_VALUE" ]; then
 fi
 
 # ---------------------------------------------------------------------------
+# rclone 配置定位（第 484 批）
+#
+# rclone 按 **$HOME** 找配置。用 `sudo` 跑脚本时 `HOME=/root`，于是它去读
+# `/root/.config/rclone/rclone.conf` —— 而我们当初是以 ubuntu 身份 `rclone config` 的，
+# 配置在 `/home/ubuntu/.config/rclone/`。结果是：
+#   CRITICAL: Failed to create file system for "cos:…": didn't find section in config file
+#
+# 这个脚本**不需要 root**（只读备份 + 调 rclone），所以首选"别用 sudo"。
+# 但既然 crontab 里很容易写成 sudo，这里加一条兜底：以 root 运行且有 SUDO_USER 时，
+# 自动指向那个用户的配置。
+# ---------------------------------------------------------------------------
+if [ -z "${RCLONE_CONFIG:-}" ] && [ "$(id -u)" = "0" ] && [ -n "${SUDO_USER:-}" ]; then
+  CAND="/home/${SUDO_USER}/.config/rclone/rclone.conf"
+  if [ -f "$CAND" ]; then
+    export RCLONE_CONFIG="$CAND"
+    warn "以 root 运行，改用 ${SUDO_USER} 的 rclone 配置：$CAND"
+    warn "（本脚本不需要 root，建议直接以普通用户运行，或把 crontab 装在用户级）"
+  fi
+fi
+
+# ---------------------------------------------------------------------------
 # 找备份根目录
 # ---------------------------------------------------------------------------
 detect_backup_root() {
