@@ -112,3 +112,7 @@ backend/media/pest_images/open.png
 # 本机临时补丁脚本（第 451 批误提交过一次）
 .git_*.py
 backend/.git_*.py
+
+# nginx 手工改动前的本地备份（机器特定，不入库）
+deploy/nginx.conf.bak*
+deploy/nginx.conf.broken*
