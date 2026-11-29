@@ -58,6 +58,10 @@ class Command(BaseCommand):
     def add_arguments(self, parser):
         parser.add_argument('--apply', action='store_true',
                             help='真正删除（默认只列出候选）')
+        parser.add_argument(
+            '--prefer-imported', action='store_true',
+            help='反过来：保留新导入的词条（内容更全），删掉旧的同病词条', 
+        )
         parser.add_argument('--json', action='store_true', help='输出 JSON')
 
     def handle(self, *args, **options):
@@ -81,22 +85,30 @@ class Command(BaseCommand):
                                 'reason': f'找不到可对应的原词条（{note}）'})
                 continue
 
-            refs = Feedback.objects.filter(corrected_pest=duplicate).count()
-            if refs:
+            #: 默认删"新导入的重复项"、保"原本那条"；
+            #: `--prefer-imported` 反过来：保新（内容更全、剂量已补）、删旧。
+            #: 两种模式下**都要**检查待删那条有没有被用户反馈引用。
+            if options['prefer_imported']:
+                target = canonical
+            else:
+                target = duplicate
+
+            target_refs = Feedback.objects.filter(corrected_pest=target).count()
+            if target_refs:
                 skipped.append({
-                    'id': duplicate.pk, 'name': duplicate.name,
-                    'reason': f'被 {refs} 条用户反馈引用，跳过（删了纠错会指向空）',
+                    'id': target.pk, 'name': target.name,
+                    'reason': f'待删词条被 {target_refs} 条用户反馈引用，跳过',
                 })
                 continue
 
             rows.append({
-                'id': duplicate.pk,
-                'name': duplicate.name,
-                'identifier': identifier,
-                'canonical_id': canonical.pk,
-                'canonical_name': canonical.name,
-                'canonical_identifier': canonical.english_identifier,
-                'prevention': duplicate.prevention_methods.count(),
+                'id': target.pk,
+                'name': target.name,
+                'identifier': target.english_identifier,
+                'canonical_id': (duplicate if options['prefer_imported'] else canonical).pk,
+                'canonical_name': (duplicate if options['prefer_imported'] else canonical).name,
+                'canonical_identifier': (duplicate if options['prefer_imported'] else canonical).english_identifier,
+                'prevention': target.prevention_methods.count(),
             })
 
         if options['json']:

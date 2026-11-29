@@ -327,3 +327,21 @@ class DedupeImportedPestsTests(TestCase):
         call_command('dedupe_imported_pests', '--apply', stdout=buf)
         self.assertTrue(PestInfo.objects.filter(pk=dupe.pk).exists(), '被引用时不能删')
         self.assertIn('引用', buf.getvalue())
+
+    def test_prefer_imported_keeps_new_and_deletes_old(self):
+        """反向模式：新导入的内容更全（剂量已补）时，保新删旧（第 464 批）。"""
+        from io import StringIO
+
+        from django.core.management import call_command
+
+        from .models import PestInfo
+
+        dupe = PestInfo.objects.create(
+            name='玉米灰斑病（导入重复）', crop_type='玉米',
+            english_identifier='Corn___Cercospora_leaf_spot Gray_leaf_spot',
+        )
+        call_command('dedupe_imported_pests', '--apply', '--prefer-imported',
+                     stdout=StringIO())
+        self.assertTrue(PestInfo.objects.filter(pk=dupe.pk).exists(), '新模式应保留新导入的')
+        self.assertFalse(PestInfo.objects.filter(pk=self.original.pk).exists(),
+                         '新模式应删掉旧的那条')
