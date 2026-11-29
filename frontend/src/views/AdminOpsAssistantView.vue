@@ -368,7 +368,7 @@
 <script setup>
 import { computed, onMounted, ref } from 'vue';
 import { ElMessage } from 'element-plus';
-import { fetchOpsAssistantStats } from '@/api/opsAssistant';
+import { fetchOpsAssistantStats, undoOpsAction } from '@/api/opsAssistant';   // 第 477 批：撤销
 import { formatApiError } from '@/api/http';
 import { useI18n } from '@/i18n';
 import { parseAnswerParagraphs } from '@/utils/assistantText';
@@ -401,7 +401,8 @@ const copyAnswer = async (turn) => {
   try {
     await navigator.clipboard.writeText(String(turn.answer || ''));
     ElMessage.success(t('opsAssistant.copied'));
-  } catch (error) {
+  } catch {
+    //: clipboard 不可用（非 HTTPS / 无权限）：提示手动复制，不抛错
     ElMessage.error(t('opsAssistant.copyFailed'));
   }
 };
