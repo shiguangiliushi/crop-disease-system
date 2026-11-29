@@ -94,6 +94,12 @@ class Command(BaseCommand):
             '--json', default=str(DEFAULT_JSON),
             help=f'校准版 JSON 路径（默认 {DEFAULT_JSON}）',
         )
+        parser.add_argument(
+            '--only', default='',
+            help='只处理这些词条（逗号分隔的中文名）。第 465 批：'
+                 '只想更新少数几条时用它 —— 否则 --apply 会重写**全部**记录的防治措施，'
+                 '把没打算动的词条也一并覆盖（该命令是有损重写）',
+        )
         parser.add_argument('--verbose', action='store_true', help='逐字段打印 旧长度 → 新长度')
         parser.add_argument('--strict', action='store_true', help='有未匹配/缺失时退出码 1')
 
@@ -136,6 +142,7 @@ class Command(BaseCommand):
 
         self._check_llm_channel()
         payload = self._load_json(Path(options['json']))
+        payload = self._filter_only(payload, options.get('only') or '')
         self._compare(payload)
         self._summary()
         self._maybe_report_duplicate_names()
@@ -178,6 +185,29 @@ class Command(BaseCommand):
         else:
             self.problems.append('缺表 CropHealthProfile（K2 迁移未做）')
 
+    # ── 步骤 1.5：`--only` 过滤 ─────────────────────────────────────────
+    def _filter_only(self, payload: dict, only_raw: str) -> dict:
+        """只保留指定词条（按中文名精确匹配）。
+
+        第 465 批：`--apply` 是**有损重写**（删掉每个词条名下的旧防治再写新版），
+        不加限制就会把 38 条全重写一遍 —— 只想补几条剂量时副作用太大。
+        """
+        only = [name.strip() for name in (only_raw or '').split(',') if name.strip()]
+        if not only:
+            return payload
+
+        records = payload.get('records', [])
+        known = {item.get('name') for item in records}
+        unknown = [name for name in only if name not in known]
+        if unknown:
+            self._bad(f'--only 里有校准版不存在的词条：{unknown}')
+            self.problems.append(f'--only 未知词条：{unknown}')
+            raise CommandError(f'--only 未知词条：{unknown}')
+
+        kept = [item for item in records if item.get('name') in only]
+        self._ok(f'--only 生效：只处理 {len(kept)} 条（{", ".join(only)}）')
+        return {**payload, 'records': kept, 'metadata': payload.get('metadata', {})}
+
     # ── 步骤 2：读 JSON ──────────────────────────────────────────────────
     def _load_json(self, path: Path) -> dict:
         self._section('二、语料文件')
@@ -186,6 +216,7 @@ class Command(BaseCommand):
         payload = json.loads(path.read_text(encoding='utf-8'))
         meta = payload.get('metadata', {})
         records = payload.get('records', [])
+
         self._ok(f'{path} —— {len(records)} 条记录')
         self._ok(
             f'version={meta.get("version")}  校准日期={meta.get("calibration_date")}  '
