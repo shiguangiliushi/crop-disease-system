@@ -25,7 +25,7 @@
 #   sudo bash deploy/harden-ssh.sh --apply       # 关密码认证（最后一步）
 #
 # 事后确认（**另开一个终端**，不要关掉当前这个）：
-#   ssh -o PreferredAuthentications=publickey ubuntu@<你的服务器IP>
+#   ssh -o PreferredAuthentications=publickey ubuntu@${SERVER_IP}
 # 能进去，再关掉旧会话。
 # =============================================================================
 set -euo pipefail
@@ -54,7 +54,21 @@ bad()  { printf '  \033[31m✗\033[0m %s\n' "$*"; }
 # 0. 现状
 # ---------------------------------------------------------------------------
 head2 "〇、现状"
+#: 第 475 批：把占位符 `<IP>` 换成**探测到的真实地址** —— 之前用户直接复制
+#: `ssh ubuntu@<你的IP>` 到 bash 里，`<` `>` 被当成重定向，报 `syntax error`。
+#: 探测顺序：公网（curl）→ 本机内网（hostname -I）→ 提示手填。
+detect_ip() {
+  local ip
+  ip=$(curl -fsS --max-time 3 https://api.ipify.org 2>/dev/null || true)
+  if [ -z "$ip" ]; then
+    ip=$(hostname -I 2>/dev/null | awk '{print $1}')
+  fi
+  printf '%s' "${ip:-127.0.0.1}"
+}
+SERVER_IP="$(detect_ip)"
+
 say "  目标用户：${TARGET_USER}"
+  say "  探测到的地址：${SERVER_IP}（从你自己电脑上用它）"
 say "  模式：${MODE}"
 
 AUTH_KEYS="/home/${TARGET_USER}/.ssh/authorized_keys"
@@ -126,7 +140,7 @@ fi
 if [ "$MODE" = "--keys-only" ]; then
   head2 "完成（只装了 fail2ban，未改 SSH 认证方式）"
   say "  下一步：另开一个终端确认密钥登录可用"
-  say "    ssh -o PreferredAuthentications=publickey -o PasswordAuthentication=no ${TARGET_USER}@<IP>"
+  say "    ssh -o PreferredAuthentications=publickey -o PasswordAuthentication=no ${TARGET_USER}@${SERVER_IP}"
   say "  成功后再执行：sudo bash deploy/harden-ssh.sh --apply"
   exit 0
 fi
@@ -178,9 +192,9 @@ fi
 
 head2 "⚠️ 收尾（务必照做）"
 say "  1. **不要关当前这个会话**，另开一个终端试："
-say "       ssh -o PreferredAuthentications=password -o PubkeyAuthentication=no ${TARGET_USER}@<IP>"
+say "       ssh -o PreferredAuthentications=password -o PubkeyAuthentication=no ${TARGET_USER}@${SERVER_IP}"
 say "     期望：Permission denied (publickey).  ← 说明密码确实关掉了"
 say "  2. 再用密钥登录一次确认正常："
-say "       ssh ${TARGET_USER}@<IP>"
+say "       ssh ${TARGET_USER}@${SERVER_IP}"
 say "  3. 两条都对，才关掉旧会话。"
 say "  4. 回滚（万一自己被挡）：云控制台 VNC 登录后删除 $SSHD_DIR/99-hardening.conf 并 reload ssh"
