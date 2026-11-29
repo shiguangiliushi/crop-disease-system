@@ -40,6 +40,7 @@
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
 
 from django.core.management.base import BaseCommand, CommandError
@@ -74,7 +75,26 @@ NAME_ALIAS = {
 KB_NAME_OF = {db_name: kb_name for kb_name, db_name in NAME_ALIAS.items()}
 
 #: 默认语料路径（相对 backend/ 的上一级）
+#: 默认语料路径（相对**当前工作目录**的上一级）。
+#:
+#: ⚠️ 第 466 批：这个默认值在 Docker 里**必然找不到** —— 容器的工作目录是 `/app`，
+#: `..` 解析成 `/`，而 `docs/` 根本不在镜像里（backend 的构建上下文只有 backend/）。
+#: 所以：
+#:   · 本地开发（cwd=backend/）：`../docs/...` ✔
+#:   · 容器内：用 `--json /app/kb.json`（先把文件 `docker compose cp` 进去），
+#:     或设环境变量 `KB_JSON_PATH`；
+#: 报错信息里会直接给出这两条出路，而不是只说"找不到"。
 DEFAULT_JSON = Path('..') / 'docs' / 'knowledge_base' / '作物病害知识库_校准版.json'
+
+
+def _json_hint() -> str:
+    return (
+        '容器内默认路径不可用（docs/ 不在镜像里）。两种办法：\n'
+        '  1) 先把语料拷进容器，再显式指定：\n'
+        '     docker compose cp "docs/knowledge_base/作物病害知识库_校准版.json" backend:/app/kb.json\n'
+        '     docker compose exec -T backend python manage.py load_kb --dry-run --json /app/kb.json\n'
+        '  2) 或设置环境变量 KB_JSON_PATH 指向语料文件'
+    )
 
 
 class Command(BaseCommand):
@@ -212,7 +232,13 @@ class Command(BaseCommand):
     def _load_json(self, path: Path) -> dict:
         self._section('二、语料文件')
         if not path.exists():
-            raise CommandError(f'找不到校准版 JSON：{path.resolve()}')
+            env_path = (os.environ.get('KB_JSON_PATH') or '').strip()
+            if env_path and Path(env_path).exists():
+                path = Path(env_path)
+            else:
+                raise CommandError(
+                    f'找不到校准版 JSON：{path.resolve()}\n{_json_hint()}'
+                )
         payload = json.loads(path.read_text(encoding='utf-8'))
         meta = payload.get('metadata', {})
         records = payload.get('records', [])
