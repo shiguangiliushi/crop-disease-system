@@ -73,6 +73,14 @@
               <strong>{{ stats.totals.pending_confirmations ?? 0 }}</strong>
               <span>{{ t('opsAssistant.statsPending') }}</span>
             </div>
+            <!-- 第 470 批：人工评价（分母是"已评价"的条数，没评价不算） -->
+            <div class="ops-stat">
+              <strong>{{ pct(stats.totals.useless_rate) }}</strong>
+              <span>{{ t('opsAssistant.statsUseless', {
+                useless: stats.totals.useless ?? 0,
+                rated: stats.totals.rated ?? 0,
+              }) }}</span>
+            </div>
           </div>
 
           <div class="ops-stats-cols">
@@ -172,7 +180,7 @@
                原样显示（用户反馈过"回答为什么会出现 `**`"）。这里**只解析加粗一种标记**
                （`utils/assistantText.js`），片段走文本插值、标签名写死在模板里，
                **绝不用 `v-html`** —— 模型输出是不可信输入，没有 HTML 注入面。 -->
-          <div v-if="turn.answer" class="ops-text">
+          <div v-if="turn.answer" class="ops-text" :class="{ 'is-collapsed': isCollapsed(turn) }">
             <p v-for="(segments, index) in answerParagraphs(turn.answer)" :key="index">
               <template v-for="(segment, position) in segments" :key="position">
                 <strong v-if="segment.bold">{{ segment.text }}</strong>
@@ -182,6 +190,28 @@
           </div>
           <p v-else-if="turn.failed" class="ops-text is-failed">{{ t('opsAssistant.failed') }}</p>
           <p v-else class="ops-text is-waiting">{{ t('opsAssistant.thinking') }}</p>
+
+          <!-- 第 470 批：长回答折叠 + 一键复制 + 有用/没用 -->
+          <div v-if="turn.answer" class="ops-answer-tools">
+            <el-button v-if="isLong(turn)" size="small" link @click="toggleCollapse(turn)">
+              {{ isCollapsed(turn) ? t('opsAssistant.expand') : t('opsAssistant.collapse') }}
+            </el-button>
+            <el-button size="small" link @click="copyAnswer(turn)">
+              <i class="fas fa-copy"></i> {{ t('opsAssistant.copy') }}
+            </el-button>
+
+            <template v-if="turn.turn_id">
+              <span class="ops-verdict-label">{{ t('opsAssistant.verdictQuestion') }}</span>
+              <el-button size="small" :type="turn.verdict === 'helpful' ? 'success' : ''"
+                         @click="rate(turn, 'helpful')">
+                {{ t('opsAssistant.verdictHelpful') }}
+              </el-button>
+              <el-button size="small" :type="turn.verdict === 'useless' ? 'danger' : ''"
+                         @click="rate(turn, 'useless')">
+                {{ t('opsAssistant.verdictUseless') }}
+              </el-button>
+            </template>
+          </div>
 
           <!--
             不可逆写的二次确认（第 426 批）
@@ -323,6 +353,7 @@ import { fetchOpsAssistantStats } from '@/api/opsAssistant';
 import { formatApiError } from '@/api/http';
 import { useI18n } from '@/i18n';
 import { parseAnswerParagraphs } from '@/utils/assistantText';
+import { submitTurnFeedback } from '@/api/assistantAdmin';   // 第 470 批：有用/没用
 // 对话状态放 store：这个页签由 Hub 用 `v-if` 挂载，**切页签会被卸载** ——
 // 状态留在组件里就会"切走再回来内容没了"（第 414 批用户实测）。
 import { useOpsAssistantStore } from '@/stores/opsAssistant';
@@ -332,6 +363,41 @@ const opsStore = useOpsAssistantStore();
 
 /** 回答分段（与农户侧共用同一个解析器；为什么不用逐行版见模板里那段注释） */
 const answerParagraphs = parseAnswerParagraphs;
+
+/* ── 回答的折叠 / 复制（第 470 批）──────────────────────────────────── */
+//: 超过这个字数才折叠。运维回答常带命令与步骤，600 字是个"确实太长"的界。
+const COLLAPSE_THRESHOLD = 600;
+
+const isLong = (turn) => String(turn.answer || '').length > COLLAPSE_THRESHOLD;
+const isCollapsed = (turn) => Boolean(turn.collapsed) && isLong(turn);
+const toggleCollapse = (turn) => { turn.collapsed = !turn.collapsed; };
+
+/**
+ * 复制回答全文。
+ *
+ * ⚠️ 刻意复制**原文**而不是渲染后的 DOM：命令里的引号/反斜杠必须一字不差，
+ * 从 DOM 取 textContent 会把换行和缩进吃掉，粘贴到终端就变了样。
+ */
+const copyAnswer = async (turn) => {
+  try {
+    await navigator.clipboard.writeText(String(turn.answer || ''));
+    ElMessage.success(t('opsAssistant.copied'));
+  } catch (error) {
+    ElMessage.error(t('opsAssistant.copyFailed'));
+  }
+};
+
+/* ── 有用 / 没用（第 470 批）───────────────────────────────────────── */
+const rate = async (turn, verdict) => {
+  if (!turn.turn_id) return;
+  try {
+    const data = await submitTurnFeedback(turn.turn_id, verdict);
+    turn.verdict = data.verdict;
+    ElMessage.success(t('opsAssistant.verdictSaved'));
+  } catch (error) {
+    ElMessage.error(formatApiError(error, t('opsAssistant.verdictFailed')));
+  }
+};
 
 const question = ref('');
 /** 界面语言 → 回答语言（'en' / 'zh'）。切英文后**新问的问题**才是英文，
@@ -695,6 +761,27 @@ function reset() {
 .ops-question i {
   color: var(--el-color-primary);
   margin-right: 6px;
+}
+
+/* 第 470 批：长回答折叠（只影响显示，复制拿的是原文） */
+.ops-text.is-collapsed {
+  max-height: 220px;
+  overflow: hidden;
+  mask-image: linear-gradient(180deg, #000 70%, transparent);
+}
+
+.ops-answer-tools {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.ops-verdict-label {
+  font-size: 12.5px;
+  color: var(--ink-400, #8a8f98);
+  margin-left: 6px;
 }
 
 .ops-text {

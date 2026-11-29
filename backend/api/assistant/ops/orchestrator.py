@@ -315,9 +315,10 @@ def _respond(*, user, question: str, answer: str, intents: list[str],
         'usage': usage or {},
         'latency_ms': latency,
     }
+    turn = None
     if persist and user is not None:
         try:
-            OpsAssistantTurn.objects.create(
+            turn = OpsAssistantTurn.objects.create(
                 user=user,
                 question=question,
                 answer=answer,
@@ -332,6 +333,10 @@ def _respond(*, user, question: str, answer: str, intents: list[str],
             )
         except Exception:  # noqa: BLE001 —— 观测写不进去不该让回答失败
             logger.exception('系统助手问答落库失败')
+    #: 第 470 批：把这一轮的行 id 带回去 —— 前端要拿它打"有用 / 没用"
+    #: （`POST /api/admin/assistant/turns/<id>/feedback/`，第 460 批的接口）。
+    #: 落库失败时是 None，前端据此隐藏按钮而不是报错。
+    payload['turn_id'] = getattr(turn, 'pk', None)
     return payload
 
 
@@ -659,6 +664,9 @@ def _done(payload: dict) -> dict:
         #: 没有提议时是 `None` / `''` —— 字段恒定存在，前端不用判断"有没有这个键"。
         'pending': payload.get('pending') or None,
         'token': payload.get('token') or '',
+        #: 第 470 批：这一轮的行 id（前端拿它打"有用/没用"）。
+        #: 与同步接口保持一致：字段恒定存在，落库失败时是 None。
+        'turn_id': payload.get('turn_id'),
     }
 
 

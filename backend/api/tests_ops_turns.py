@@ -14,7 +14,7 @@
 """
 from django.contrib.auth import get_user_model
 from django.test import TestCase
-from rest_framework.test import APIClient
+from rest_framework.test import APIClient, APITestCase
 
 from .models_assistant_ops import OpsAssistantTurn
 
@@ -111,3 +111,43 @@ class AssistantTurnAdminTests(TestCase):
             f'{LIST_URL}{self.ok_turn.id}/feedback/', {'verdict': 'helpful'}, format='json',
         )
         self.assertEqual(resp.status_code, 403)
+
+
+class OpsStatsVerdictTests(APITestCase):
+    """运维质量看板的"有用 / 没用"聚合（第 470 批）。
+
+    分母是**已评价**的条数：没评价的既不算有用也不算没用 ——
+    拿全部问答当分母会把无用率稀释成没意义的小数。
+    """
+
+    def setUp(self):
+        from django.contrib.auth import get_user_model
+
+        from .models_assistant_ops import OpsAssistantTurn
+
+        User = get_user_model()
+        self.admin = User.objects.create_user(
+            username='ov_admin', password='pw123456', is_staff=True, is_superuser=True,
+        )
+        for verdict in ('helpful', 'useless', 'useless', ''):
+            OpsAssistantTurn.objects.create(
+                user=self.admin, question='q', answer='a', verdict=verdict,
+            )
+        self.client = APIClient()
+        self.client.force_authenticate(user=self.admin)
+
+    def test_totals_include_verdict_counts(self):
+        data = self.client.get('/api/admin/assistant/ops/stats/').data
+        totals = data['totals']
+        self.assertEqual(totals['helpful'], 1)
+        self.assertEqual(totals['useless'], 2)
+        self.assertEqual(totals['rated'], 3)
+        self.assertAlmostEqual(totals['useless_rate'], round(2 / 3, 4))
+
+    def test_no_ratings_gives_null_rate(self):
+        from .models_assistant_ops import OpsAssistantTurn
+
+        OpsAssistantTurn.objects.all().delete()
+        OpsAssistantTurn.objects.create(user=self.admin, question='q', answer='a')
+        data = self.client.get('/api/admin/assistant/ops/stats/').data
+        self.assertIsNone(data['totals']['useless_rate'])

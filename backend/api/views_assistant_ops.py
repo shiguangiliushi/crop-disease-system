@@ -495,10 +495,21 @@ class OpsAssistantStatsView(APIView):
             for turn in turns.filter(verified=False).order_by('-created_at', '-id')[:5]
         ]
 
+        #: 第 470 批：把"有用 / 没用"的判定也算进来。
+        #: 分母是**已评价**的条数（不是全部问答）—— 没评价的既不算有用也不算没用，
+        #: 拿全部问答当分母会把"无用率"稀释成没意义的小数。
+        helpful = turns.filter(verdict='helpful').count()
+        useless = turns.filter(verdict='useless').count()
+        rated = helpful + useless
+
         return Response({
             'range': {'days': days, 'since': since.date().isoformat()},
             'totals': {
                 'turns': total,
+                'helpful': helpful,
+                'useless': useless,
+                'rated': rated,
+                'useless_rate': round(useless / rated, 4) if rated else None,
                 'degraded': degraded,
                 'degraded_rate': round(degraded / total, 4) if total else None,
                 'unverified': unverified,
