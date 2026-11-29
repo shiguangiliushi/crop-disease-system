@@ -49,6 +49,12 @@ done
 
 SSHD_CONFIG="/etc/ssh/sshd_config"
 SSHD_DIR="/etc/ssh/sshd_config.d"
+#: 第 479 批：**必须排第一**。
+#: sshd 对同一个关键字是"**先读到的生效**"（不是后者覆盖前者），
+#: 而云镜像里常有 `50-cloud-init.conf` 写着 PasswordAuthentication yes ——
+#: 叫 99-* 的文件排在它后面，写了也白写（实测 `sshd -T` 仍是 yes）。
+HARDEN_CONF="${SSHD_DIR}/00-hardening.conf"
+OLD_CONF="${SSHD_DIR}/99-hardening.conf"
 FAIL2BAN_JAIL="/etc/fail2ban/jail.d/sshd.local"
 TARGET_USER="${SUDO_USER:-${USER}}"
 
@@ -218,15 +224,19 @@ if [ "$ASSUME_YES" != "1" ]; then
 fi
 
 sudo install -d -m 0755 "$SSHD_DIR"
-sudo tee "$SSHD_DIR/99-hardening.conf" >/dev/null <<'CONF'
-# 第 474 批：SSH 加固（放在 sshd_config.d 里，不改主配置，方便回滚：删掉本文件即可）
+#: 老版本留下的 99-* 先删掉：留着会让人以为"配置在 99 里"，排查时看错文件
+sudo rm -f "$OLD_CONF"
+
+sudo tee "$HARDEN_CONF" >/dev/null <<'CONF'
+# 第 474 批：SSH 加固；第 479 批改名 00-*（sshd 先读到者生效）
+# 放在 sshd_config.d 里、不改主配置，回滚 = 删掉本文件 + reload ssh
 PasswordAuthentication no
 KbdInteractiveAuthentication no
 PermitRootLogin prohibit-password
 PubkeyAuthentication yes
 MaxAuthTries 3
 CONF
-ok "写入 $SSHD_DIR/99-hardening.conf（回滚 = 删掉这个文件 + systemctl reload ssh）"
+ok "写入 $HARDEN_CONF（回滚 = 删掉这个文件 + systemctl reload ssh）"
 
 # 先 -t 校验语法：写坏了 sshd 不重启，等于把新会话也挡了
 if ! sudo sshd -t; then
@@ -241,7 +251,9 @@ AFTER=$(sudo sshd -T 2>/dev/null | awk '/^passwordauthentication/{print $2}')
 if [ "$AFTER" = "no" ]; then
   ok "PasswordAuthentication 现在是 no"
 else
-  bad "PasswordAuthentication 仍是 ${AFTER} —— 可能被别的 sshd_config.d 覆盖（检查编号更小的文件）"
+  bad "PasswordAuthentication 仍是 ${AFTER} —— 被别的配置抢先了。实际生效的声明："
+  sudo grep -rn '^[[:space:]]*PasswordAuthentication' /etc/ssh/sshd_config /etc/ssh/sshd_config.d/ 2>/dev/null | sed 's/^/     /'
+  bad "sshd 对同一关键字是**先读到的生效**：请把本脚本写的 ${HARDEN_CONF} 改成编号更小的文件名（如 00-）"
   exit 1
 fi
 
@@ -252,4 +264,4 @@ say "     期望：Permission denied (publickey).  ← 说明密码确实关掉�
 say "  2. 再用密钥登录一次确认正常："
 say "       ssh ${TARGET_USER}@${SERVER_IP}"
 say "  3. 两条都对，才关掉旧会话。"
-say "  4. 回滚（万一自己被挡）：云控制台 VNC 登录后删除 $SSHD_DIR/99-hardening.conf 并 reload ssh"
+say "  4. 回滚（万一自己被挡）：云控制台 VNC 登录后删除 $HARDEN_CONF 并 reload ssh"
