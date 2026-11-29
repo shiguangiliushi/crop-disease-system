@@ -34,8 +34,14 @@ MODE="--check"
 for arg in "$@"; do
   case "$arg" in
     --check|--keys-only|--apply) MODE="$arg" ;;
+    --ip=*) IP_OVERRIDE="${arg#*=}" ;;
+    --ip) shift_next_ip=1 ;;
     -h|--help) sed -n '2,40p' "$0"; exit 0 ;;
-    *) echo "未知参数：$arg（可用：--check / --keys-only / --apply）" >&2; exit 2 ;;
+    *)
+      if [ "${shift_next_ip:-0}" = "1" ]; then IP_OVERRIDE="$arg"; shift_next_ip=0
+      else echo "未知参数：$arg（可用：--check / --keys-only / --apply / --ip <公网IP>）" >&2; exit 2
+      fi
+      ;;
   esac
 done
 
@@ -57,18 +63,41 @@ head2 "〇、现状"
 #: 第 475 批：把占位符 `<IP>` 换成**探测到的真实地址** —— 之前用户直接复制
 #: `ssh ubuntu@<你的IP>` 到 bash 里，`<` `>` 被当成重定向，报 `syntax error`。
 #: 探测顺序：公网（curl）→ 本机内网（hostname -I）→ 提示手填。
-detect_ip() {
-  local ip
-  ip=$(curl -fsS --max-time 3 https://api.ipify.org 2>/dev/null || true)
-  if [ -z "$ip" ]; then
-    ip=$(hostname -I 2>/dev/null | awk '{print $1}')
-  fi
-  printf '%s' "${ip:-127.0.0.1}"
+#: 第 476 批修正：**内网地址不能冒充公网**。
+#: 腾讯云 CVM 走 NAT 出网，`hostname -I` 拿到的是 10.x 内网地址，
+#: 拿它去 ssh 永远连不上。所以：
+#:   · 依次试几个公网探测端点（有的会被出口策略挡）；
+#:   · 全都失败就**明确说"没探到"**，并提示去控制台看，而不是拿内网地址凑数；
+#:   · 允许 `--ip 1.2.3.4` 手动指定。
+PUBLIC_IP_ENDPOINTS="https://api.ipify.org https://ifconfig.me/ip https://ipinfo.io/ip https://api.ip.sb/ip"
+detect_public_ip() {
+  local ep ip
+  for ep in $PUBLIC_IP_ENDPOINTS; do
+    ip=$(curl -fsS --max-time 3 "$ep" 2>/dev/null | tr -d '[:space:]' || true)
+    #: 只认 IPv4 形状，防止某些端点回一段 HTML 也当 IP
+    case "$ip" in
+      [0-9]*.[0-9]*.[0-9]*.[0-9]*) printf '%s' "$ip"; return 0 ;;
+    esac
+  done
+  return 1
 }
-SERVER_IP="$(detect_ip)"
+if [ -n "${IP_OVERRIDE:-}" ]; then
+  SERVER_IP="$IP_OVERRIDE"; IP_SOURCE="你指定（--ip）"
+elif SERVER_IP="$(detect_public_ip)"; then
+  IP_SOURCE="自动探测"
+else
+  SERVER_IP=""; IP_SOURCE="探测失败"
+fi
 
 say "  目标用户：${TARGET_USER}"
-  say "  探测到的地址：${SERVER_IP}（从你自己电脑上用它）"
+  if [ -n "$SERVER_IP" ]; then
+    say "  公网地址：${SERVER_IP}（${IP_SOURCE}；从你自己电脑上用它）"
+  else
+    say "  公网地址：**没探到**（出口可能挡了 HTTP 探测）"
+    say "    去腾讯云控制台 → 云服务器 → 实例 →「公网 IP」抄下来，或用 --ip <公网IP> 再跑"
+    INNER=$(hostname -I 2>/dev/null | awk '{print $1}')
+    [ -n "$INNER" ] && say "    注意 ${INNER} 是**内网**地址，从外网连不上"
+  fi
 say "  模式：${MODE}"
 
 AUTH_KEYS="/home/${TARGET_USER}/.ssh/authorized_keys"
@@ -88,10 +117,19 @@ PERMIT_ROOT=$(sudo sshd -T 2>/dev/null | awk '/^permitrootlogin/{print $2}')
 say "  当前 PasswordAuthentication = ${PASSWORD_AUTH:-未知}"
 say "  当前 PermitRootLogin        = ${PERMIT_ROOT:-未知}"
 
-if systemctl list-unit-files 2>/dev/null | grep -q '^fail2ban\.service'; then
-  ok "fail2ban 已安装"
+#: 第 476 批：别用 `systemctl list-unit-files | grep` 判安装 ——
+#: 腾讯云镜像上 fail2ban 是 SysV 脚本包出来的 unit，`list-unit-files` 里有时列不出
+#: （或列出的名字带后缀），于是明明在跑却报"未安装"。改成两步：
+#: "客户端命令在不在" + "服务活没活"，这两条才是真正在乎的事。
+if command -v fail2ban-client >/dev/null 2>&1; then
+  if systemctl is-active --quiet fail2ban 2>/dev/null; then
+    BANNED=$(sudo fail2ban-client status sshd 2>/dev/null | awk -F: '/Currently banned/{gsub(/ /,"",$2);print $2}')
+    ok "fail2ban 已安装并运行${BANNED:+（sshd jail 当前封禁 ${BANNED} 个 IP）}"
+  else
+    warn "fail2ban 已安装但**没在运行**：sudo systemctl restart fail2ban"
+  fi
 else
-  warn "fail2ban 未安装"
+  warn "fail2ban 未安装（--keys-only 会装）"
 fi
 
 if [ "$MODE" = "--check" ]; then

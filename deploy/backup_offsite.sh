@@ -1,58 +1,48 @@
 #!/usr/bin/env bash
 # =============================================================================
-# 备份异地化（第 474 批）
+# 备份异地化（第 474 批，第 476 批修了路径探测）
 # -----------------------------------------------------------------------------
-# 现状（`docs/安全加固清单.md` A3）：每晚 `backend_backup` 把 db/media/导出摘要
-# 写进 `/backups/<时间戳>-<标签>/`，**但和站点在同一台机器上** —— 机器挂了、
-# 磁盘坏了、或者误执行 `rm -rf /backups`，备份和站点一起没。
+# 现状（`docs/安全加固清单.md` A3）：每晚 `backend_backup` 把 db/media/摘要写进
+# `backups/<时间戳>-<标签>/`，**但和站点在同一台机器上** —— 机器挂了、磁盘坏了、
+# 或者误删 `backups/`，备份和站点一起没。
 #
-# 本脚本把"最近一份备份"推到**站外**去，支持两种目标：
+# 本脚本把"最近一份备份"推到**站外**去，两种目标：
 #
-#   1. `rclone`（推荐，腾讯云 COS / 阿里云 OSS / S3 都行）——
-#      配一次 `rclone config`，之后 `rclone copy` 即可；
-#   2. `rsync` 到另一台机器（有第二台服务器或 NAS 时）。
+#   1. `rclone`（推荐，腾讯云 COS / 阿里云 OSS / S3 都行）——配一次 `rclone config`；
+#   2. `rsync` 到另一台机器 / NAS。
 #
 # 用法：
-#   sudo bash deploy/backup_offsite.sh --check         # 只看会传什么，不传
-#   sudo bash deploy/backup_offsite.sh                 # 传最近一份
-#   sudo bash deploy/backup_offsite.sh --remote cos:crop-backup      # 指定 rclone 目标
-#   sudo bash deploy/backup_offsite.sh --rsync user@host:/data/backup # 走 rsync
+#   sudo bash deploy/backup_offsite.sh --check                     # 只看会传什么
+#   sudo bash deploy/backup_offsite.sh --remote cos:crop-backup    # 走 rclone
+#   sudo bash deploy/backup_offsite.sh --rsync user@host:/data/bk  # 走 rsync
+#   sudo bash deploy/backup_offsite.sh --root /home/ubuntu/app/backups ...  # 指定备份根
 #
-# 装 cron（每天 04:10，本地备份 03:40 之后）：
+# 装 cron（04:10，本地备份 03:40 之后）：
 #   10 4 * * * root /home/ubuntu/app/deploy/backup_offsite.sh --remote cos:crop-backup >> /var/log/backup-offsite.log 2>&1
 #
-# ## 为什么脚本只传"最近一份"
+# ## 为什么只传"最近一份"
 #
-# 本地 `/backups` 已经做了轮转（保留 N 份）。异地只需要"最近一份完整备份"——
+# 本地 `backups/` 已经做了轮转（保留 N 份）。异地只需要"最近一份完整备份"——
 # 传全部会把对象存储的流量费和空间都翻几倍，而历史版本的价值远低于"有一份可用的"。
 # 真要保留历史，请在**对象存储侧**配生命周期规则（例如 30 天后转低频）。
+#
+# ## 第 476 批：备份根目录到底在哪
+#
+# **宿主机上备份在项目目录的 `backups/`，不是 `/backups`。** 容器里才挂成 `/backups`
+# （docker-compose 的 `./backups:/backups`）。第一版默认 `/backups`，于是宿主机上跑
+# 直接报"没找到任何备份目录" —— 而人家明明有。现在按优先级探测：
+#   1. `--root` / 环境变量 `BACKUP_ROOT`
+#   2. `$PWD/backups`（在项目根执行时）
+#   3. `/home/ubuntu/app/backups`
+#   4. `/backups`
 # =============================================================================
 set -euo pipefail
 
-BACKUP_ROOT="${BACKUP_ROOT:-/backups}"
 MODE="check"
 REMOTE=""
 RSYNC_TARGET=""
 KEEP_REMOTE_DAYS="${KEEP_REMOTE_DAYS:-0}"
-
-for arg in "$@"; do
-  case "$arg" in
-    --check) MODE="check" ;;
-    --remote=*) REMOTE="${arg#*=}" ;;
-    --remote) shift_next_remote=1 ;;
-    --rsync=*) RSYNC_TARGET="${arg#*=}" ;;
-    --help|-h) sed -n '2,40p' "$0"; exit 0 ;;
-    --*) echo "未知参数：$arg" >&2; exit 2 ;;
-    *)
-      if [ "${shift_next_remote:-0}" = "1" ]; then REMOTE="$arg"; shift_next_remote=0
-      else echo "未知参数：$arg" >&2; exit 2; fi
-      ;;
-  esac
-done
-# 兼容 `--remote cos:bucket` 这种空格写法
-if [ -z "$REMOTE" ] && [ $# -ge 2 ]; then
-  case "$1" in --remote) REMOTE="$2" ;; esac
-fi
+BACKUP_ROOT="${BACKUP_ROOT:-}"
 
 say()  { printf '%s\n' "$*"; }
 ok()   { printf '  \033[32m✓\033[0m %s\n' "$*"; }
@@ -60,27 +50,81 @@ warn() { printf '  \033[33m!\033[0m %s\n' "$*"; }
 bad()  { printf '  \033[31m✗\033[0m %s\n' "$*"; }
 
 # ---------------------------------------------------------------------------
-# 0. 找最近一份备份
+# 参数解析（支持 `--opt value` 与 `--opt=value` 两种写法）
 # ---------------------------------------------------------------------------
+NEED_VALUE=""
+for arg in "$@"; do
+  if [ -n "$NEED_VALUE" ]; then
+    case "$NEED_VALUE" in
+      root)   BACKUP_ROOT="$arg" ;;
+      remote) REMOTE="$arg" ;;
+      rsync)  RSYNC_TARGET="$arg" ;;
+    esac
+    NEED_VALUE=""
+    continue
+  fi
+  case "$arg" in
+    --check) MODE="check" ;;
+    --root=*) BACKUP_ROOT="${arg#*=}" ;;
+    --remote=*) REMOTE="${arg#*=}" ;;
+    --rsync=*) RSYNC_TARGET="${arg#*=}" ;;
+    --root) NEED_VALUE="root" ;;
+    --remote) NEED_VALUE="remote" ;;
+    --rsync) NEED_VALUE="rsync" ;;
+    --help|-h) sed -n '2,45p' "$0"; exit 0 ;;
+    *) echo "未知参数：$arg（可用：--check / --remote <dest> / --rsync <dest> / --root <dir>）" >&2; exit 2 ;;
+  esac
+done
+if [ -n "$NEED_VALUE" ]; then
+  bad "--${NEED_VALUE} 后面没跟值"
+  exit 2
+fi
+
+# ---------------------------------------------------------------------------
+# 找备份根目录
+# ---------------------------------------------------------------------------
+detect_backup_root() {
+  local cand
+  for cand in "$PWD/backups" /home/ubuntu/app/backups /backups; do
+    if [ -d "$cand" ] && [ -n "$(find "$cand" -mindepth 1 -maxdepth 1 -type d -print -quit 2>/dev/null)" ]; then
+      printf '%s' "$cand"
+      return 0
+    fi
+  done
+  return 1
+}
+
+if [ -z "$BACKUP_ROOT" ]; then
+  if BACKUP_ROOT="$(detect_backup_root)"; then
+    :
+  else
+    BACKUP_ROOT="$PWD/backups"
+  fi
+fi
+
+say "备份根目录：$BACKUP_ROOT"
+
 LATEST=""
 if [ -d "$BACKUP_ROOT" ]; then
   LATEST=$(find "$BACKUP_ROOT" -mindepth 1 -maxdepth 1 -type d -printf '%T@ %p\n' 2>/dev/null \
            | sort -nr | head -1 | cut -d' ' -f2-)
 fi
 
-say "备份根目录：$BACKUP_ROOT"
 if [ -z "$LATEST" ]; then
-  bad "没找到任何备份目录 —— 先跑一次：python manage.py backend_backup --label offsite-test"
+  bad "在 $BACKUP_ROOT 下没找到任何备份目录。"
+  bad "若备份其实在别处，用 --root 指定，例如：--root /home/ubuntu/app/backups"
+  bad "确认备份任务在不在跑：sudo crontab -l | grep backend_backup"
+  bad "手动跑一次：cd /home/ubuntu/app/backend && python manage.py backend_backup --label offsite-test"
   exit 1
 fi
+
 SIZE=$(du -sh "$LATEST" 2>/dev/null | cut -f1)
 ok "最近一份：$(basename "$LATEST")（$SIZE）"
-LIST=$(ls -1 "$LATEST" 2>/dev/null | tr '\n' ' ')
-say "  内容：$LIST"
+say "  内容：$(ls -1 "$LATEST" 2>/dev/null | tr '\n' ' ')"
 
-# 完整性自检：备份目录里必须有 db 与摘要，否则传上去也是废的
-if [ ! -e "$LATEST/db.sqlite3" ] && [ ! -e "$LATEST/database.sqlite3" ]; then
-  warn "备份里没看到 db.sqlite3 —— 确认 backend_backup 的布局是否变了"
+# 完整性自检：备份目录里必须有数据库文件，否则传上去也是废的
+if ! ls "$LATEST" | grep -qE '\.(sqlite3|sql|zip|tar\.gz)$'; then
+  warn "备份里没看到 db.sqlite3 / 压缩包 —— 确认 backend_backup 的布局是否变了"
 fi
 
 # ---------------------------------------------------------------------------
@@ -92,41 +136,45 @@ if [ -n "$REMOTE" ]; then
     bad "然后配一次：rclone config（选 S3/COS，填 Endpoint/AccessKey/SecretKey）"
     exit 1
   fi
-  CHANNEL="rclone:$REMOTE"
+  CHANNEL="rclone"
 elif [ -n "$RSYNC_TARGET" ]; then
   command -v rsync >/dev/null 2>&1 || { bad "没装 rsync"; exit 1; }
-  CHANNEL="rsync:$RSYNC_TARGET"
+  CHANNEL="rsync"
 else
   bad "没指定目标。二选一："
   bad "  --remote cos:crop-backup        （rclone，推荐）"
   bad "  --rsync user@host:/data/backup  （rsync）"
   exit 1
 fi
-say "  通道：$CHANNEL"
 
-# ---------------------------------------------------------------------------
-# 传输
-# ---------------------------------------------------------------------------
 DEST_NAME=$(basename "$LATEST")
+if [ "$CHANNEL" = "rclone" ]; then
+  say "  通道：rclone → $REMOTE/$DEST_NAME"
+else
+  say "  通道：rsync → $RSYNC_TARGET/$DEST_NAME"
+fi
 
+# ---------------------------------------------------------------------------
+# 预演 / 上传
+# ---------------------------------------------------------------------------
 if [ "$MODE" = "check" ]; then
   say ""
-  say "预演：会上传 $LATEST → $CHANNEL/$DEST_NAME（$SIZE）"
-  say "确认目标可达后，去掉 --check 再跑一次。"
-  if [[ "$CHANNEL" == rclone:* ]]; then
-    say "  自查：rclone lsd ${REMOTE%%:*}:" 
+  say "预演：会上传 $LATEST（$SIZE）"
+  if [ "$CHANNEL" = "rclone" ]; then
+    say "  自查远端可达：rclone lsd ${REMOTE%%:*}:"
   else
-    say "  自查：ssh ${RSYNC_TARGET%%:*} 'ls -ld ${RSYNC_TARGET##*:}'"
+    say "  自查远端可达：ssh ${RSYNC_TARGET%%:*} 'ls -ld ${RSYNC_TARGET##*:}'"
   fi
+  say "确认后去掉 --check 再跑一次。"
   exit 0
 fi
 
-if [[ "$CHANNEL" == rclone:* ]]; then
+if [ "$CHANNEL" = "rclone" ]; then
   TARGET="${REMOTE}/${DEST_NAME}"
   say "上传中：$LATEST → $TARGET"
-  rclone copy "$LATEST" "$TARGET" --transfers 4 --checkers 8 --stats-one-line --stats 10s
+  rclone copy "$LATEST" "$TARGET" --transfers 4 --checkers 8
   ok "rclone copy 完成"
-  say "核对远端："
+  say "远端核对："
   rclone size "$TARGET"
   if [ "$KEEP_REMOTE_DAYS" -gt 0 ]; then
     say "清理远端 ${KEEP_REMOTE_DAYS} 天前的旧备份…"
@@ -137,12 +185,11 @@ else
   DIR="${RSYNC_TARGET#*:}"
   say "上传中：$LATEST → $HOST:$DIR/$DEST_NAME"
   ssh "$HOST" "mkdir -p '$DIR/$DEST_NAME'"
-  rsync -az --partial --info=progress2 "$LATEST/" "$HOST:$DIR/$DEST_NAME/"
+  rsync -az --partial "$LATEST/" "$HOST:$DIR/$DEST_NAME/"
   ok "rsync 完成"
   ssh "$HOST" "du -sh '$DIR/$DEST_NAME'"
 fi
 
 say ""
 say "✅ 已异地保存：$DEST_NAME（$SIZE）"
-say "  恢复演练（**建议每季度做一次**，没演练过的备份不算备份）："
-say "    mkdir -p /tmp/restore && tar? 或直接 cp 回 /backups/ 后恢复"
+say "  每季度做一次恢复演练 —— 没演练过的备份不算备份。"
