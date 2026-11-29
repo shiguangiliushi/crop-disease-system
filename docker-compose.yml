@@ -69,6 +69,14 @@ services:
     ports:
       - "80:80"
     volumes:
+      # 【生产机特定配置】以下 4 项在真实服务器上必须有，但**不能进这个模板**
+      # （模板里没有证书与 mobile/dist，照抄会起不来）。服务器那份用
+      # `git update-index --skip-worktree docker-compose.yml` 锁住，别被本模板覆盖：
+      #   - ./deploy/certs:/etc/nginx/certs:ro          # TLS 证书
+      #   - ./frontend/dist:/usr/share/nginx/html:ro    # 桌面端产物
+      #   - ./mobile/dist:/usr/share/nginx/html-mobile  # 移动端产物
+      #   - ./backend/media:/var/www/media:ro           # 由 nginx 直发的媒体
+      # 端口同理：真实服务器需要 "- \"443:443\"，模板里只留 80。
       - ./deploy/nginx.conf:/etc/nginx/conf.d/default.conf:ro
       # 前端产物（先 npm run build-only / npm run build 生成）
       - ./frontend/dist:/usr/share/nginx/html:ro
