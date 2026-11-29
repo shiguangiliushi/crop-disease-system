@@ -132,7 +132,7 @@ class Command(BaseCommand):
                 ]
             },
             {
-                'name': '番茄二斑叶螨',
+                'name': '番茄二斑叶螨（白蜘蛛）',
                 'crop_type': '番茄',
                 'english_identifier': 'tomato_two_spotted_spider_mite',
                 'symptoms': '叶片受害初期出现黄白色小斑点，后斑点扩大连片，叶片变黄枯萎。严重时叶片枯死脱落。螨体在叶背危害，吐丝结网。',
@@ -290,11 +290,11 @@ class Command(BaseCommand):
             },
             # 玉米病害
             {
-                'name': '玉米尾孢叶斑病',
+                'name': '玉米灰斑病（尾孢叶斑病）',
                 'crop_type': '玉米',
                 'english_identifier': 'corn_gray_leaf_spot',
                 'symptoms': '叶片上出现长方形病斑，中央灰白色，边缘褐色。严重时病斑连片，叶片枯死。',
-                'description': '由玉米尾孢叶斑病菌(Cercospora zeae-maydis)引起，主要危害玉米叶片。病菌在病残体上越冬，通过气流传播。高温高湿条件易发病。',
+                'description': '由玉米灰斑病（尾孢叶斑病）菌(Cercospora zeae-maydis)引起，主要危害玉米叶片。病菌在病残体上越冬，通过气流传播。高温高湿条件易发病。',
                 'prevention': [
                     {'category': 'AGRICULTURAL', 'measure': '选用抗病品种，合理密植。实行轮作，避免连作。及时清除病残体。'},
                     {'category': 'CHEMICAL', 'measure': '发病初期喷施苯醚甲环唑或嘧菌酯等药剂。发病期喷施10%苯醚甲环唑水分散粒剂1500倍液，或25%嘧菌酯悬浮剂1500倍液。'},
@@ -361,7 +361,7 @@ class Command(BaseCommand):
                 ]
             },
             {
-                'name': '葡萄黑麻疹病',
+                'name': '葡萄衰枯病（黑麻疹）',
                 'crop_type': '葡萄',
                 'english_identifier': 'grape_black_measles',
                 'symptoms': '果实出现黑斑，表面粗糙。叶片出现不规则形病斑，中央灰白色。',
@@ -389,7 +389,7 @@ class Command(BaseCommand):
                 ]
             },
             {
-                'name': '葡萄叶枯病',
+                'name': '葡萄大褐斑病',
                 'crop_type': '葡萄',
                 'english_identifier': 'grape_leaf_blight',
                 'symptoms': '叶片出现枯死斑点，后扩大成不规则形病斑。严重时叶片枯死脱落。',
@@ -453,11 +453,11 @@ class Command(BaseCommand):
             },
             # 甜椒病害
             {
-                'name': '甜椒细菌性斑点病',
+                'name': '甜椒细菌性疮痂病',
                 'crop_type': '甜椒',
                 'english_identifier': 'pepper_bacterial_spot',
                 'symptoms': '叶片出现水渍状斑点，后扩大成褐色病斑。果实受害出现褐色凹陷斑点。',
-                'description': '由甜椒细菌性斑点病菌(Xanthomonas campestris pv. vesicatoria)引起的细菌性病害。病菌在种子和病残体上越冬，通过风雨传播。高温高湿条件易发病。',
+                'description': '由甜椒细菌性疮痂病菌(Xanthomonas campestris pv. vesicatoria)引起的细菌性病害。病菌在种子和病残体上越冬，通过风雨传播。高温高湿条件易发病。',
                 'prevention': [
                     {'category': 'AGRICULTURAL', 'measure': '选用抗病品种，实行轮作，避免连作。及时清除病叶病果。合理密植，保持通风透光。'},
                     {'category': 'CHEMICAL', 'measure': '发病初期喷施铜制剂，如47%春雷·王铜可湿性粉剂800倍液，或72%农用链霉素可溶性粉剂4000倍液。'},
