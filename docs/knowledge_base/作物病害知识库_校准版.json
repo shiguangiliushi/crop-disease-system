@@ -212,7 +212,7 @@
     },
     {
       "category": "disease",
-      "name": "玉米尾孢叶斑病",
+      "name": "玉米灰斑病（尾孢叶斑病）",
       "scientific_name": "Cercospora zeae-maydis",
       "host_crop": "玉米 Zea mays",
       "dimensions": {
@@ -230,7 +230,7 @@
         "https://www.extension.purdue.edu/extmedia/BP/BP-56-W.pdf",
         "http://extension.cropsciences.illinois.edu/fieldcrops/corn/gray_leaf_spot/"
       ],
-      "calibration_notes": "校准点：①症状由初稿模糊的'灰色至tan色长条形'订正为受叶脉限制的灰褐色矩形病斑（2～5mm×4～20mm），并补充对光不透明的鉴别特征；②明确与北方叶枯病的区分要点（矩形小斑 vs 长梭形大斑）；③补充病残体翻埋入土后病菌不能存活、残茬覆盖≥30%风险高的流行学事实；④补充具体药剂及稀释倍数（25%嘧菌酯1000～1500倍、丙环·嘧菌酯1000倍、吡唑醚菌酯1000倍、苯醚甲环唑8000～10000倍），预防窗口为大喇叭口期；⑤删除初稿中'tan'英文残留。\n2026-11-29 第 465 批：按农业农村部/全国农技推广服务中心方案与省级植保资料复核后，更新症状、发病规律与防治措施；化学防治补齐常见制剂与稀释倍数，安全间隔期与每季最多使用次数仍以所用农药标签及当地植保站当期方案为准。"
+      "calibration_notes": "校准点：①症状由初稿模糊的'灰色至tan色长条形'订正为受叶脉限制的灰褐色矩形病斑（2～5mm×4～20mm），并补充对光不透明的鉴别特征；②明确与北方叶枯病的区分要点（矩形小斑 vs 长梭形大斑）；③补充病残体翻埋入土后病菌不能存活、残茬覆盖≥30%风险高的流行学事实；④补充具体药剂及稀释倍数（25%嘧菌酯1000～1500倍、丙环·嘧菌酯1000倍、吡唑醚菌酯1000倍、苯醚甲环唑8000～10000倍），预防窗口为大喇叭口期；⑤删除初稿中'tan'英文残留。\n2026-11-29 第 465 批：按农业农村部/全国农技推广服务中心方案与省级植保资料复核后，更新症状、发病规律与防治措施；化学防治补齐常见制剂与稀释倍数，安全间隔期与每季最多使用次数仍以所用农药标签及当地植保站当期方案为准。\n2026-11-29 第 467 批：按专家核对结果规范命名（DB 与校准版同步）。"
     },
     {
       "category": "disease",
@@ -256,7 +256,7 @@
     },
     {
       "category": "disease",
-      "name": "甜椒细菌性斑点病",
+      "name": "甜椒细菌性疮痂病",
       "scientific_name": "Xanthomonas euvesicatoria（旧分类名 X. axonopodis pv. vesicatoria），黄单胞杆菌属，革兰氏阴性细菌；辣椒上细菌性斑点病（bacterial spot），区别于番茄细菌性斑疹病（bacterial speck, Pseudomonas syringae pv. tomato）",
       "host_crop": "甜椒/辣椒（Capsicum annuum）",
       "dimensions": {
@@ -274,11 +274,11 @@
         "https://zoneplant.com/diseases/bacterial-spot-pepper",
         "http://www.ippcaas.cn/kjfw/kpzs_kjfw/59534.htm"
       ],
-      "calibration_notes": "初稿未写明学名，补充Xanthomonas euvesicatoria（旧称X. axonopodis pv. vesicatoria）。明确区分bacterial spot（Xanthomonas，病斑大1-4mm木栓化隆起疮痂状）与bacterial speck（Pseudomonas，病斑极小1mm不隆起）。补充55℃温汤浸种30min、1%盐酸浸种5-10min等种子消毒方法。补充病斑尺寸1-4mm、果实病斑1-3mm等量化特征。来源：UC IPM、中国数字科技馆、中国农科院植保所。 【第 201 批统一】`scientific_name` 里的「辣椒上细菌性叶斑病」改为「辣椒上细菌性斑点病」，与数据集类目表第 22 项（Pepper,_bell___Bacterial_spot - 甜椒细菌性斑点病）及本记录名称统一。原写法属同物异名，易与番茄细菌性斑疹病（bacterial speck）混淆。\n2026-11-29 第 465 批：按农业农村部/全国农技推广服务中心方案与省级植保资料复核后，更新症状、发病规律与防治措施；化学防治补齐常见制剂与稀释倍数，安全间隔期与每季最多使用次数仍以所用农药标签及当地植保站当期方案为准。"
+      "calibration_notes": "初稿未写明学名，补充Xanthomonas euvesicatoria（旧称X. axonopodis pv. vesicatoria）。明确区分bacterial spot（Xanthomonas，病斑大1-4mm木栓化隆起疮痂状）与bacterial speck（Pseudomonas，病斑极小1mm不隆起）。补充55℃温汤浸种30min、1%盐酸浸种5-10min等种子消毒方法。补充病斑尺寸1-4mm、果实病斑1-3mm等量化特征。来源：UC IPM、中国数字科技馆、中国农科院植保所。 【第 201 批统一】`scientific_name` 里的「辣椒上细菌性叶斑病」改为「辣椒上细菌性斑点病」，与数据集类目表第 22 项（Pepper,_bell___Bacterial_spot - 甜椒细菌性斑点病）及本记录名称统一。原写法属同物异名，易与番茄细菌性斑疹病（bacterial speck）混淆。\n2026-11-29 第 465 批：按农业农村部/全国农技推广服务中心方案与省级植保资料复核后，更新症状、发病规律与防治措施；化学防治补齐常见制剂与稀释倍数，安全间隔期与每季最多使用次数仍以所用农药标签及当地植保站当期方案为准。\n2026-11-29 第 467 批：按专家核对结果规范命名（DB 与校准版同步）。"
     },
     {
       "category": "disease",
-      "name": "番茄二斑叶螨",
+      "name": "番茄二斑叶螨（白蜘蛛）",
       "scientific_name": "Tetranychus urticae Koch，二斑叶螨，蛛形纲真螨目叶螨科——属害螨（害虫），非病原真菌/细菌/病毒",
       "host_crop": "番茄（Solanum lycopersicum），亦危害茄子、辣椒、豆类、瓜类等多种蔬菜",
       "dimensions": {
@@ -296,7 +296,7 @@
         "http://nync.gansu.gov.cn/nync/c118562/202508/174191058.shtml",
         "http://www.puning.gov.cn/jypnnyj/gkmlpt/content/1/1023/mpost_1023166.html"
       ],
-      "calibration_notes": "明确二斑叶螨为害螨（节肢动物），非病原物，发病规律按发生规律表述。初稿化学防治列联苯菊酯（菊酯类广谱杀虫剂，杀螨效果差且杀伤天敌），替换为联苯肼酯（43%悬浮剂3000倍，卵成螨兼治）。补充螺螨酯（杀卵持效30-50天）、乙螨唑（杀卵若螨）的作用机理区分。补充北京农林科学院抗药性监测结论（阿维菌素、哒螨灵已高抗）。量化发生阈值：25-30℃、RH<60%、百叶100-200头。来源：陕西省农业农村厅、北京农林科学院植保所、甘肃省农业农村厅。\n2026-11-29 第 465 批：按农业农村部/全国农技推广服务中心方案与省级植保资料复核后，更新症状、发病规律与防治措施；化学防治补齐常见制剂与稀释倍数，安全间隔期与每季最多使用次数仍以所用农药标签及当地植保站当期方案为准。"
+      "calibration_notes": "明确二斑叶螨为害螨（节肢动物），非病原物，发病规律按发生规律表述。初稿化学防治列联苯菊酯（菊酯类广谱杀虫剂，杀螨效果差且杀伤天敌），替换为联苯肼酯（43%悬浮剂3000倍，卵成螨兼治）。补充螺螨酯（杀卵持效30-50天）、乙螨唑（杀卵若螨）的作用机理区分。补充北京农林科学院抗药性监测结论（阿维菌素、哒螨灵已高抗）。量化发生阈值：25-30℃、RH<60%、百叶100-200头。来源：陕西省农业农村厅、北京农林科学院植保所、甘肃省农业农村厅。\n2026-11-29 第 465 批：按农业农村部/全国农技推广服务中心方案与省级植保资料复核后，更新症状、发病规律与防治措施；化学防治补齐常见制剂与稀释倍数，安全间隔期与每季最多使用次数仍以所用农药标签及当地植保站当期方案为准。\n2026-11-29 第 467 批：按专家核对结果规范命名（DB 与校准版同步）。"
     },
     {
       "category": "disease",
@@ -496,7 +496,7 @@
     },
     {
       "category": "disease",
-      "name": "葡萄叶枯病",
+      "name": "葡萄大褐斑病",
       "scientific_name": "Pseudocercospora vitis (旧称 Isariopsis clavispora / Cercospora vitis)",
       "host_crop": "葡萄（Vitis vinifera 及欧美杂交种、V. labrusca）",
       "dimensions": {
@@ -513,7 +513,7 @@
         "http://www.jsqlgs.com.cn/GsbcShow.asp?nid=8",
         "https://agronom.info/en/pathogen/pseudocercospora-vitis"
       ],
-      "calibration_notes": "初稿将本病与葡萄Esca黑麻疹混为一谈，属重大分类错误。校准后明确：Isariopsis叶斑病/叶枯病由Pseudocercospora vitis引起，仅危害叶片、病斑中央后期灰白色、生暗色霉层，是叶部斑点类病害；Esca为枝干复合病害，二者病原、症状、侵染部位完全不同。补充了'自下部老叶先发病'、'病斑中央灰白色'、'不侵染果实'等鉴别要点，并订正药剂为代森锰锌/百菌清/苯醚甲环唑，删除'枝干涂药治疗'等不属于本病的措施。\n2026-11-29 第 465 批：按农业农村部/全国农技推广服务中心方案与省级植保资料复核后，更新症状、发病规律与防治措施；化学防治补齐常见制剂与稀释倍数，安全间隔期与每季最多使用次数仍以所用农药标签及当地植保站当期方案为准。"
+      "calibration_notes": "初稿将本病与葡萄Esca黑麻疹混为一谈，属重大分类错误。校准后明确：Isariopsis叶斑病/叶枯病由Pseudocercospora vitis引起，仅危害叶片、病斑中央后期灰白色、生暗色霉层，是叶部斑点类病害；Esca为枝干复合病害，二者病原、症状、侵染部位完全不同。补充了'自下部老叶先发病'、'病斑中央灰白色'、'不侵染果实'等鉴别要点，并订正药剂为代森锰锌/百菌清/苯醚甲环唑，删除'枝干涂药治疗'等不属于本病的措施。\n2026-11-29 第 465 批：按农业农村部/全国农技推广服务中心方案与省级植保资料复核后，更新症状、发病规律与防治措施；化学防治补齐常见制剂与稀释倍数，安全间隔期与每季最多使用次数仍以所用农药标签及当地植保站当期方案为准。\n2026-11-29 第 467 批：按专家核对结果规范命名（DB 与校准版同步）。"
     },
     {
       "category": "disease",
@@ -539,7 +539,7 @@
     },
     {
       "category": "disease",
-      "name": "葡萄黑麻疹病",
+      "name": "葡萄衰枯病（黑麻疹）",
       "scientific_name": "枝干真菌复合侵染：Phaeomoniella chlamydospora、Phaeoacremonium minimum（旧称P. aleophilum）、Fomitiporia mediterranea等",
       "host_crop": "葡萄（Vitis vinifera 为主，欧美杂交种也可受害）",
       "dimensions": {
@@ -557,7 +557,7 @@
         "https://www.koppert.com/plant-diseases/esca-disease-of-grapes/",
         "https://treeandvinetrunkdiseases.org/esca"
       ],
-      "calibration_notes": "重点校准：① 病原学名订正——Phaeomoniella aleophilum 应为 Phaeoacremonium minimum（旧称 P. aleophilum），并补充 Fomitiporia mediterranea 白腐菌和 Phaeoacremonium 多菌种复合；② 强调'无特效治疗、以伤口保护和预防为主'，删除初稿中'枝干涂药治疗''刮除病部'等过度治疗的表述；③ 补充'避免伤流期修剪'、'二次修剪（double pruning）'、'修剪后立即涂伤口保护剂'等关键措施；④ 明确急性发作称 apoplexy（突然青枯）。\n2026-11-29 第 465 批：按农业农村部/全国农技推广服务中心方案与省级植保资料复核后，更新症状、发病规律与防治措施；化学防治补齐常见制剂与稀释倍数，安全间隔期与每季最多使用次数仍以所用农药标签及当地植保站当期方案为准。"
+      "calibration_notes": "重点校准：① 病原学名订正——Phaeomoniella aleophilum 应为 Phaeoacremonium minimum（旧称 P. aleophilum），并补充 Fomitiporia mediterranea 白腐菌和 Phaeoacremonium 多菌种复合；② 强调'无特效治疗、以伤口保护和预防为主'，删除初稿中'枝干涂药治疗''刮除病部'等过度治疗的表述；③ 补充'避免伤流期修剪'、'二次修剪（double pruning）'、'修剪后立即涂伤口保护剂'等关键措施；④ 明确急性发作称 apoplexy（突然青枯）。\n2026-11-29 第 465 批：按农业农村部/全国农技推广服务中心方案与省级植保资料复核后，更新症状、发病规律与防治措施；化学防治补齐常见制剂与稀释倍数，安全间隔期与每季最多使用次数仍以所用农药标签及当地植保站当期方案为准。\n2026-11-29 第 467 批：按专家核对结果规范命名（DB 与校准版同步）。"
     },
     {
       "category": "disease",
