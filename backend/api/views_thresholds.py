@@ -80,32 +80,55 @@ def _norm(text: str) -> str:
     return re.sub(r'[^a-z0-9]', '', (text or '').lower())
 
 
+#: 标签缓存（秒）。词库改名后最多 1 分钟生效，避免每次打开页面做 39 次查询。
+LABEL_TTL = 60.0
+_label_cache: dict[str, str] = {}
+_label_at: float = 0.0
+
+
 def _chinese_labels() -> dict[str, str]:
-    """`{模型类名: 中文词条名}` —— 词库里按 `english_identifier` 反查。
+    """`{模型类名: 中文词条名}` —— **复用 `pest_lookup.find_pest_info`**。
 
-    ⚠️ 两边写法不一致：模型是 PlantVillage 风格 `Apple___Apple_scab`，
-    词库存的是 `apple_scab`（**只有病害部分**）。所以每个类名准备两种归一化键
-    （整串 / `___` 之后的部分），任一对上就算命中。
+    ⚠️ 第 463 批：这里原来自己写了一套归一化匹配（去非字母数字 + 小写 + 试两段），
+    结果有两条永远匹配不上：
+
+    - `Orange___Haunglongbing_(Citrus_greening)`：模型类名把 Huanglongbing 拼成了
+      **Haunglongbing**，而库里是 `citrus_greening` —— 拼写不一致，字符串匹配必失败；
+    - `Pepper,_bell___healthy`：库里是 `pepper_healthy`（没有 `bell`）。
+
+    而 `find_pest_info` 的**词元覆盖**规则（`citrus_greening ⊆ …`、`pepper_healthy ⊆ …`）
+    本来就能匹配 —— 项目里已有这一份实现，再写第二份就是重复造轮子，
+    而且两份规则必然逐渐分叉。现在只保留一条路径。
     """
-    from .ai_service import AIService
-    from .models import PestInfo
+    global _label_cache, _label_at
+    import time
 
-    mapping: dict[str, str] = {}
-    for identifier, name in PestInfo.objects.values_list('english_identifier', 'name'):
-        if not identifier:
-            continue
-        mapping[_norm(identifier)] = name
+    now = time.time()
+    if _label_cache and now - _label_at < LABEL_TTL:
+        return _label_cache
+
+    from .ai_service import AIService
+    from .pest_lookup import find_pest_info
 
     labels: dict[str, str] = {}
     for class_name in AIService.class_names:
-        keys = [_norm(class_name)]
-        if '___' in class_name:
-            keys.append(_norm(class_name.split('___', 1)[1]))
-        for key in keys:
-            if key and key in mapping:
-                labels[class_name] = mapping[key]
-                break
+        try:
+            pest, _note = find_pest_info(class_name)
+        except Exception:  # pragma: no cover - 一个类别查坏了不该拖垮整页
+            pest = None
+        if pest is not None:
+            labels[class_name] = pest.name
+
+    _label_cache = labels
+    _label_at = now
     return labels
+
+
+def invalidate_labels() -> None:
+    """词条改动后调用（管理端编辑词条时）—— 让标签缓存立刻失效。"""
+    global _label_cache, _label_at
+    _label_cache = {}
+    _label_at = 0.0
 
 
 def _payload() -> dict:

@@ -17,6 +17,7 @@ from rest_framework.test import APIClient
 
 from . import thresholds
 from .ai_service import AIService
+from .models import Feedback, PestInfo
 from .models_audit import AdminAuditLog
 from .models_threshold import ModelThreshold
 
@@ -29,10 +30,14 @@ class ThresholdDescribeTests(TestCase):
     def setUp(self):
         cache.clear()
         thresholds.invalidate()
+        from .views_thresholds import invalidate_labels
+        invalidate_labels()
 
     def tearDown(self):
         thresholds.invalidate()
         cache.clear()
+        from .views_thresholds import invalidate_labels
+        invalidate_labels()
 
     def test_default_applies_when_not_configured(self):
         self.assertEqual(thresholds.threshold_for('Apple___Apple_scab'),
@@ -105,6 +110,34 @@ class AdminThresholdApiTests(TestCase):
         )]
         self.assertTrue(unmatched)
         self.assertTrue(all(item['label'] for item in unmatched))
+
+    def test_token_coverage_matches_model_class_with_different_identifier(self):
+        """模型类名与库里的标识符"写法不同"也要能匹配上（第 463 批）。
+
+        线上踩到的两条：
+        - `Orange___Haunglongbing_(Citrus_greening)` vs 库 `citrus_greening`
+          （模型类名还把 Huanglongbing 拼成了 Haunglongbing）；
+        - `Pepper,_bell___healthy` vs 库 `pepper_healthy`（库里没有 `bell`）。
+
+        403 批之前这里自己写了一套归一化匹配 → 这两条永远匹配不上 → 阈值表显示英文，
+        还误判成"词库缺失"，白导入了 6 条重复词条。现在统一走
+        `pest_lookup.find_pest_info` 的词元覆盖规则。
+        """
+        from .models import PestInfo
+        from .views_thresholds import invalidate_labels
+
+        PestInfo.objects.create(
+            name='柑橘黄龙病', crop_type='柑橘', english_identifier='citrus_greening',
+        )
+        PestInfo.objects.create(
+            name='健康甜椒', crop_type='甜椒', english_identifier='pepper_healthy',
+        )
+        invalidate_labels()
+
+        data = self.client_admin.get(URL).data
+        by_id = {item['identifier']: item['label'] for item in data['items']}
+        self.assertEqual(by_id['Orange___Haunglongbing_(Citrus_greening)'], '柑橘黄龙病')
+        self.assertEqual(by_id['Pepper,_bell___healthy'], '健康甜椒')
 
     def test_every_class_has_a_chinese_label(self):
         """39 个类别**全部**要有中文名（第 456 批）。
@@ -217,3 +250,80 @@ class AdminThresholdApiTests(TestCase):
             ).status_code,
             403,
         )
+
+
+class DedupeImportedPestsTests(TestCase):
+    """清理误导入的重复词条（第 463 批）。
+
+    背景：453 那套"自己写的归一化匹配"把 8 个**本来就有词条**的类别误判成缺失，
+    于是生成了导入表、导入出 6 条重复。这个命令按**已知的 6 个模型类名**清理，
+    并用 `pest_lookup.find_pest_info` 找"原本那条"。
+    """
+
+    def setUp(self):
+        from io import StringIO
+
+        self.out = StringIO()
+        self.admin = User.objects.create_user(username='dedupe_admin', password='pw123456')
+        #: 用真正被导入过的类做样本：柑橘黄龙病那行在导入时被"同名同作物"拦下了，
+        #: 不存在重复项，所以不能拿它测。
+        self.original = PestInfo.objects.create(
+            name='玉米尾孢叶斑病', crop_type='玉米', english_identifier='corn_gray_leaf_spot',
+        )
+
+    def test_dry_run_lists_candidate_without_deleting(self):
+        from io import StringIO
+
+        from django.core.management import call_command
+
+        from .models import PestInfo
+
+        dupe = PestInfo.objects.create(
+            #: `PestInfo` 对 (name, crop_type) 有唯一约束 —— 导入时正是这条约束
+            #: 拦下了"同名同作物"的行。所以这里用一个不同名字模拟"同病异名"的重复。
+            name='玉米灰斑病（导入重复）', crop_type='玉米',
+            english_identifier='Corn___Cercospora_leaf_spot Gray_leaf_spot',
+        )
+        buf = StringIO()
+        call_command('dedupe_imported_pests', stdout=buf)
+        self.assertIn('dry-run', buf.getvalue())
+        self.assertTrue(PestInfo.objects.filter(pk=dupe.pk).exists(), 'dry-run 不能删')
+
+    def test_apply_deletes_only_duplicate(self):
+        from io import StringIO
+
+        from django.core.management import call_command
+
+        from .models import PestInfo
+
+        dupe = PestInfo.objects.create(
+            #: `PestInfo` 对 (name, crop_type) 有唯一约束 —— 导入时正是这条约束
+            #: 拦下了"同名同作物"的行。所以这里用一个不同名字模拟"同病异名"的重复。
+            name='玉米灰斑病（导入重复）', crop_type='玉米',
+            english_identifier='Corn___Cercospora_leaf_spot Gray_leaf_spot',
+        )
+        call_command('dedupe_imported_pests', '--apply', stdout=StringIO())
+        self.assertFalse(PestInfo.objects.filter(pk=dupe.pk).exists())
+        self.assertTrue(PestInfo.objects.filter(pk=self.original.pk).exists(), '原词条不能被删')
+
+    def test_skips_when_referenced_by_feedback(self):
+        from io import StringIO
+
+        from django.core.management import call_command
+
+        from .models import PestInfo
+
+        dupe = PestInfo.objects.create(
+            #: `PestInfo` 对 (name, crop_type) 有唯一约束 —— 导入时正是这条约束
+            #: 拦下了"同名同作物"的行。所以这里用一个不同名字模拟"同病异名"的重复。
+            name='玉米灰斑病（导入重复）', crop_type='玉米',
+            english_identifier='Corn___Cercospora_leaf_spot Gray_leaf_spot',
+        )
+        Feedback.objects.create(
+            user=self.admin, category='recognition', is_correct=False,
+            corrected_pest=dupe, suggestion='占位',
+        )
+        buf = StringIO()
+        call_command('dedupe_imported_pests', '--apply', stdout=buf)
+        self.assertTrue(PestInfo.objects.filter(pk=dupe.pk).exists(), '被引用时不能删')
+        self.assertIn('引用', buf.getvalue())

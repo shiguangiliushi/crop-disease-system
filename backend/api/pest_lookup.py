@@ -109,7 +109,8 @@ def _stem(token: str) -> str:
     return token[:-1] if len(token) > 3 and token.endswith('s') else token
 
 
-def find_pest_info(raw_identifier: str, extra_names: tuple = (), crop_hint: str = ''):
+def find_pest_info(raw_identifier: str, extra_names: tuple = (), crop_hint: str = '',
+                   exclude_ids: tuple = ()):
     """
     按类名找病害词条。
 
@@ -117,6 +118,9 @@ def find_pest_info(raw_identifier: str, extra_names: tuple = (), crop_hint: str 
     :param extra_names: 额外的候选写法（如模型文件里的 class name、用户传来的英文名）
     :param crop_hint: **用户选定的作物**（如 `'苹果'`）。给了它就把匹配**限定在该作物的词条内**；
         在作物内匹配不上时返回 `None`，而**不是**放宽到别的作物 —— 见下面的说明。
+    :param exclude_ids: 排除的词条 id（第 463 批：清理"同病异名"的重复词条时，
+        要找出**原本那条**，就得把待删的重复项排除在候选之外 ——
+        否则精确匹配会命中重复项自己）。
     :returns: `(PestInfo 或 None, 命中方式说明)`
 
     ⚠️ 第 159 批的教训：第 ④⑤ 条规则（"包含于类名"）**必须限定在同一作物内**。
@@ -140,6 +144,10 @@ def find_pest_info(raw_identifier: str, extra_names: tuple = (), crop_hint: str 
         return None, '空类名'
 
     rows = list(PestInfo.objects.all())
+    if exclude_ids:
+        #: 只在调用方显式指定时生效（清理重复用），不影响正常识别路径
+        excluded = set(exclude_ids)
+        rows = [row for row in rows if row.pk not in excluded]
     if not rows:
         return None, '病害库为空'
 
