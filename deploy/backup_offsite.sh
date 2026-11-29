@@ -12,9 +12,14 @@
 #   2. `rsync` 到另一台机器 / NAS。
 #
 # 用法：
-#   sudo bash deploy/backup_offsite.sh --check                     # 只看会传什么
-#   sudo bash deploy/backup_offsite.sh --remote cos:crop-backup    # 走 rclone
-#   sudo bash deploy/backup_offsite.sh --rsync user@host:/data/bk  # 走 rsync
+#   sudo bash deploy/backup_offsite.sh --check  --remote cos:bucket   # 只看会传什么
+#   sudo bash deploy/backup_offsite.sh --apply  --remote cos:bucket   # 真正上传
+#   sudo bash deploy/backup_offsite.sh --apply  --rsync user@host:/data/bk
+#
+# ⚠️ 第 483 批：**必须显式 --apply 才会上传**。
+# 起因：第 476 批重写参数解析时漏了"真跑"开关，脚本永远停在预演
+# （用户以为在备份，其实每天只打印一行"预演"）。默认 dry-run 是安全设计，
+# 但不能只有 dry-run —— 现在的约定是：不带 --apply = 只看，带 = 真传。
 #   sudo bash deploy/backup_offsite.sh --root /home/ubuntu/app/backups ...  # 指定备份根
 #
 # 装 cron（04:10，本地备份 03:40 之后）：
@@ -65,6 +70,7 @@ for arg in "$@"; do
   fi
   case "$arg" in
     --check) MODE="check" ;;
+    --apply) MODE="run" ;;
     --root=*) BACKUP_ROOT="${arg#*=}" ;;
     --remote=*) REMOTE="${arg#*=}" ;;
     --rsync=*) RSYNC_TARGET="${arg#*=}" ;;
@@ -72,7 +78,7 @@ for arg in "$@"; do
     --remote) NEED_VALUE="remote" ;;
     --rsync) NEED_VALUE="rsync" ;;
     --help|-h) sed -n '2,45p' "$0"; exit 0 ;;
-    *) echo "未知参数：$arg（可用：--check / --remote <dest> / --rsync <dest> / --root <dir>）" >&2; exit 2 ;;
+    *) echo "未知参数：$arg（可用：--check / --apply / --remote <dest> / --rsync <dest> / --root <dir>）" >&2; exit 2 ;;
   esac
 done
 if [ -n "$NEED_VALUE" ]; then
@@ -165,7 +171,7 @@ if [ "$MODE" = "check" ]; then
   else
     say "  自查远端可达：ssh ${RSYNC_TARGET%%:*} 'ls -ld ${RSYNC_TARGET##*:}'"
   fi
-  say "确认后去掉 --check 再跑一次。"
+  say "确认无误后加 --apply 真正上传（不带 --apply 永远是预演）。"
   exit 0
 fi
 
