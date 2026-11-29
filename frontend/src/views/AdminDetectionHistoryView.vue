@@ -149,6 +149,16 @@
           <el-button size="small" plain @click.stop="openDetail(row)">
             {{ t('detections.view') }}
           </el-button>
+          <!-- 第 471 批：把这条记录标成训练样本（badcase 回流入口） -->
+          <el-button
+            v-if="authStore.isAdmin"
+            size="small"
+            plain
+            type="primary"
+            @click.stop="openLabel(row)"
+          >
+            <i class="fas fa-tag"></i>
+          </el-button>
           <!-- 删除是不可逆动作：只给全权管理员画这个按钮（后端也会再拦一次） -->
           <el-button
             v-if="authStore.isAdmin"
@@ -209,6 +219,41 @@
         </dl>
       </div>
     </el-dialog>
+
+    <!-- 第 471 批：标注训练样本 -->
+    <el-dialog v-model="labelVisible" :title="t('detections.labelTitle')" width="520px">
+      <p class="label-hint">{{ t('detections.labelHint') }}</p>
+      <el-radio-group v-model="labelForm.is_correct">
+        <el-radio :value="false">{{ t('detections.labelWrong') }}</el-radio>
+        <el-radio :value="true">{{ t('detections.labelRight') }}</el-radio>
+      </el-radio-group>
+
+      <el-select
+        v-if="labelForm.is_correct === false"
+        v-model="labelForm.corrected_pest_id"
+        :placeholder="t('detections.labelPickPest')"
+        filterable
+        style="width: 100%; margin-top: 12px"
+      >
+        <el-option v-for="pest in pestOptions" :key="pest.id"
+                   :label="pest.name" :value="pest.id" />
+      </el-select>
+
+      <el-input
+        v-model="labelForm.note"
+        :placeholder="t('detections.labelNotePlaceholder')"
+        maxlength="200"
+        show-word-limit
+        style="margin-top: 12px"
+      />
+
+      <template #footer>
+        <el-button @click="labelVisible = false">{{ t('detections.cancel') }}</el-button>
+        <el-button type="primary" :loading="labelSaving" @click="submitLabel">
+          {{ t('detections.labelSubmit') }}
+        </el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
@@ -245,6 +290,8 @@ import { toAbsoluteMediaUrl } from '@/api/http';
 import { useI18n } from '@/i18n';
 import { useLocalized } from '@/utils/localized';
 import { formatTime } from '@/utils/date';
+import { labelAdminDetection } from '@/api/adminDetection';   // 第 471 批
+import { fetchPestList } from '@/api/pest';
 import { useAuthStore } from '@/stores/auth';
 
 export default {
@@ -262,6 +309,62 @@ export default {
     const total = ref(0);
     const detailVisible = ref(false);
     const current = ref(null);
+
+    //: 第 471 批：标注训练样本
+    const labelVisible = ref(false);
+    const labelSaving = ref(false);
+    const labelTarget = ref(null);
+    const labelForm = ref({ is_correct: false, corrected_pest_id: null, note: '' });
+    const pestOptions = ref([]);
+
+    const loadPestOptions = async () => {
+      if (pestOptions.value.length) return;
+      try {
+        const data = await fetchPestList({ page: 1, page_size: 200 });
+        pestOptions.value = (data?.results || data || []).map((item) => ({
+          id: item.id, name: item.name,
+        }));
+      } catch (error) {
+        pestOptions.value = [];
+      }
+    };
+
+    const openLabel = async (row) => {
+      labelTarget.value = row;
+      labelForm.value = { is_correct: false, corrected_pest_id: null, note: '' };
+      labelVisible.value = true;
+      await loadPestOptions();
+    };
+
+    /**
+     * 提交标注。
+     *
+     * 前端先拦一道"标错了必须选正确类别" —— 后端也会拦（400），
+     * 但让用户点了提交才发现，体验差一截。
+     */
+    const submitLabel = async () => {
+      if (!labelTarget.value) return;
+      if (labelForm.value.is_correct === false && !labelForm.value.corrected_pest_id) {
+        ElMessage.warning(t('detections.labelNeedPest'));
+        return;
+      }
+      labelSaving.value = true;
+      try {
+        const data = await labelAdminDetection(labelTarget.value.id, {
+          is_correct: labelForm.value.is_correct,
+          corrected_pest_id: labelForm.value.corrected_pest_id || undefined,
+          note: labelForm.value.note || undefined,
+        });
+        ElMessage.success(data.trainable
+          ? t('detections.labelSavedTrainable')
+          : t('detections.labelSavedRejected'));
+        labelVisible.value = false;
+      } catch (error) {
+        ElMessage.error(formatApiError(error, t('detections.labelFailed')));
+      } finally {
+        labelSaving.value = false;
+      }
+    };
 
     // 筛选：日期区间单独存（el-date-picker 的 v-model 是数组），其余按参数名一一对应
     const filters = ref({ search: '', matched: '', confidenceMax: '' });
@@ -367,6 +470,7 @@ export default {
     return {
       t, rows, stats, loading, page, pageSize, total, filters, dateRange, hasFilter,
       avgPercent, detailVisible, current, authStore,
+      labelVisible, labelSaving, labelForm, pestOptions, openLabel, submitLabel,
       localizedField, toAbsoluteMediaUrl, formatTime, confidenceClass,
       loadList, applyFilter, resetFilters, handleSizeChange, openDetail, removeRow,
     };

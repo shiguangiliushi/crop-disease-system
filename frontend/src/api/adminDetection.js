@@ -33,4 +33,17 @@ export function deleteAdminDetection(id) {
   return http.delete(`/admin/detections/${id}/`).then((res) => res.data);
 }
 
-export default { fetchAdminDetections, deleteAdminDetection };
+export default { fetchAdminDetections, deleteAdminDetection, labelAdminDetection };
+
+/**
+ * 把一条识别记录标成训练样本（第 471 批）
+ *
+ * @param {number} id 识别记录 id
+ * @param {{is_correct: boolean, corrected_pest_id?: number, note?: string}} payload
+ *   `is_correct=false` 时**必须**带 `corrected_pest_id` —— 只说错了不说对的是什么，
+ *   对训练没有增量信息（与 `Feedback.is_trainable` 的口径一致）。
+ * @returns {Promise<object>} `{id, created, trainable, verify_status, corrected_pest}`
+ */
+export function labelAdminDetection(id, payload = {}) {
+  return http.post(`/admin/detections/${id}/label/`, payload).then((res) => res.data);
+}

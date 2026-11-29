@@ -47,7 +47,7 @@ from rest_framework.views import APIView
 
 from .audit import log_admin_action
 from .capabilities import CAP_USER_ADMIN, has_capability, is_full_admin
-from .models import DetectionHistory
+from .models import DetectionHistory, Feedback, PestInfo
 from .pagination import CustomPagination
 
 User = get_user_model()
@@ -293,3 +293,91 @@ class AdminDetectionDeleteView(APIView):
         )
         return Response({'detail': '已删除', 'id': snapshot['id']},
                         status=status.HTTP_200_OK)
+
+
+class AdminDetectionLabelView(APIView):
+    """`POST /api/admin/detections/<pk>/label/` —— 把一条识别记录标成训练样本（第 471 批）。
+
+    ## 为什么需要它
+
+    "badcase 回流"的最后一段一直缺着：管理员在识别记录里看到一条明显错的/低置信的，
+    却没地方"把它标成样本" —— 只能去反馈页等用户反馈，或者手工进 Django admin 建 `Feedback`。
+
+    这个接口把那段补上：**管理员亲自标注 = 已确认**（`verify_status='confirmed'`），
+    所以标错的样本会立刻进入待训练集（`Feedback.is_trainable` + 第 451 批的导出）。
+
+    ## 两条口径
+
+    · 标"识别错了"**必须**给正确类别 —— 只说错了不说对的是什么，对训练没有增量信息
+      （与 `Feedback.is_trainable` 的判定一致）；
+    · 标"识别正确"的记为 `verify_status='rejected'`（**不进训练集**，但会进质量统计：
+      "人工核对过、确实对"和"没人核对"是两件事）。
+
+    同一条识别记录只保留**一条**样本：再次标注是更新，不是追加（否则样本池会互相打架）。
+    """
+
+    permission_classes = [permissions.IsAuthenticated]
+
+    @extend_schema(request=OpenApiTypes.OBJECT, responses={200: OpenApiTypes.OBJECT})
+    def post(self, request, pk):
+        if not is_full_admin(request.user):
+            return Response({'detail': '只有管理员可以标注训练样本'},
+                            status=status.HTTP_403_FORBIDDEN)
+
+        detection = (DetectionHistory.objects.select_related('user')
+                     .filter(pk=pk).first())
+        if detection is None:
+            return Response({'detail': '识别记录不存在'}, status=status.HTTP_404_NOT_FOUND)
+
+        is_correct = bool(request.data.get('is_correct', False))
+        pest = None
+        if not is_correct:
+            corrected_id = request.data.get('corrected_pest_id')
+            if not corrected_id:
+                return Response(
+                    {'detail': '标为"识别错误"时必须给出正确类别（只说错了对训练没有用）'},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            pest = PestInfo.objects.filter(pk=corrected_id).first()
+            if pest is None:
+                return Response({'detail': '正确类别不存在'}, status=status.HTTP_400_BAD_REQUEST)
+
+        note = str(request.data.get('note') or '').strip()[:200]
+
+        sample = Feedback.objects.filter(detection=detection, category='recognition').first()
+        created = sample is None
+        if created:
+            sample = Feedback(detection=detection, category='recognition', user=request.user)
+
+        sample.is_correct = is_correct
+        sample.corrected_pest = pest
+        #: 管理员亲自标注 = 已确认；标"对"的排除出训练集
+        sample.verify_status = 'rejected' if is_correct else 'confirmed'
+        sample.disease_name = detection.detection_result or ''
+        sample.confidence = detection.confidence
+        sample.suggestion = (
+            '（管理员在识别记录页标注：'
+            + ('识别正确' if is_correct else f'应为 {pest.name}')
+            + (f'；备注：{note}' if note else '')
+            + '）'
+        )
+        sample.save()
+
+        log_admin_action(
+            request.user, 'feedback.verify_sample',
+            target_type='feedback', target_id=sample.id,
+            target_repr=f'{detection.detection_result or ""}（识别 #{detection.id}）',
+            detail=('从识别记录标注：'
+                    + ('识别正确（不进训练集）' if is_correct else f'识别错误 → {pest.name}（已进训练集）')
+                    + (f'；备注：{note}' if note else '')),
+            request=request,
+        )
+
+        return Response({
+            'id': sample.id,
+            'created': created,
+            'is_correct': sample.is_correct,
+            'verify_status': sample.verify_status,
+            'trainable': sample.is_trainable,
+            'corrected_pest': {'id': pest.id, 'name': pest.name} if pest else None,
+        })
