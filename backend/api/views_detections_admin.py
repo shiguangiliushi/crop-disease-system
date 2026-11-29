@@ -295,6 +295,49 @@ class AdminDetectionDeleteView(APIView):
                         status=status.HTTP_200_OK)
 
 
+def _apply_detection_label(detection, *, is_correct: bool, pest, note: str, user) -> dict:
+    """把一条识别记录标成样本（单条与批量共用，第 482 批抽出）。
+
+    **只有一份实现**：批量标注不是"另一套逻辑"，否则单条改了批量忘改，
+    两条路会给出不同结果（第 463 批的教训：同一件事写两遍必然分叉）。
+    """
+    sample = Feedback.objects.filter(detection=detection, category='recognition').first()
+    created = sample is None
+    if created:
+        sample = Feedback(detection=detection, category='recognition', user=user)
+
+    sample.is_correct = is_correct
+    sample.corrected_pest = pest
+    #: 管理员亲自标注 = 已确认；标"对"的排除出训练集
+    sample.verify_status = 'rejected' if is_correct else 'confirmed'
+    sample.disease_name = detection.detection_result or ''
+    sample.confidence = detection.confidence
+    sample.suggestion = (
+        '（管理员在识别记录页标注：'
+        + ('识别正确' if is_correct else f'应为 {pest.name}')
+        + (f'；备注：{note}' if note else '')
+        + '）'
+    )
+    sample.save()
+
+    log_admin_action(
+        user, 'feedback.verify_sample',
+        target_type='feedback', target_id=sample.id,
+        target_repr=f'{detection.detection_result or ""}（识别 #{detection.id}）',
+        detail=('从识别记录标注：'
+                + ('识别正确（不进训练集）' if is_correct else f'识别错误 → {pest.name}（已进训练集）')
+                + (f'；备注：{note}' if note else '')),
+    )
+    return {
+        'id': sample.id,
+        'detection_id': detection.id,
+        'created': created,
+        'is_correct': sample.is_correct,
+        'verify_status': sample.verify_status,
+        'trainable': sample.is_trainable,
+    }
+
+
 class AdminDetectionLabelView(APIView):
     """`POST /api/admin/detections/<pk>/label/` —— 把一条识别记录标成训练样本（第 471 批）。
 
@@ -343,41 +386,78 @@ class AdminDetectionLabelView(APIView):
                 return Response({'detail': '正确类别不存在'}, status=status.HTTP_400_BAD_REQUEST)
 
         note = str(request.data.get('note') or '').strip()[:200]
-
-        sample = Feedback.objects.filter(detection=detection, category='recognition').first()
-        created = sample is None
-        if created:
-            sample = Feedback(detection=detection, category='recognition', user=request.user)
-
-        sample.is_correct = is_correct
-        sample.corrected_pest = pest
-        #: 管理员亲自标注 = 已确认；标"对"的排除出训练集
-        sample.verify_status = 'rejected' if is_correct else 'confirmed'
-        sample.disease_name = detection.detection_result or ''
-        sample.confidence = detection.confidence
-        sample.suggestion = (
-            '（管理员在识别记录页标注：'
-            + ('识别正确' if is_correct else f'应为 {pest.name}')
-            + (f'；备注：{note}' if note else '')
-            + '）'
+        data = _apply_detection_label(
+            detection, is_correct=is_correct, pest=pest, note=note, user=request.user,
         )
-        sample.save()
+        return Response(data)
 
-        log_admin_action(
-            request.user, 'feedback.verify_sample',
-            target_type='feedback', target_id=sample.id,
-            target_repr=f'{detection.detection_result or ""}（识别 #{detection.id}）',
-            detail=('从识别记录标注：'
-                    + ('识别正确（不进训练集）' if is_correct else f'识别错误 → {pest.name}（已进训练集）')
-                    + (f'；备注：{note}' if note else '')),
-            request=request,
-        )
+
+class AdminDetectionLabelBatchView(APIView):
+    """`POST /api/admin/detections/label-batch/` —— 一次标多条（第 482 批）。
+
+    ## 为什么要有它
+
+    人工抽查常常是"翻 20 条、把明显的几条标掉"。逐条点 20 次按钮不现实，
+    所以给批量入口：一次提交 `ids` 列表 + 同一套判断。
+
+    ## 三条口径
+
+    1. **同一份实现**：内部走 `_apply_detection_label`（与单条完全相同），
+       不是"另一套批量逻辑"——两套必然分叉；
+    2. **部分失败不整体回滚**：返回 `updated` / `skipped`，逐条给结果。
+       抽查场景里"3 条不存在"不该让另外 17 条白标；
+    3. **上限 100 条**：一次太多既慢又难复核（且审计会刷屏）。
+    """
+
+    permission_classes = [permissions.IsAuthenticated]
+    MAX_BATCH = 100
+
+    @extend_schema(request=OpenApiTypes.OBJECT, responses={200: OpenApiTypes.OBJECT})
+    def post(self, request):
+        if not is_full_admin(request.user):
+            return Response({'detail': '只有管理员可以标注训练样本'},
+                            status=status.HTTP_403_FORBIDDEN)
+
+        raw_ids = request.data.get('ids') or []
+        if not isinstance(raw_ids, list) or not raw_ids:
+            return Response({'detail': 'ids 必须是非空数组'},
+                            status=status.HTTP_400_BAD_REQUEST)
+        if len(raw_ids) > self.MAX_BATCH:
+            return Response({'detail': f'一次最多标注 {self.MAX_BATCH} 条'},
+                            status=status.HTTP_400_BAD_REQUEST)
+
+        is_correct = bool(request.data.get('is_correct', False))
+        pest = None
+        if not is_correct:
+            corrected_id = request.data.get('corrected_pest_id')
+            if not corrected_id:
+                return Response(
+                    {'detail': '标为"识别错误"时必须给出正确类别'},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            pest = PestInfo.objects.filter(pk=corrected_id).first()
+            if pest is None:
+                return Response({'detail': '正确类别不存在'}, status=status.HTTP_400_BAD_REQUEST)
+
+        note = str(request.data.get('note') or '').strip()[:200]
+        rows = {row.id: row for row in DetectionHistory.objects.filter(id__in=raw_ids)}
+
+        done, skipped, trainable = [], [], 0
+        for detection_id in raw_ids:
+            detection = rows.get(detection_id)
+            if detection is None:
+                skipped.append({'detection_id': detection_id, 'reason': '记录不存在'})
+                continue
+            data = _apply_detection_label(
+                detection, is_correct=is_correct, pest=pest, note=note, user=request.user,
+            )
+            done.append(data)
+            if data['trainable']:
+                trainable += 1
 
         return Response({
-            'id': sample.id,
-            'created': created,
-            'is_correct': sample.is_correct,
-            'verify_status': sample.verify_status,
-            'trainable': sample.is_trainable,
-            'corrected_pest': {'id': pest.id, 'name': pest.name} if pest else None,
+            'updated': len(done),
+            'skipped': skipped,
+            'trainable': trainable,
+            'rows': done,
         })

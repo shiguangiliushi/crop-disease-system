@@ -9,6 +9,15 @@
         </div>
       </div>
       <div class="admin-hero-actions">
+        <!-- 第 482 批：勾选后才出现，避免"没选东西却有按钮" -->
+        <el-button
+          v-if="authStore.isAdmin && selection.length"
+          type="primary"
+          @click="openLabelBatch"
+        >
+          <i class="fas fa-tags"></i>
+          {{ t('detections.labelBatch', { count: selection.length }) }}
+        </el-button>
         <el-button plain :loading="loading" @click="loadList">
           <i class="fas fa-rotate"></i> {{ t('detections.refresh') }}
         </el-button>
@@ -93,12 +102,17 @@
 
     <!-- 列表 -->
     <el-table
+      ref="tableRef"
       v-loading="loading"
       :data="rows"
+      @selection-change="onSelectionChange"
       class="admin-table"
       :empty-text="t('detections.empty')"
       @row-click="openDetail"
     >
+      <!-- 第 482 批：批量标注（只有全权管理员能标） -->
+      <el-table-column v-if="authStore.isAdmin" type="selection" width="44" />
+
       <el-table-column :label="t('detections.colImage')" width="96">
         <template #default="{ row }">
           <img
@@ -290,7 +304,7 @@ import { toAbsoluteMediaUrl } from '@/api/http';
 import { useI18n } from '@/i18n';
 import { useLocalized } from '@/utils/localized';
 import { formatTime } from '@/utils/date';
-import { labelAdminDetection } from '@/api/adminDetection';   // 第 471 批
+import { labelAdminDetection, labelAdminDetections } from '@/api/adminDetection';   // 第 471/482 批
 import { fetchPestList } from '@/api/pest';
 import { useAuthStore } from '@/stores/auth';
 
@@ -313,7 +327,8 @@ export default {
     //: 第 471 批：标注训练样本
     const labelVisible = ref(false);
     const labelSaving = ref(false);
-    const labelTarget = ref(null);
+    //: 第 482 批：单条与批量共用同一套状态（数组长度 1 = 单条）
+    const labelTargets = ref([]);
     const labelForm = ref({ is_correct: false, corrected_pest_id: null, note: '' });
     const pestOptions = ref([]);
 
@@ -329,8 +344,21 @@ export default {
       }
     };
 
+    //: 第 482 批：勾选状态（只在页面上，不跨页保留 —— 跨页选容易标错页）
+    const tableRef = ref(null);
+    const selection = ref([]);
+    const onSelectionChange = (rows) => { selection.value = rows; };
+
+    const openLabelBatch = async () => {
+      if (!selection.value.length) return;
+      labelTargets.value = [...selection.value];
+      labelForm.value = { is_correct: false, corrected_pest_id: null, note: '' };
+      labelVisible.value = true;
+      await loadPestOptions();
+    };
+
     const openLabel = async (row) => {
-      labelTarget.value = row;
+      labelTargets.value = [row];
       labelForm.value = { is_correct: false, corrected_pest_id: null, note: '' };
       labelVisible.value = true;
       await loadPestOptions();
@@ -343,21 +371,35 @@ export default {
      * 但让用户点了提交才发现，体验差一截。
      */
     const submitLabel = async () => {
-      if (!labelTarget.value) return;
+      const targets = labelTargets.value;
+      if (!targets.length) return;
       if (labelForm.value.is_correct === false && !labelForm.value.corrected_pest_id) {
         ElMessage.warning(t('detections.labelNeedPest'));
         return;
       }
       labelSaving.value = true;
       try {
-        const data = await labelAdminDetection(labelTarget.value.id, {
+        const payload = {
           is_correct: labelForm.value.is_correct,
           corrected_pest_id: labelForm.value.corrected_pest_id || undefined,
           note: labelForm.value.note || undefined,
-        });
-        ElMessage.success(data.trainable
-          ? t('detections.labelSavedTrainable')
-          : t('detections.labelSavedRejected'));
+        };
+        if (targets.length === 1) {
+          const data = await labelAdminDetection(targets[0].id, payload);
+          ElMessage.success(data.trainable
+            ? t('detections.labelSavedTrainable')
+            : t('detections.labelSavedRejected'));
+        } else {
+          //: 第 482 批：批量。返回里带 skipped —— 有跳过时提示"成功 N / 跳过 M"，
+          //: 别只报成功，否则用户以为全标上了。
+          const data = await labelAdminDetections(targets.map((row) => row.id), payload);
+          const skipped = data.skipped?.length || 0;
+          ElMessage.success(skipped
+            ? t('detections.labelBatchPartial', { done: data.updated, skipped })
+            : t('detections.labelBatchDone', { done: data.updated, trainable: data.trainable }));
+          tableRef.value?.clearSelection();
+          selection.value = [];
+        }
         labelVisible.value = false;
       } catch (error) {
         ElMessage.error(formatApiError(error, t('detections.labelFailed')));
@@ -471,6 +513,7 @@ export default {
       t, rows, stats, loading, page, pageSize, total, filters, dateRange, hasFilter,
       avgPercent, detailVisible, current, authStore,
       labelVisible, labelSaving, labelForm, pestOptions, openLabel, submitLabel,
+      tableRef, selection, onSelectionChange, openLabelBatch,
       localizedField, toAbsoluteMediaUrl, formatTime, confidenceClass,
       loadList, applyFilter, resetFilters, handleSizeChange, openDetail, removeRow,
     };

@@ -89,3 +89,84 @@ class DetectionLabelTests(TestCase):
         resp = self.client_admin.post('/api/admin/detections/999999/label/',
                                       {'is_correct': True}, format='json')
         self.assertEqual(resp.status_code, 404)
+
+
+class DetectionLabelBatchTests(TestCase):
+    """批量标注（第 482 批）。
+
+    抽查场景是"翻 20 条、把明显的几条标掉"，所以批量入口必须：
+    · 与单条**同一份实现**（内部走 `_apply_detection_label`）；
+    · 部分失败不整体回滚（3 条不存在不该让另外几条白标）；
+    · 一次最多 100 条。
+    """
+
+    def setUp(self):
+        self.admin = User.objects.create_user(
+            username='batch_admin', password='pw123456', is_staff=True, is_superuser=True,
+        )
+        self.plain = User.objects.create_user(username='batch_plain', password='pw123456')
+        self.correct = PestInfo.objects.create(
+            name='番茄晚疫病', crop_type='番茄', english_identifier='tomato_late_blight',
+        )
+        self.detections = [
+            DetectionHistory.objects.create(
+                user=self.plain, image='detection_history/b.png',
+                detection_result='番茄早疫病', confidence=0.3 + idx * 0.1,
+            )
+            for idx in range(3)
+        ]
+        self.client_admin = APIClient()
+        self.client_admin.force_authenticate(user=self.admin)
+        self.url = '/api/admin/detections/label-batch/'
+
+    def test_labels_all_selected(self):
+        ids = [item.id for item in self.detections]
+        resp = self.client_admin.post(
+            self.url,
+            {'ids': ids, 'is_correct': False, 'corrected_pest_id': self.correct.id},
+            format='json',
+        )
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(resp.data['updated'], 3)
+        self.assertEqual(resp.data['trainable'], 3)
+        self.assertEqual(Feedback.objects.filter(category='recognition').count(), 3)
+        self.assertEqual(Feedback.objects.filter(verify_status='confirmed').count(), 3)
+
+    def test_missing_ids_are_skipped_not_fatal(self):
+        ids = [self.detections[0].id, 999999]
+        resp = self.client_admin.post(
+            self.url, {'ids': ids, 'is_correct': True}, format='json',
+        )
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(resp.data['updated'], 1)
+        self.assertEqual(len(resp.data['skipped']), 1)
+        self.assertEqual(resp.data['skipped'][0]['detection_id'], 999999)
+        #: 标"对"的不进训练集
+        self.assertEqual(resp.data['trainable'], 0)
+
+    def test_wrong_requires_corrected_pest(self):
+        resp = self.client_admin.post(
+            self.url, {'ids': [self.detections[0].id], 'is_correct': False}, format='json',
+        )
+        self.assertEqual(resp.status_code, 400)
+        self.assertFalse(Feedback.objects.exists())
+
+    def test_rejects_empty_and_oversized_lists(self):
+        self.assertEqual(
+            self.client_admin.post(self.url, {'ids': []}, format='json').status_code, 400,
+        )
+        oversized = list(range(1, 102))
+        self.assertEqual(
+            self.client_admin.post(
+                self.url, {'ids': oversized, 'is_correct': True}, format='json',
+            ).status_code,
+            400,
+        )
+
+    def test_requires_full_admin(self):
+        client = APIClient()
+        client.force_authenticate(user=self.plain)
+        resp = client.post(
+            self.url, {'ids': [self.detections[0].id], 'is_correct': True}, format='json',
+        )
+        self.assertEqual(resp.status_code, 403)

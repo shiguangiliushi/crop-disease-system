@@ -33,7 +33,9 @@ export function deleteAdminDetection(id) {
   return http.delete(`/admin/detections/${id}/`).then((res) => res.data);
 }
 
-export default { fetchAdminDetections, deleteAdminDetection, labelAdminDetection };
+export default {
+  fetchAdminDetections, deleteAdminDetection, labelAdminDetection, labelAdminDetections,
+};
 
 /**
  * 把一条识别记录标成训练样本（第 471 批）
@@ -46,4 +48,15 @@ export default { fetchAdminDetections, deleteAdminDetection, labelAdminDetection
  */
 export function labelAdminDetection(id, payload = {}) {
   return http.post(`/admin/detections/${id}/label/`, payload).then((res) => res.data);
+}
+
+/**
+ * 批量标注（第 482 批）
+ *
+ * @param {number[]} ids 识别记录 id（最多 100）
+ * @param {{is_correct: boolean, corrected_pest_id?: number, note?: string}} payload
+ * @returns {Promise<{updated: number, skipped: object[], trainable: number}>}
+ */
+export function labelAdminDetections(ids, payload = {}) {
+  return http.post('/admin/detections/label-batch/', { ids, ...payload }).then((res) => res.data);
 }

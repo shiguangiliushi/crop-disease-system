@@ -107,6 +107,9 @@ AdminDetectionListView = import_view('api.views_detections_admin', 'AdminDetecti
 AdminDetectionDeleteView = import_view('api.views_detections_admin', 'AdminDetectionDeleteView')
 # 第 471 批：把识别记录标注成训练样本（badcase 回流入口）
 AdminDetectionLabelView = import_view('api.views_detections_admin', 'AdminDetectionLabelView')
+# 第 482 批：批量标注训练样本
+AdminDetectionLabelBatchView = import_view(
+    'api.views_detections_admin', 'AdminDetectionLabelBatchView')
 UserCommentsView = import_view('api.views_user', 'UserCommentsView')  # 第 25 批：用户的评论列表
 # 第 23 批：用户资料完善（真实头像 + 修改密码）
 UserAvatarView = import_view('api.views_user', 'UserAvatarView')
@@ -477,6 +480,8 @@ path('feedback/export-csv/', FeedbackView.as_view({'get': 'export_csv'}),
     # 删除不可逆，仅全权管理员）。注意路径与农户端的 `history/` 不是一回事：
     # 那边只看自己的记录。
     path('admin/detections/', AdminDetectionListView.as_view(), name='admin-detections'),
+    path('admin/detections/label-batch/', AdminDetectionLabelBatchView.as_view(),
+         name='admin-detection-label-batch'),
     path('admin/detections/<int:pk>/label/', AdminDetectionLabelView.as_view(),
          name='admin-detection-label'),
     path('admin/detections/<int:pk>/', AdminDetectionDeleteView.as_view(),
