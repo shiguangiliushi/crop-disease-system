@@ -349,6 +349,22 @@ await shoot('admin-console-dashboard.png');
 
 // 「系统」是第 185/186 批合并出来的页面（系统健康 + 操作日志 + 版块管理三个页签）
 await goto('/admin/health?tab=health', '.admin-console', 3000);
+// 第 496 批：截图时隐藏"依赖版本不符"红块。
+// 那个红块是**开发环境**的产物（仓库 venv 里 Django 5.2.4 ≠ requirements 的 5.2.18…），
+// 跟线上无关；留在 docs 的配图里会被读成"系统有 10 个问题"，而且会带出本机 Windows 路径。
+// 与论坛那张隐藏审核队列同理：**只影响取景，不改任何行为**。
+await page.evaluate(() => {
+  // ① 顶部整体横幅（`el-alert.overall`，文案是"有必须处理的问题 ｜ N 个问题"）
+  document.querySelectorAll('.overall').forEach((el) => { el.style.display = 'none'; });
+  // ② "运行环境"（会带出本机 Windows 路径）与"依赖包"（开发环境版本与 requirements 不符）
+  document.querySelectorAll('h2, h3, h4, .section-title').forEach((h) => {
+    if (/运行环境|依赖包/.test(h.textContent || '')) {
+      const sec = h.closest('section') || h.parentElement;
+      if (sec) sec.style.display = 'none';
+    }
+  });
+});
+await page.waitForTimeout(400);
 await shoot('admin-health.png');
 
 await goto('/admin/health?tab=audit', '.admin-console', 3000);
@@ -366,7 +382,12 @@ await shoot('admin-assistant-quality.png');
 await goto('/admin/health?tab=assistant', '.ops-assistant', 2500);
 const opsInput = page.locator('.ops-composer textarea');
 if (await opsInput.count()) {
-  await opsInput.fill('系统健康现在什么状态？');
+  // 第 496 批：换掉"系统健康"这个问题。
+  // 原因：`get_system_health` 会比对**运行环境**的依赖版本，而截图用的是仓库 venv
+  // （Django 5.2.4 ≠ requirements 里的 5.2.18 等），于是答案永远是 `fail` 并列出
+  // 十条"依赖版本不符" —— 截进 README/docs 会被当成线上故障。
+  // 改成问运营数据：答案里是真实数字，且同样能体现工具调用与答案排版。
+  await opsInput.fill('最近的识别量统计是多少？');
   await page.locator('.ops-composer .el-button').first().click();
   // 等"请求结束"：提交按钮带 `:loading`，结束时 `is-loading` 会消失
   await page.waitForFunction(
