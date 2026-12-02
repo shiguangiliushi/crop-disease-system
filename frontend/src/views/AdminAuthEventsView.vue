@@ -9,6 +9,9 @@
         </div>
       </div>
       <div class="admin-hero-actions">
+        <el-button plain :loading="exporting" @click="exportCsv">
+          <i class="fas fa-file-csv"></i> {{ t('authEvents.export') }}
+        </el-button>
         <el-button plain :loading="loading" @click="loadList">
           <i class="fas fa-sync-alt"></i> {{ t('common.refresh') }}
         </el-button>
@@ -142,7 +145,8 @@
  *   · 认证事件 = 任何人**登录/注册**时留下的痕迹（IP、设备、结果）。
  */
 import { computed, ref } from 'vue';
-import { fetchAuthEvents } from '@/api/adminAuthEvents';
+import { ElMessage } from 'element-plus';
+import { exportAuthEvents, fetchAuthEvents } from '@/api/adminAuthEvents';
 import { formatApiError } from '@/api/http';
 import { formatTime } from '@/utils/date';
 import { useI18n } from '@/i18n';
@@ -155,6 +159,7 @@ export default {
     const items = ref([]);
     const total = ref(0);
     const loading = ref(false);
+    const exporting = ref(false);
     const page = ref(1);
     const pageSize = ref(20);
     const filters = ref({ event: '', search: '' });
@@ -216,6 +221,40 @@ export default {
       loadList();
     };
 
+    /**
+     * 导出当前筛选结果为 CSV（第 511 批）
+     *
+     * 与列表同口径：把当前筛选条件原样传给后端，导出的就是"屏幕上看到的这批"，
+     * 而不是整表 —— 否则用户筛完再导出，会得到一份以为什么都没筛的数据。
+     */
+    const exportCsv = async () => {
+      exporting.value = true;
+      try {
+        const params = {};
+        if (filters.value.event) params.event = filters.value.event;
+        if (filters.value.search) params.search = filters.value.search.trim();
+        if (dateRange.value && dateRange.value.length === 2) {
+          params.date_from = dateRange.value[0];
+          params.date_to = dateRange.value[1];
+        }
+        const blob = await exportAuthEvents(params);
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `auth-events-${new Date().toISOString().slice(0, 10)}.csv`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(url);
+        ElMessage.success(t('authEvents.exportDone'));
+      } catch (error) {
+        console.error('导出认证事件失败:', formatApiError(error));
+        ElMessage.error(t('authEvents.exportFailed'));
+      } finally {
+        exporting.value = false;
+      }
+    };
+
     const handleSizeChange = () => {
       page.value = 1;
       loadList();
@@ -224,9 +263,9 @@ export default {
     loadList();
 
     return {
-      t, items, total, loading, page, pageSize,
+      t, items, total, loading, exporting, page, pageSize,
       filters, dateRange, hasFilter, eventOptions,
-      eventTagType, loadList, applyFilter, resetFilters, handleSizeChange,
+      eventTagType, loadList, applyFilter, resetFilters, handleSizeChange, exportCsv,
       formatTime,
     };
   },

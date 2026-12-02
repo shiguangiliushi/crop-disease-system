@@ -55,6 +55,10 @@ export const zhCN = {
       colDevice: '设备标识',
       colDetail: '说明',
       colUa: 'User-Agent',
+      export: '导出 CSV',
+      exportDone: '已导出，可在下载目录查看',
+      exportFailed: '导出失败，请稍后重试',
+      exportEmpty: '当前筛选没有数据可导出',
     },
   // 系统助手（管理端运维侧）：/admin/health?tab=assistant
   // 与农户端的 `assistant.*` 是两套文案：那边是病害问答，这边是运维问答。
@@ -3727,6 +3731,10 @@ export const en = {
       colDevice: 'Device ID',
       colDetail: 'Detail',
       colUa: 'User-Agent',
+      export: 'Export CSV',
+      exportDone: 'Exported — check your downloads',
+      exportFailed: 'Export failed, please try again',
+      exportEmpty: 'Nothing to export for current filters',
     },
   // System assistant (admin / ops side): /admin/health?tab=assistant
   // Separate from the farmer-facing `assistant.*` strings: that one answers plant

@@ -22,3 +22,18 @@ import http from './http';
 export function fetchAuthEvents(params = {}) {
   return http.get('/admin/auth-events/', { params }).then((res) => res.data);
 }
+
+/**
+ * 导出认证事件 CSV（与列表**同口径**的筛选参数）
+ *
+ * 为什么不用 `<a href>` 直接下载：接口要 `Authorization: Token` 头，
+ * 浏览器直接打开链接带不上 token，会 401。所以走 axios 取 blob 再触发下载。
+ *
+ * @param {object} params 同 `fetchAuthEvents`（event / search / date_from / date_to）
+ * @returns {Promise<Blob>}
+ */
+export function exportAuthEvents(params = {}) {
+  return http
+    .get('/admin/auth-events/export/', { params, responseType: 'blob' })
+    .then((res) => res.data);
+}

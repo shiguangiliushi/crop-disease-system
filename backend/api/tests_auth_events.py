@@ -112,6 +112,43 @@ class AdminAuthEventApiTests(APITestCase):
         self.assertEqual(response.data['count'], 1)
         self.assertEqual(response.data['results'][0]['ip'], '198.51.100.2')
 
+    # -- CSV 导出（第 511 批）------------------------------------------------
+    def test_export_csv_contains_rows_and_bom(self):
+        """导出要能直接被 Excel 打开：UTF-8 **带 BOM**，且内容是筛选后的那批。"""
+        c_admin = APIClient(); c_admin.force_authenticate(user=self.admin)
+        response = c_admin.get('/api/admin/auth-events/export/?search=zz_ae2_target')
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertIn('text/csv', response['Content-Type'])
+        self.assertIn('attachment; filename="auth-events-', response['Content-Disposition'])
+
+        text = response.content.decode('utf-8-sig')
+        self.assertTrue(text.startswith('时间,事件,账号'), text[:40])
+        self.assertIn('zz_ae2_target', text)
+        # 两条都在（登录成功 + 登录失败），且带 IP
+        self.assertIn('198.51.100.1', text)
+        self.assertIn('198.51.100.2', text)
+
+    def test_export_respects_event_filter(self):
+        c_admin = APIClient(); c_admin.force_authenticate(user=self.admin)
+        response = c_admin.get('/api/admin/auth-events/export/?search=zz_ae2_target&event=login_fail')
+        text = response.content.decode('utf-8-sig')
+        self.assertIn('198.51.100.2', text)
+        self.assertNotIn('198.51.100.1', text)
+
+    def test_export_requires_user_admin(self):
+        c_plain = APIClient(); c_plain.force_authenticate(user=self.plain)
+        self.assertEqual(c_plain.get('/api/admin/auth-events/export/').status_code,
+                         status.HTTP_403_FORBIDDEN)
+
+    def test_export_writes_admin_audit_log(self):
+        """导出等于读取他人个人信息 —— 必须留下"谁导出的"痕迹。"""
+        from .models_audit import AdminAuditLog
+
+        before = AdminAuditLog.objects.count()
+        c_admin = APIClient(); c_admin.force_authenticate(user=self.admin)
+        c_admin.get('/api/admin/auth-events/export/')
+        self.assertEqual(AdminAuditLog.objects.count(), before + 1)
+
     def test_api_is_read_only(self):
         c_admin = APIClient(); c_admin.force_authenticate(user=self.admin)
         self.assertEqual(c_admin.post('/api/admin/auth-events/', {}, format='json').status_code,
