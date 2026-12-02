@@ -104,6 +104,7 @@ AdminCommentHardDeleteView = import_view('api.views_comments_admin', 'AdminComme
 AdminCommentBulkDeleteView = import_view('api.views_comments_admin', 'AdminCommentBulkDeleteView')
 # 第 172 批：控制台「识别记录」（跨用户看识别历史；删除仅全权管理员）
 AdminDetectionListView = import_view('api.views_detections_admin', 'AdminDetectionListView')
+AdminAuthEventListView = import_view('api.views_auth_events', 'AdminAuthEventListView')
 AdminDetectionDeleteView = import_view('api.views_detections_admin', 'AdminDetectionDeleteView')
 # 第 471 批：把识别记录标注成训练样本（badcase 回流入口）
 AdminDetectionLabelView = import_view('api.views_detections_admin', 'AdminDetectionLabelView')
@@ -480,6 +481,8 @@ path('feedback/export-csv/', FeedbackView.as_view({'get': 'export_csv'}),
     # 删除不可逆，仅全权管理员）。注意路径与农户端的 `history/` 不是一回事：
     # 那边只看自己的记录。
     path('admin/detections/', AdminDetectionListView.as_view(), name='admin-detections'),
+    # 第 509 批：认证事件（注册 / 登录 / 锁定）—— 安全评估要求的"留存措施"
+    path('admin/auth-events/', AdminAuthEventListView.as_view(), name='admin-auth-events'),
     path('admin/detections/label-batch/', AdminDetectionLabelBatchView.as_view(),
          name='admin-detection-label-batch'),
     path('admin/detections/<int:pk>/label/', AdminDetectionLabelView.as_view(),

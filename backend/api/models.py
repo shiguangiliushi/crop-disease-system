@@ -909,6 +909,7 @@ class NewsSubscription(models.Model):
 # 这样任何 import 了 `api.models` 的进程都能拿到全部模型。
 # ============================================================================
 from . import models_audit  # noqa: E402,F401  第 146 批：管理操作日志
+from . import models_auth_event  # noqa: E402,F401  第 509 批：认证事件留存
 from . import models_assistant  # noqa: E402,F401  第 193 批：智能回答助手（会话 / 消息）
 from . import models_assistant_ops  # noqa: E402,F401  系统助手（管理端运维侧）的观测表
 from . import models_health  # noqa: E402,F401  第 158 批：系统健康快照

@@ -114,6 +114,7 @@ from .pagination import CustomPagination
 from . import user_payload
 # 第 439 批：游客额度扣减 / 退还（只在游客身份下生效）
 from . import views_guest
+from . import auth_events  # 第 509 批：认证事件留存
 from .permissions import IsAdminOrReadOnly
 # 第 124 批：能力口径统一收口（本站原来同一个判定抄了 16 处）
 from .capabilities import (
@@ -235,6 +236,8 @@ class RegisterView(APIView):
             # 第 94 批：与登录一致 —— 直接建新 Token，不复用（避免拿到过期的旧凭证）。
             # 第 231 批：注册也走"每设备一张"，与登录保持同一套凭证
             token = DeviceToken.issue(user, device_of(request))
+            # 第 509 批：留存注册事件（IP / UA / 设备 / 时间）—— 安全评估要求
+            auth_events.record(request, 'register', user=user, data=request.data)
             return Response({
                 'status': 'success',
                 'message': '注册成功',
@@ -750,6 +753,8 @@ class LoginView(APIView):
                     )
                     if just_locked:
                         logger.warning('账号因连续登录失败被锁定: username=%s', username)
+                        auth_events.record(request, 'login_locked', username=username,
+                                           detail='failed_%d' % self.MAX_LOGIN_ATTEMPTS, data=data)
                         return Response({
                             'status': 'error',
                             'message': _msg('login.just_locked', request, minutes=self.LOCK_MINUTES),
@@ -757,6 +762,8 @@ class LoginView(APIView):
                             'retry_after_seconds': self.LOCK_MINUTES * 60,
                         }, status=status.HTTP_423_LOCKED)
 
+                    auth_events.record(request, 'login_fail', username=username,
+                                       detail='invalid_password', data=data)
                     return Response({
                         'status': 'error',
                         'message': _msg('login.wrong_password', request, remaining=remaining),
@@ -765,6 +772,8 @@ class LoginView(APIView):
                     }, status=status.HTTP_401_UNAUTHORIZED)
 
                 # 用户不存在：不累加计数（没有账号可锁），但同样给统一口径的提示
+                auth_events.record(request, 'login_fail', username=username,
+                                   detail='user_not_found', data=data)
                 return Response({
                     'status': 'error',
                     'message': _msg('auth.bad_credentials', request),
@@ -779,6 +788,8 @@ class LoginView(APIView):
 
             # 第 35 批：登录成功 → 清零失败计数与锁定状态
             user.reset_login_failures()
+            # 第 509 批：登录成功事件（IP / UA / 设备）
+            auth_events.record(request, 'login_ok', user=user, data=data)
 
             # 第 42 批：每日首次登录 +1 积分
             try:

@@ -83,6 +83,8 @@ services:
       - ./mobile/dist:/usr/share/nginx/html-mobile:ro
       # 媒体文件由 Nginx 直接发（比 Django 发高效得多）
       - ./backend/media:/var/www/media:ro
+      # 第 509 批：访问日志落盘到宿主机，供 logrotate 保留 180 天（安全评估要求）
+      - ./logs/nginx:/var/log/nginx
 
 # ── 想换成 PostgreSQL ───────────────────────────────────────────────────────
 # 1) 取消下面注释，并把 psycopg[binary] 加进 backend/requirements-prod.txt
