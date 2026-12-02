@@ -38,6 +38,14 @@
 export const TAB_HEALTH = 'health';
 /** 操作日志（仅全权管理员） */
 export const TAB_AUDIT = 'audit';
+
+/**
+ * 认证事件（仅全权管理员）
+ *
+ * 第 511 批：注册/登录留痕页（IP、设备、结果）。
+ * 与「操作日志」是两个维度：那边记管理员对内容的操作，这边记任何人的登录行为。
+ */
+export const TAB_AUTH = 'auth';
 /**
  * 系统助手（仅全权管理员）
  *
@@ -57,12 +65,12 @@ export const TAB_BOARDS = 'boards';
  *   ⚠️ 两者都写出来是有意的：后端 `has_capability()` 对全权管理员恒为 True，
  *   所以"BROADCAST 或全权管理员"在数据上等价于"有 BROADCAST"，但读代码的人
  *   一眼能看出这一档**不是**只有能力，避免下一个人以为漏判了管理员。
- * @returns {string[]} 例如全权管理员 `['health','audit','assistant','boards']`、
+ * @returns {string[]} 例如全权管理员 `['health','audit','auth','assistant','boards']`、
  *   只有 BROADCAST `['boards']`、两者都没有 `[]`
  */
 export function adminSystemTabs({ isAdmin = false, hasBroadcast = false } = {}) {
   const tabs = [];
-  if (isAdmin) tabs.push(TAB_HEALTH, TAB_AUDIT, TAB_ASSISTANT);
+  if (isAdmin) tabs.push(TAB_HEALTH, TAB_AUDIT, TAB_AUTH, TAB_ASSISTANT);
   if (isAdmin || hasBroadcast) tabs.push(TAB_BOARDS);
   return tabs;
 }
