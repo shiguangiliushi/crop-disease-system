@@ -12,6 +12,10 @@
           <p>{{ t('detect.uploadHint') }}</p>
         </header>
 
+        <!-- 第 513 批：把"仅供参考"提到**上传前** —— 原来只有出结果后的一行提示，
+             用户在上传时并不知道这是 AI 推断而非正式诊断。 -->
+        <ReferenceNote text-key="disclaimer.detect" tone="warn" />
+
         <div
           class="drop-zone"
           :class="{ 'is-dragging': isDragging, 'has-preview': !!previewUrl }"
@@ -453,6 +457,7 @@
 </template>
 
 <script setup>
+import ReferenceNote from '@/components/ReferenceNote.vue'
 import { ref, computed, onMounted, watch } from 'vue';
 import { useToast } from 'vue-toast-notification';
 import axios from 'axios';

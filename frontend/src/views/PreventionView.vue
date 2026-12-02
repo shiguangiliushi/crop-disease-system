@@ -7,6 +7,8 @@
         </el-button>
       </div>
       
+      <ReferenceNote text-key="disclaimer.prevention" tone="warn" />
+
       <div class="search-filter">
         <el-input
           v-model="searchQuery"
@@ -182,6 +184,7 @@
 </template>
 
 <script setup>
+import ReferenceNote from '@/components/ReferenceNote.vue'
 // 防治方法（按病害查"怎么治"）
 // 路由：/preventions/:id —— id 是防治方法自身的 id，从病害详情页跳进来。
 //

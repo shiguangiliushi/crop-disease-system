@@ -18,6 +18,8 @@
       </div>
     </header>
 
+    <ReferenceNote text-key="disclaimer.history" />
+
     <!-- 统计卡片区域
          ⚠️ 第 213 批：**一条记录都没有时不显示这排卡**。
          原来是恒显示，于是新用户一进来看到 3 个「0」和一张「-」
@@ -384,6 +386,7 @@
 </template>
 
 <script setup>
+import ReferenceNote from '@/components/ReferenceNote.vue'
 // 识别历史（当前用户 / 管理员的全部记录）
 // 路由：/history
 //

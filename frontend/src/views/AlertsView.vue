@@ -24,6 +24,8 @@
       </div>
     </header>
 
+    <ReferenceNote text-key="disclaimer.alerts" />
+
     <!-- 汇总条 -->
     <div v-if="!loading" class="alert-summary" :class="`is-${topLevel}`">
       <span class="summary-icon">
@@ -166,6 +168,7 @@ import { formatApiError } from '@/api/http';
 import { useAuthStore } from '@/stores/auth';
 import { useI18n } from '@/i18n';  // 第 48 批：多语言
 import { useLocalized } from '@/utils/localized';  // 第 72 批：预警文案/防治措施的英文内容
+import ReferenceNote from '@/components/ReferenceNote.vue'
 
 /** 防治类别 → i18n key（后端 category_display 是中文，英文界面下不能用） */
 const ADVICE_CATEGORY_KEYS = {
@@ -187,6 +190,7 @@ const LEVEL_KEY = { high: 'alerts.levelHigh', medium: 'alerts.levelMedium', low:
 
 export default {
   name: 'AlertsView',
+  components: { ReferenceNote },
   setup() {
     const authStore = useAuthStore();
     const { t } = useI18n();

@@ -95,12 +95,15 @@
       </div>
     </section>
 
+    <ReferenceNote text-key="disclaimer.wiki" />
+
     <!-- 管理员编辑弹窗：登录管理员账号即可在此修改病害百科内容 -->
     <PestEditDialog v-model="editDialogVisible" :pest-id="pestId" @saved="handleSaved" />
   </div>
 </template>
 
 <script setup>
+import ReferenceNote from '@/components/ReferenceNote.vue'
 import { ref, onMounted, computed, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { ElMessage } from 'element-plus';  // 第 402 批：订阅成功/失败提示

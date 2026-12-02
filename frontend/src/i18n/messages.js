@@ -60,6 +60,17 @@ export const zhCN = {
       exportFailed: '导出失败，请稍后重试',
       exportEmpty: '当前筛选没有数据可导出',
     },
+  // 第 513 批：「仅供参考」类提示统一放这里（见 components/ReferenceNote.vue）
+  disclaimer: {
+    general: '本页内容由系统自动生成或整理，仅供参考，不构成农技指导、植保鉴定或用药建议。',
+    alerts: '预警结果依据识别记录与时间窗口统计生成，仅供参考，不替代实地巡查与植保部门判断。',
+    reminders: '农事提醒依据你的识别记录与通用种植经验生成，仅供参考；实际农事安排请结合田间情况。',
+    wiki: '百科内容依据公开资料整理，仅供参考；具体诊断与防治请以当地植保部门意见及农药标签为准。',
+    prevention: '防治方案与用药建议仅供参考，实际用药请遵循农药登记范围与安全间隔期。',
+    detect: '识别结果由 AI 模型给出，存在误判可能，仅供参考，不构成正式诊断依据。',
+    history: '历史记录为当时的模型输出，仅供参考；如需复核请到病害百科对照症状。',
+    about: '本项目为个人学习与毕业设计作品，页面内容与识别结果仅供学习参考，不作为生产决策依据。',
+  },
   // 系统助手（管理端运维侧）：/admin/health?tab=assistant
   // 与农户端的 `assistant.*` 是两套文案：那边是病害问答，这边是运维问答。
   opsAssistant: {
@@ -3736,6 +3747,16 @@ export const en = {
       exportFailed: 'Export failed, please try again',
       exportEmpty: 'Nothing to export for current filters',
     },
+  disclaimer: {
+    general: 'This page is generated or compiled by the system and is for reference only. It is not agronomic guidance, a phytosanitary identification or a pesticide recommendation.',
+    alerts: 'Alerts are generated from recognition records within the selected window. They are for reference only and do not replace field scouting or a plant protection authority.',
+    reminders: 'Reminders are generated from your records and common agronomic practice. They are for reference only; plan field work against actual conditions.',
+    wiki: 'Wiki content is compiled from public sources and is for reference only. For diagnosis and control, follow your local plant protection authority and the pesticide label.',
+    prevention: 'Control plans and dosing suggestions are for reference only. Always follow the registered scope and pre-harvest interval on the pesticide label.',
+    detect: 'Results come from an AI model and may be wrong. They are for reference only and are not a formal diagnosis.',
+    history: 'This record is the model output at that time and is for reference only. Cross-check symptoms in the wiki if you need to verify.',
+    about: 'This project is a personal study and graduation project. Its content and recognition results are for learning only, not for production decisions.',
+  },
   // System assistant (admin / ops side): /admin/health?tab=assistant
   // Separate from the farmer-facing `assistant.*` strings: that one answers plant
   // disease questions, this one answers "what is the system doing right now".

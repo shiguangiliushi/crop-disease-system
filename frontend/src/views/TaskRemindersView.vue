@@ -10,6 +10,8 @@
       </el-button>
     </header>
 
+    <ReferenceNote text-key="disclaimer.reminders" />
+
     <!-- 第 320 批：加载中给骨架行，而不是白页 + 转圈（慢网络下感知差很多） -->
     <div v-if="loading && !items.length" class="reminders-skeleton">
       <el-skeleton :rows="0" animated>
@@ -67,6 +69,7 @@ import { ElMessage, ElMessageBox } from 'element-plus';
 import { useI18n } from '@/i18n';
 import EmptyState from '@/components/EmptyState.vue';
 import { deleteTaskReminder, listTaskReminders, setTaskReminderDone } from '@/api/calendar';
+import ReferenceNote from '@/components/ReferenceNote.vue'
 
 const { t } = useI18n();
 const items = ref([]);

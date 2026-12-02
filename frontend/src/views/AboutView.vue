@@ -84,6 +84,8 @@
         </div>
       </section>
 
+      <ReferenceNote text-key="disclaimer.about" tone="warn" />
+
       <!-- 版本信息 -->
       <section class="about-section">
         <h2>{{ t('about.versionTitle') }}</h2>
@@ -107,6 +109,7 @@
 </template>
 
 <script setup>
+import ReferenceNote from '@/components/ReferenceNote.vue'
 import { FEATURE_FORUM } from '@/config/features'
 import { computed } from 'vue';
 // 第 31 批：页面底部"接下来去哪儿"补充信息区

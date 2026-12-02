@@ -181,6 +181,8 @@
 
     <!-- 第 31 批：列表下面原本直接就是页脚，补一块"看图识病/防治"的实用说明 -->
     <!-- 第 59 批：卡片内容改由脚本 computed 生成（原来内联在模板里，无法跟着语言切换） -->
+    <ReferenceNote text-key="disclaimer.wiki" />
+
     <PageExtras
       icon="fas fa-book-open-reader"
       :title="t('wiki.notSureTitle')"
@@ -194,6 +196,7 @@
 </template>
 
 <script setup>
+import ReferenceNote from '@/components/ReferenceNote.vue'
 import { FEATURE_FORUM, FEATURE_NEWS } from '@/config/features'
 import { ref, computed, onMounted, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
