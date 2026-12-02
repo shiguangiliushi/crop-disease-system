@@ -2254,11 +2254,14 @@ export const zhCN = {
     // 第 101 批：文案改成"冷静期"语义 —— 改前写的是"不可恢复/立即清除"，
     // 现在 15 天内可撤销，老文案会把用户吓退（也会误导：以为点了就没了）
     deleteAccountDesc: '申请后有 15 天冷静期：账号立即停用（无法登录），个人信息暂时保留，期间随时可以取消。你发过的帖子与评论会保留（显示为「已注销用户」）。',
+    // 第 506 批：备案期间论坛关闭，注销说明里不能再提"帖子与评论"
+    deleteAccountDescNoForum: '申请后有 15 天冷静期：账号立即停用（无法登录），个人信息暂时保留，期间随时可以取消。你的识别记录与图片会保留在系统里。',
     deleteAccountAction: '注销我的账号',
     deleteAccountWarning: '确定要申请注销账号吗？申请后：',
     deleteAccountItem1: '该账号立即无法登录（冷静期内凭密码可取消）；',
     deleteAccountItem2: '用户名、邮箱、姓名、简介与头像会在冷静期结束后清除；',
     deleteAccountItem3: '帖子与评论会保留（不再显示你的用户名），如需一并删除请先自行删除。',
+    deleteAccountItem3NoForum: '识别记录与图片会保留（不再显示你的用户名），如需删除可在「历史记录」里逐条清理。',
     deleteAccountPasswordLabel: '当前密码',
     deleteAccountPasswordPlaceholder: '请输入当前密码以确认身份',
     deleteAccountConfirmLabel: '请输入 {word} 以确认',
@@ -5798,12 +5801,14 @@ export const en = {
     // 第 95 批：注销账号（危险区）
     dangerZone: 'Danger zone',
     deleteAccount: 'Delete account',
-    deleteAccountDesc: 'Requesting deletion starts a 15-day cooling-off period: the account is disabled immediately (no sign-in), your personal data is kept for now, and you can cancel at any time. Your posts and comments stay (shown as “Deactivated user”).',
+    deleteAccountDescNoForum: 'Requesting deletion starts a 15-day cooling-off period: the account is disabled immediately (no sign-in); your detection history and images are kept.',
+  deleteAccountDesc: 'Requesting deletion starts a 15-day cooling-off period: the account is disabled immediately (no sign-in), your personal data is kept for now, and you can cancel at any time. Your posts and comments stay (shown as “Deactivated user”).',
     deleteAccountAction: 'Delete my account',
     deleteAccountWarning: 'Request account deletion? After requesting:',
     deleteAccountItem1: 'you can no longer sign in (you can cancel with your password during the cooling-off period);',
     deleteAccountItem2: 'username, email, name, bio and avatar are erased once the cooling-off period ends;',
     deleteAccountItem3: 'posts and comments stay (your username will no longer be shown); delete them yourself first if you want them gone.',
+    deleteAccountItem3NoForum: 'detection history and images stay (your username will no longer be shown); you can delete them one by one in History.',
     deleteAccountPasswordLabel: 'Current password',
     deleteAccountPasswordPlaceholder: 'Enter your current password to confirm',
     deleteAccountConfirmLabel: 'Type {word} to confirm',

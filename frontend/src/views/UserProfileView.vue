@@ -157,18 +157,23 @@
             </p>
             
             <div class="stats">
-              <div class="stat-item">
-                <div class="stat-value">{{ user.post_count || 0 }}</div>
-                <div class="stat-label">{{ t('profile.statPosts') }}</div>
-              </div>
-              <div class="stat-item">
-                <div class="stat-value">{{ user.comment_count || 0 }}</div>
-                <div class="stat-label">{{ t('profile.statComments') }}</div>
-              </div>
-              <div class="stat-item">
-                <div class="stat-value">{{ user.like_count || 0 }}</div>
-                <div class="stat-label">{{ t('profile.statLikes') }}</div>
-              </div>
+              <!-- 第 506 批：备案期间论坛关闭，帖子/评论/获赞这三项没有意义 ——
+                   数字还在库里，但页面上显示"3 帖子"会让审核问"帖子在哪发"。
+                   论坛恢复（VITE_FEATURE_FORUM=true）后自动回来。 -->
+              <template v-if="FEATURE_FORUM">
+                <div class="stat-item">
+                  <div class="stat-value">{{ user.post_count || 0 }}</div>
+                  <div class="stat-label">{{ t('profile.statPosts') }}</div>
+                </div>
+                <div class="stat-item">
+                  <div class="stat-value">{{ user.comment_count || 0 }}</div>
+                  <div class="stat-label">{{ t('profile.statComments') }}</div>
+                </div>
+                <div class="stat-item">
+                  <div class="stat-value">{{ user.like_count || 0 }}</div>
+                  <div class="stat-label">{{ t('profile.statLikes') }}</div>
+                </div>
+              </template>
               <!-- 第 40 批：关注 / 粉丝（可点开列表，支持回关） -->
               <div class="stat-item is-clickable" @click="openFollowDialog('following')">
                 <div class="stat-value">{{ followingCount }}</div>
@@ -184,7 +189,7 @@
 
       </template>
 
-      <el-tabs v-model="activeTab" class="profile-tabs" v-if="!loading && !error">
+      <el-tabs v-model="activeTab" class="profile-tabs" v-if="!loading && !error && FEATURE_FORUM">
         <el-tab-pane :label="t('profile.tabPosts')" name="posts">
           <div v-if="postsLoading" class="loading-container">
             <el-skeleton :rows="5" animated />
@@ -291,7 +296,9 @@
         <div class="danger-zone-body">
           <div>
             <p class="danger-zone-title">{{ t('profile.deleteAccount') }}</p>
-            <p class="danger-zone-desc">{{ t('profile.deleteAccountDesc') }}</p>
+            <p class="danger-zone-desc">
+              {{ FEATURE_FORUM ? t('profile.deleteAccountDesc') : t('profile.deleteAccountDescNoForum') }}
+            </p>
           </div>
           <el-button type="danger" plain @click="openDeleteAccount">
             {{ t('profile.deleteAccountAction') }}
@@ -312,7 +319,7 @@
         <ul class="delete-list">
           <li>{{ t('profile.deleteAccountItem1') }}</li>
           <li>{{ t('profile.deleteAccountItem2') }}</li>
-          <li>{{ t('profile.deleteAccountItem3') }}</li>
+          <li>{{ FEATURE_FORUM ? t('profile.deleteAccountItem3') : t('profile.deleteAccountItem3NoForum') }}</li>
         </ul>
       </el-alert>
 
@@ -535,6 +542,7 @@ import { fetchFollowers, fetchFollowing, toggleFollow } from '@/api/social';  //
 import { DELETE_ACCOUNT_CONFIRM_WORD, deleteMyAccount } from '@/api/account';
 import { useUnsavedChanges } from '@/composables/useUnsavedChanges';  // 第 97 批：离开前提醒
 import UserAvatarLink from '@/components/UserAvatarLink.vue';
+import { FEATURE_FORUM } from '@/config/features'  // 第 506 批：备案期间隐藏社区统计
 
 export default {
   name: 'UserProfileView',
@@ -1255,7 +1263,9 @@ export default {
       // 等级积分 + 私信（第 42 批）
       pointsInfo,
       progressTitle,
-      goToMessages
+      goToMessages,
+      // 第 506 批：模板要按开关隐藏"帖子 / 评论 / 获赞"与两个内容页签
+      FEATURE_FORUM
     };
   }
 };
