@@ -378,13 +378,13 @@ const popularCrops = computed(() => {
           v-if="visibleSlides.length > 0"
           ref="carousel"
           :autoplay="5000"
-          :wrap-around="true"
+          :wrap-around="visibleSlides.length > 3"
           :transition="1000"
           :items-to-show="Math.min(3, visibleSlides.length)"
           :breakpoints="{
             320: { itemsToShow: 1 },
-            768: { itemsToShow: 2 },
-            1024: { itemsToShow: 3 }
+            768: { itemsToShow: Math.min(2, visibleSlides.length) },
+            1024: { itemsToShow: Math.min(3, visibleSlides.length) }
           }"
           :snap-align="'start'"
           :mouse-drag="true"
