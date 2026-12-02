@@ -69,9 +69,13 @@
           <RouterLink to="/feedback">
             <el-button type="primary"><i class="fas fa-comment-dots"></i> {{ t('help.goFeedback') }}</el-button>
           </RouterLink>
-          <a href="mailto:2053588053@qq.com">
-            <el-button plain><i class="fas fa-envelope"></i> {{ t('help.emailUs') }}</el-button>
-          </a>
+          <!-- 523 批：原来这里是 `<a href="mailto:">` 包着按钮。
+               在没配邮件客户端的电脑上，点下去浏览器**什么都不会发生**，
+               用户只会觉得"按钮坏了"。现在改成显式处理：先复制邮箱并提示，
+               再尝试唤起邮件客户端（唤不起来也不影响复制）。 -->
+          <el-button plain @click="contactByEmail">
+            <i class="fas fa-envelope"></i> {{ t('help.emailUs') }}
+          </el-button>
         </div>
       </div>
     </section>
@@ -95,6 +99,7 @@ import { FEATURE_FORUM, FEATURE_NEWS } from '@/config/features';
  *      只有中文。现在改从 i18n 取（`tl()` 支持数组型文案），中英各一份。
  */
 import { ref, computed } from 'vue';
+import { ElMessage } from 'element-plus';
 import { useI18n } from '@/i18n';  // 第 79 批
 import BackButton from '@/components/BackButton.vue';  // 第 87 批：返回按钮
 
@@ -139,6 +144,47 @@ const filterFaqItems = (group) => {
   return items;
 };
 
+/** 联系邮箱（与页脚、关于页保持一致） */
+const CONTACT_EMAIL = '2053588053@qq.com';
+
+/**
+ * 「邮件联系」的点击处理（第 523 批）
+ *
+ * 为什么不直接用 `<a href="mailto:">`：Windows 上没配默认邮件客户端时，
+ * 浏览器点击 mailto 是**静默失败**的（不报错、不弹窗），用户以为按钮坏了。
+ * 这里先复制到剪贴板并给提示，保证"点了必有反馈"；随后再尝试唤起客户端。
+ */
+const contactByEmail = async () => {
+  let copied = false;
+  try {
+    await navigator.clipboard.writeText(CONTACT_EMAIL);
+    copied = true;
+  } catch {
+    // 非 https / 无权限时 clipboard 不可用：退回到 textarea 方案
+    try {
+      const el = document.createElement('textarea');
+      el.value = CONTACT_EMAIL;
+      el.style.position = 'fixed';
+      el.style.opacity = '0';
+      document.body.appendChild(el);
+      el.select();
+      copied = document.execCommand('copy');
+      el.remove();
+    } catch {
+      copied = false;
+    }
+  }
+
+  if (copied) {
+    ElMessage.success(t('help.emailCopied', { email: CONTACT_EMAIL }));
+  } else {
+    ElMessage.info(CONTACT_EMAIL);
+  }
+
+  // 再尝试唤起邮件客户端；没有默认客户端时这行不会有效果，但也不影响上面的提示
+  window.location.href = `mailto:${CONTACT_EMAIL}`;
+};
+
 const quickStart = computed(() => {
   const steps = tl('help.quickStartSteps');
   return steps.filter((step) => {
@@ -170,7 +216,7 @@ const quickStart = computed(() => {
 
     // 第 79 批修复：模板里用了 t(...)，Options API **必须**把 t 放进 return，
     // 否则渲染时抛 `_ctx.t is not a function`，整页内容出不来（此前就是这样）。
-    return { t, quickStart, faqGroups, keyword, activeGroup, filteredGroups };
+    return { t, quickStart, faqGroups, keyword, activeGroup, filteredGroups, contactByEmail };
   },
 };
 </script>
