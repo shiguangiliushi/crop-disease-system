@@ -1,0 +1,2 @@
+import{$ as e}from"./index-ReN7DHr-.js";function t(t=14){return e.get(`/admin/assistant/stats/`,{params:{days:t}}).then(e=>e.data)}function n(t={}){return e.get(`/admin/assistant/turns/`,{params:t}).then(e=>e.data)}function r(t){return e.get(`/admin/assistant/turns/${t}/`).then(e=>e.data)}function i(t,n,r=``){return e.post(`/admin/assistant/turns/${t}/feedback/`,{verdict:n,note:r}).then(e=>e.data)}export{t as b,r as c,n as d,i as e};
+//# sourceMappingURL=assistantAdmin-BZCU7nBx.js.map

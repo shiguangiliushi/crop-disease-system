@@ -368,6 +368,19 @@ class CustomUserSerializer(serializers.ModelSerializer):
             # 就能给自己注册出管理员账号，进而修改/删除病害百科、他人新闻、
             # 读取与清空所有人的识别历史。管理员的 role 只能由后台/管理员修改。
             'role': {'read_only': True},
+            # 第 507 批：邮箱改为**必填**。
+            # 起因：找回密码只能用邮箱收重置链接；而 AbstractUser.email 默认
+            # `blank=True`，注册页也标着"可选" —— 于是大量账号根本没有找回途径，
+            # 忘了密码只能找管理员。这里在服务端收紧（前端提示只是辅助）。
+            'email': {
+                'required': True,
+                'allow_blank': False,
+                'error_messages': {
+                    'required': '请填写邮箱：忘记密码时要用它接收重置链接',
+                    'blank': '请填写邮箱：忘记密码时要用它接收重置链接',
+                    'invalid': '邮箱格式不正确',
+                },
+            },
         }
 
     def validate_password(self, value):  # 第 106 批：密码策略统一走 password_policy
@@ -398,9 +411,11 @@ class CustomUserSerializer(serializers.ModelSerializer):
         return username
 
     def validate_email(self, value):
-        """邮箱可选，但填了就必须唯一（找回密码要靠它）"""
+        """邮箱必填且唯一（第 507 批收紧：它是找回密码的唯一渠道）"""
         email = (value or '').strip()
-        if email and CustomUser.objects.filter(email__iexact=email).exists():
+        if not email:
+            raise serializers.ValidationError('请填写邮箱：忘记密码时要用它接收重置链接')
+        if CustomUser.objects.filter(email__iexact=email).exists():
             raise serializers.ValidationError('该邮箱已被其他账号使用')
         return email
 

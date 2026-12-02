@@ -1,0 +1,2 @@
+import{b as e}from"./api-BHtFcvmY.js";async function t(){let t=await e.get(`captcha/`),n=t?.data??t??{};return{id:n.captcha_id||``,image:n.image||``,expiresIn:n.expires_in||0}}async function n(){let t=await e.get(`login/`),n=t?.data??t??{};return!!n.captcha_required}export{t as b,n as c};
+//# sourceMappingURL=captcha-CBCa2iSf.js.map

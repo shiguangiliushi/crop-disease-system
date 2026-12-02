@@ -1347,7 +1347,8 @@ class UsernameAvailabilityTests(TestCase):
         """前端能绕，服务端必须拦（此前 1 个字符的用户名也能注册成功）"""
         response = self.client.post(
             '/api/register/',
-            {'username': 'a', 'password': 'pw123456', **_captcha_fields(self.client)},
+            {'username': 'a', 'password': 'pw123456', 'email': 'zz_baduser@example.invalid',
+             **_captcha_fields(self.client)},
             format='json',
         )
         self.assertEqual(response.status_code, 400)
@@ -1662,7 +1663,10 @@ class RegisterCaptchaTests(APITestCase):
     @override_settings(REGISTER_CAPTCHA_REQUIRED=False)
     def test_setting_can_disable_captcha(self):
         """留一个开关：本地造数据/压测时可以用 DJANGO_REGISTER_CAPTCHA=false 关掉"""
-        response = self._post({'username': 'cap_off', 'password': 'ZzStrong!2026'})
+        response = self._post({
+            'username': 'cap_off', 'password': 'ZzStrong!2026',
+            'email': 'cap_off@example.invalid',   # 第 507 批：邮箱已改为必填
+        })
         self.assertEqual(response.status_code, 201, response.content)
 
 

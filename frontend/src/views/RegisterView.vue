@@ -138,7 +138,12 @@ const handleRegister = async () => {
     errorMessage.value = t('auth.passwordTooShort');
     return;
   }
-  if (email.value && !/^\S+@\S+\.\S+$/.test(email.value)) {
+  // 第 507 批：邮箱必填 —— 找回密码要靠它，没有邮箱的账号等于没有自助途径
+  if (!email.value.trim()) {
+    errorMessage.value = t('auth.emailRequired');
+    return;
+  }
+  if (!/^\S+@\S+\.\S+$/.test(email.value.trim())) {
     errorMessage.value = t('auth.invalidEmail');
     return;
   }
@@ -244,7 +249,7 @@ const handleRegister = async () => {
       <div class="auth-field">
         <label class="auth-label" for="email">
           <span>{{ t('auth.emailLabel') }}</span>
-          <span class="auth-label-hint">{{ t('auth.emailOptional') }}</span>
+          <span class="auth-label-hint">{{ t('auth.emailRequiredHint') }}</span>
         </label>
         <div class="auth-input-wrap">
           <i class="fas fa-envelope auth-lead-icon"></i>
@@ -256,6 +261,7 @@ const handleRegister = async () => {
             :disabled="isLoading"
             :placeholder="t('auth.emailPlaceholder')"
             autocomplete="email"
+            required
           />
         </div>
       </div>

@@ -1,0 +1,2 @@
+import{$ as e}from"./index-ReN7DHr-.js";function t(t){return e.post(`reports/`,t).then(e=>e.data)}function n(t={}){return e.get(`reports/`,{params:t}).then(e=>e.data)}function r(t,n){return e.post(`reports/${t}/handle/`,n).then(e=>e.data)}export{n as b,r as c,t as d};
+//# sourceMappingURL=report-ritbKMV1.js.map

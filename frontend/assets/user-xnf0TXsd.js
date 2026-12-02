@@ -1,0 +1,2 @@
+import{cc as e,cv as t}from"./vendor-DWIzPVCW.js";import{Y as n}from"./index-ReN7DHr-.js";const r=e(`user`,()=>{let e=n(),r=t(()=>e.user||null),i=t(()=>!!e.user),a=t(()=>!!(e.user?.is_staff||e.user?.is_superuser||e.user?.role===`ADMIN`));function o(t){e.user=t}function s(){e.user=null}return{user:r,isAuthenticated:i,isAdmin:a,setUser:o,clearUser:s}});export{r as b};
+//# sourceMappingURL=user-xnf0TXsd.js.map
