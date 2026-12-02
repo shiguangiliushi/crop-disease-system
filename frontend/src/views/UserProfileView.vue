@@ -174,15 +174,20 @@
                   <div class="stat-label">{{ t('profile.statLikes') }}</div>
                 </div>
               </template>
-              <!-- 第 40 批：关注 / 粉丝（可点开列表，支持回关） -->
-              <div class="stat-item is-clickable" @click="openFollowDialog('following')">
-                <div class="stat-value">{{ followingCount }}</div>
-                <div class="stat-label">{{ t('profile.statFollowing') }}</div>
-              </div>
-              <div class="stat-item is-clickable" @click="openFollowDialog('followers')">
-                <div class="stat-value">{{ followerCount }}</div>
-                <div class="stat-label">{{ t('profile.statFollowers') }}</div>
-              </div>
+              <!-- 第 40 批：关注 / 粉丝（可点开列表，支持回关）
+                   第 520 批：与帖子/评论一样，**论坛关闭时一并隐藏** ——
+                   关注关系是社区功能的一部分，论坛不展示时留着"0 关注 0 粉丝"
+                   只会让人以为页面坏了，也会让审核追问"关注了谁、在哪互动"。 -->
+              <template v-if="FEATURE_FORUM">
+                <div class="stat-item is-clickable" @click="openFollowDialog('following')">
+                  <div class="stat-value">{{ followingCount }}</div>
+                  <div class="stat-label">{{ t('profile.statFollowing') }}</div>
+                </div>
+                <div class="stat-item is-clickable" @click="openFollowDialog('followers')">
+                  <div class="stat-value">{{ followerCount }}</div>
+                  <div class="stat-label">{{ t('profile.statFollowers') }}</div>
+                </div>
+              </template>
             </div>
           </div>
         </el-card>
@@ -435,6 +440,7 @@
 
     <!-- 关注 / 粉丝列表（第 40 批） -->
     <el-dialog
+      v-if="FEATURE_FORUM"
       v-model="followDialogVisible"
       :title="followDialogTab === 'followers' ? t('profile.followers') : t('profile.followingList')"
       width="460px"
@@ -683,7 +689,8 @@ export default {
     const followingCount = computed(() => Number(user.value.following_count || 0));
     const isFollowing = computed(() => Boolean(user.value.is_following));
     /** 只有"登录了 + 看的不是自己"才显示关注按钮 */
-    const canFollow = computed(() => authStore.isAuthenticated && !isCurrentUser.value);
+    // 第 520 批：论坛关闭时关注功能一并下线（否则会对着一个不存在的社区发起关注请求）
+const canFollow = computed(() => FEATURE_FORUM && authStore.isAuthenticated && !isCurrentUser.value);
 
     const handleFollow = async () => {
       if (!canFollow.value) return;
