@@ -60,13 +60,25 @@
         <h2>{{ t('about.contactTitle') }}</h2>
         <div class="contact-info">
           <p>{{ t('about.contactDesc') }}</p>
+          <!-- 第 502 批：联系方式改成真实可用的（原来写的是 support@crop-disease-ai.com
+               与 `github.com/your-repo/...` 占位地址，点开是 404）。同时补电话与地址，
+               与页脚保持一致 —— 备案要求"页面上的联系方式真实可验证"。 -->
           <div class="contact-item">
-            <strong>{{ t('about.contactEmail') }}</strong> support@crop-disease-ai.com
+            <strong>{{ t('about.contactEmail') }}</strong>
+            <a href="mailto:2053588053@qq.com">2053588053@qq.com</a>
+          </div>
+          <div class="contact-item">
+            <strong>{{ t('about.contactPhone') }}</strong>
+            <a href="tel:+8615977807530">15977807530</a>
+          </div>
+          <div class="contact-item">
+            <strong>{{ t('about.contactAddress') }}</strong>
+            {{ t('footer.address') }}
           </div>
           <div class="contact-item">
             <strong>{{ t('about.contactRepo') }}</strong>
-            <a href="https://github.com/your-repo/crop-disease-system" target="_blank">
-              GitHub Repository
+            <a href="https://github.com/shiguangiliushi/crop-disease-system" target="_blank" rel="noopener noreferrer">
+              GitHub · crop-disease-system
             </a>
           </div>
         </div>
@@ -407,7 +419,12 @@ const supportedCrops = computed(() => [
   color: #555;
 }
 
+.contact-item strong {
+  white-space: nowrap;      /* 「项目地址：」这类标签不允许被挤成一字一行 */
+}
+
 .contact-item a {
+  overflow-wrap: anywhere;
   color: #667eea;
   text-decoration: none;
 }
@@ -587,7 +604,8 @@ const supportedCrops = computed(() => [
 .contact-item {
   display: flex;
   align-items: center;
-  gap: 10px;
+  flex-wrap: wrap;          /* 第 502 批：窄屏 / 长链接时允许换行，不再把标签挤成竖排 */
+  gap: 6px 10px;
   padding: 14px 16px;
   border: 1px solid var(--border);
   border-radius: var(--radius);
