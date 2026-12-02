@@ -472,6 +472,9 @@
         <p v-else class="muted">{{ t('adminUsers.actLoading') }}</p>
       </template>
       <template #footer>
+        <el-button plain :loading="exportingActivity" @click="exportActivity">
+          <i class="fas fa-file-csv"></i> {{ t('adminUsers.exportActivity') }}
+        </el-button>
         <el-button @click="detailVisible = false">{{ t('adminUsers.close') }}</el-button>
       </template>
     </el-dialog>
@@ -852,7 +855,7 @@ import {
 } from '@/api/adminUser';
 import EditorPermissionPreview from '@/components/EditorPermissionPreview.vue';  // 第 179 批：勾了模块=他能做什么
 import { grantExpert, revokeExpert } from '@/api/consult';
-import { fetchUserActivity } from '@/api/adminUser';  // 第 517 批：用户活动聚合
+import { fetchUserActivity, exportUserActivity } from '@/api/adminUser';  // 第 517/518 批：用户活动聚合与导出
 import { formatApiError } from '@/api/http';
 import { formatTime } from '@/utils/date';
 import { useAuthStore } from '@/stores/auth';  // 第 95 批：判断"这行是不是我自己"
@@ -882,6 +885,8 @@ export default {
     const detailVisible = ref(false);
     /** 用户活动聚合（第 517 批）：登录/识别/反馈时间线 */
     const activity = ref(null);
+    /** 导出活动 CSV 的 loading（第 518 批） */
+    const exportingActivity = ref(false);
     const detailLoading = ref(false);
     const detail = ref(null);
 
@@ -1484,6 +1489,28 @@ export default {
       }
     };
 
+    /** 导出当前用户活动 CSV（第 518 批） */
+    const exportActivity = async () => {
+      if (!detail.value) return;
+      exportingActivity.value = true;
+      try {
+        const blob = await exportUserActivity(detail.value.id);
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `user-${detail.value.username}-activity-${new Date().toISOString().slice(0, 10)}.csv`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(url);
+        ElMessage.success(t('adminUsers.exportActivityDone'));
+      } catch (error) {
+        ElMessage.error(formatApiError(error, t('adminUsers.exportActivityFailed')));
+      } finally {
+        exportingActivity.value = false;
+      }
+    };
+
     // -- 授予 / 取消专家 ---------------------------------------------------
     const openGrant = (row) => {
       grantTarget.value = row;
@@ -1544,7 +1571,7 @@ export default {
     return {
       t,
       loading, items, total, page, pageSize, filters, stats,
-      detailVisible, detailLoading, detail, activity,
+      detailVisible, detailLoading, detail, activity, exportingActivity, exportActivity,
       grantVisible, granting, grantTarget, grantForm,
       roleLabel, roleTagType, statusLabel, statusTagType, fullName, formatTime,
       reload, loadList, applyFilter, handleSizeChange, openDetail, openGrant, submitGrant, doRevoke,

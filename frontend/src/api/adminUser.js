@@ -183,3 +183,17 @@ export function createEditorAccount(payload) {
 export function fetchUserActivity(userId) {
   return http.get(`/admin/users/${userId}/activity/`).then((res) => res.data);
 }
+
+/**
+ * 导出某个用户的活动 CSV（第 518 批）
+ *
+ * 走 axios 取 blob 再触发下载 —— 接口要 Authorization 头，`<a href>` 直接打开会 401。
+ *
+ * @param {number} userId
+ * @returns {Promise<Blob>}
+ */
+export function exportUserActivity(userId) {
+  return http
+    .get(`/admin/users/${userId}/activity/export/`, { responseType: 'blob' })
+    .then((res) => res.data);
+}

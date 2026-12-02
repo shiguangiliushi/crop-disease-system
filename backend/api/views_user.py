@@ -1139,6 +1139,83 @@ class AdminUserActivityView(APIView):
         })
 
 
+class AdminUserActivityExportView(APIView):
+    """把某个用户的活动导出成 CSV（第 518 批）
+
+    `GET /api/admin/users/{user_id}/activity/export/`
+
+    与活动聚合同一份数据，只是换成表格：认证事件 / 识别 / 反馈三段按时间倒序合并进
+    一张表，方便在 Excel 里排时间线或贴进工单。
+
+    两个细节：
+    · **UTF-8 带 BOM** —— 不加 BOM，Excel 打开中文会乱码（国内最常见的投诉）；
+    · 导出属于"读取他人个人信息"，**写一条管理审计日志**（谁导出了谁）。
+    """
+
+    permission_classes = [IsUserAdmin]
+
+    def get(self, request, user_id):
+        import csv
+        import io
+
+        from django.http import HttpResponse
+        from django.utils import timezone
+
+        from .audit import log_admin_action
+        from .models import DetectionHistory, Feedback
+        from .models_auth_event import AuthEvent
+
+        user = get_object_or_404(_admin_user_queryset(), pk=user_id)
+
+        buffer = io.StringIO()
+        writer = csv.writer(buffer)
+        writer.writerow(['类型', '时间', '内容', '附加信息', '来源 IP', '备注'])
+
+        events = []
+        for row in AuthEvent.objects.filter(user=user):
+            events.append((
+                row.created_at,
+                ['认证', row.created_at.strftime('%Y-%m-%d %H:%M:%S')
+                 if row.created_at else '', row.get_event_display(),
+                 row.device_id or '', row.ip or '', row.detail or ''],
+            ))
+        for row in DetectionHistory.objects.filter(user=user):
+            events.append((
+                row.timestamp,
+                ['识别', row.timestamp.strftime('%Y-%m-%d %H:%M:%S')
+                 if row.timestamp else '', row.detection_result or '',
+                 f'置信度 {round((row.confidence or 0) * 100, 1)}%',
+                 '', '已匹配词条' if row.pest_info_id else '未收录'],
+            ))
+        for row in Feedback.objects.filter(user=user):
+            events.append((
+                row.timestamp,
+                ['反馈', row.timestamp.strftime('%Y-%m-%d %H:%M:%S')
+                 if row.timestamp else '', (row.suggestion or row.disease_name or '')[:200],
+                 row.category or '', '', row.status or ''],
+            ))
+
+        events.sort(key=lambda item: item[0] or timezone.now(), reverse=True)
+        for _, cells in events:
+            writer.writerow(cells)
+
+        log_admin_action(
+            request.user, 'export', target=user,
+            detail=f'导出用户活动 {len(events)} 条（{user.username}）',
+            request=request,
+        )
+
+        response = HttpResponse(
+            '\ufeff' + buffer.getvalue(),
+            content_type='text/csv; charset=utf-8',
+        )
+        response['Content-Disposition'] = (
+            f'attachment; filename="user-{user.username}-activity-'
+            + timezone.localtime().strftime('%Y%m%d-%H%M') + '.csv"'
+        )
+        return response
+
+
 class AdminUserDetailView(APIView):
     """
     单个用户的完整管理视图（第 76 批）

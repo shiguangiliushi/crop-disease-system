@@ -75,6 +75,7 @@ UserListView = import_view('api.views_user', 'UserListView')
 AdminUserListView = import_view('api.views_user', 'AdminUserListView')
 AdminUserDetailView = import_view('api.views_user', 'AdminUserDetailView')
 AdminUserActivityView = import_view('api.views_user', 'AdminUserActivityView')
+AdminUserActivityExportView = import_view('api.views_user', 'AdminUserActivityExportView')
 # 第 120 批：管理员给用户签发一次性密码重置链接
 AdminUserResetLinkView = import_view('api.views_user', 'AdminUserResetLinkView')
 # 第 127 批：调整角色（仅超级管理员，且只能在 信息编辑员 ↔ 普通用户 之间调）
@@ -513,6 +514,8 @@ path('feedback/export-csv/', FeedbackView.as_view({'get': 'export_csv'}),
     # 第 517 批：用户活动聚合（登录/识别/反馈的时间线），必须排在 `<int:user_id>/` 之前
     path('admin/users/<int:user_id>/activity/', AdminUserActivityView.as_view(),
          name='admin-user-activity'),
+    path('admin/users/<int:user_id>/activity/export/', AdminUserActivityExportView.as_view(),
+         name='admin-user-activity-export'),
     path('admin/users/<int:user_id>/', AdminUserDetailView.as_view(), name='admin-user-detail'),
 
     # 举报（第 41 批）

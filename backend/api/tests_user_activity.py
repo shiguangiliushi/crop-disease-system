@@ -87,6 +87,32 @@ class AdminUserActivityTests(TestCase):
         self.assertEqual(data['top_pests'][0]['name'], '苹果黑星病')
         self.assertEqual(data['top_pests'][0]['count'], 2)
 
+    def test_export_csv_contains_activity(self):
+        """导出 CSV：带 BOM、含三类行（认证/识别/反馈），且写一条管理审计日志。"""
+        from .models_audit import AdminAuditLog
+
+        before = AdminAuditLog.objects.count()
+        c_admin = APIClient(); c_admin.force_authenticate(user=self.admin)
+        response = c_admin.get(f'/api/admin/users/{self.target.id}/activity/export/')
+        self.assertEqual(response.status_code, 200)
+        self.assertIn('text/csv', response['Content-Type'])
+        self.assertIn('attachment; filename="user-zz_act_target-activity-',
+                      response['Content-Disposition'])
+
+        text = response.content.decode('utf-8-sig')
+        self.assertTrue(text.startswith('类型,时间,内容'), text[:40])
+        self.assertIn('认证', text)
+        self.assertIn('识别', text)
+        self.assertIn('反馈', text)
+        self.assertIn('苹果黑星病', text)
+        self.assertEqual(AdminAuditLog.objects.count(), before + 1)
+
+    def test_export_requires_user_admin(self):
+        c_plain = APIClient(); c_plain.force_authenticate(user=self.target)
+        self.assertEqual(
+            c_plain.get(f'/api/admin/users/{self.target.id}/activity/export/').status_code,
+            status.HTTP_403_FORBIDDEN)
+
     def test_no_private_messages_in_payload(self):
         """私信内容不进管理端（隐私边界）"""
         c_admin = APIClient(); c_admin.force_authenticate(user=self.admin)
