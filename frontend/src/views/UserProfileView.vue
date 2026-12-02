@@ -118,7 +118,7 @@
             </div>
 
             <!-- 第 42 批：等级徽章 + 积分进度 -->
-            <div v-if="pointsInfo" class="level-row">
+            <div v-if="pointsInfo && FEATURE_FORUM" class="level-row">
               <span class="level-badge" :class="`is-lv${pointsInfo.level}`">
                 <!-- 第 79 批：等级名来自后端固定的等级表（原来只有中文，英文界面下显示「Lv.1 新手」） -->
                 <i class="fas fa-medal"></i> Lv.{{ pointsInfo.level }} {{ localizedField(pointsInfo, 'level_name') }}

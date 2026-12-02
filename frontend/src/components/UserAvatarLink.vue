@@ -65,6 +65,7 @@ import { computed } from 'vue';
 import { useRouter } from 'vue-router';
 import { useAuthStore } from '@/stores/auth';
 import { useI18n } from '@/i18n';
+import { FEATURE_FORUM } from '@/config/features';  // 521 批：私信随论坛开关
 
 export default {
   name: 'UserAvatarLink',
@@ -86,6 +87,8 @@ export default {
 
     /** 能点私信的条件：有 id，且**不是自己** */
     const clickable = computed(() => {
+      // 521 批：论坛关闭期间私信下线，点头像不再跳私信（头像本身正常显示）
+      if (!FEATURE_FORUM) return false;
       if (!props.userId) return false;
       const me = authStore.user?.id;
       // 未登录时 me 为 undefined，此时仍然可点 —— 交给路由守卫去引导登录

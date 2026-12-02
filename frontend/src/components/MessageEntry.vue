@@ -1,6 +1,8 @@
 <template>
-  <!-- 私信入口（第 42 批）：图标 + 未读红点，点击进私信页 -->
-  <RouterLink to="/messages" class="message-entry" :title="unread > 0 ? t('messages.unreadCount', { count: unread }) : t('messages.title')">
+  <!-- 私信入口（第 42 批）：图标 + 未读红点，点击进私信页
+       第 521 批：论坛关闭期间私信一并下线 —— 没有社区就没有私信场景，
+       备案审核点进导航不该看到一个"发送消息"的界面 -->
+  <RouterLink v-if="FEATURE_FORUM" to="/messages" class="message-entry" :title="unread > 0 ? t('messages.unreadCount', { count: unread }) : t('messages.title')">
     <i class="fas fa-envelope"></i>
     <span v-if="unread > 0" class="message-badge">{{ unread > 99 ? '99+' : unread }}</span>
   </RouterLink>
@@ -11,7 +13,8 @@ import { onMounted, onUnmounted, ref } from 'vue';
 import { RouterLink } from 'vue-router';
 import { fetchMessageUnreadCount } from '@/api/message';
 import { useAuthStore } from '@/stores/auth';
-import { useI18n } from '@/i18n';  // 第 70 批：多语言（修复 _ctx.t is not a function）
+import { useI18n } from '@/i18n';
+import { FEATURE_FORUM } from '@/config/features';  // 第 70 批：多语言（修复 _ctx.t is not a function）
 
 export default {
   name: 'MessageEntry',
@@ -37,6 +40,9 @@ export default {
     };
 
     onMounted(() => {
+      // 521 批：私信下线时**不要轮询** —— 模板虽然 v-if 掉了入口，
+      // setup 仍会执行，不管这里就会继续打 /messages/unread-count/（实测有请求）
+      if (!FEATURE_FORUM) return;
       load();
       // 与通知铃铛一致：每 60 秒轮询，页面不可见时跳过
       timer = setInterval(() => {
@@ -48,7 +54,8 @@ export default {
       if (timer) clearInterval(timer);
     });
 
-    return { unread, t };
+    return {
+      FEATURE_FORUM, unread, t };
   },
 };
 </script>

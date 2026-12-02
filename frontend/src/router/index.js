@@ -742,6 +742,8 @@ router.beforeEach(async (to, from, next) => {
   // 论坛（UGC）、新闻（需新闻许可）、专家咨询（交互式问答）。
   const hidden = (
     (!FEATURE_FORUM && to.path.startsWith('/forum'))
+    // 第 521 批：私信是社区的一部分，论坛关闭时一并下线
+    || (!FEATURE_FORUM && to.path.startsWith('/messages'))
     || (!FEATURE_NEWS && to.path.startsWith('/news'))
     || (!FEATURE_CONSULT && to.path.startsWith('/consult'))
   )
