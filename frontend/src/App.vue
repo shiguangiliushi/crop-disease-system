@@ -10,7 +10,8 @@ import LanguageSwitcher from '@/components/LanguageSwitcher.vue';  // 第 48 批
 import OfflineIndicator from '@/components/OfflineIndicator.vue';  // 第 50 批：离线状态
 import AdminLayout from '@/components/AdminLayout.vue';
 import PwaUpdateBanner from '@/components/PwaUpdateBanner.vue';  // 第 242 批：SW 新版本提示  // 第 117 批：管理后台外壳（/admin/**）
-import { isNavActive as navIsActive } from '@/utils/navActive';  // 第 74 批：导航高亮判定
+import { isNavActive as navIsActive } from '@/utils/navActive';
+import { FEATURE_FORUM } from '@/config/features';  // 第 498 批：备案期间关闭论坛  // 第 74 批：导航高亮判定
 import { locale, useI18n } from '@/i18n';  // 第 77 批：Element Plus 语言包；第 81 批：导航文案
 
 /**
@@ -63,6 +64,7 @@ const NAV_GROUPS = [
   ],
   [
     { to: '/news', key: 'news' },
+    // 第 498 批：备案期间由下面 navItems 的 filter 去掉
     { to: '/forum', key: 'forum' },
     { to: '/about', key: 'about' },
   ],
@@ -78,7 +80,7 @@ const navItems = computed(() =>
       // 悬停提示用完整名称（短标签只是省地方，不是改名）
       fullLabel: t(`nav.${item.key}`),
     })),
-  ),
+  ).filter((item) => FEATURE_FORUM || item.key !== 'forum'),   // 第 498 批：备案期间隐藏论坛
 );
 
 //: 单行模式下导航项的间距常量（与 CSS 的 .navigation gap / .nav-sep margin 对齐）
@@ -659,7 +661,7 @@ onUnmounted(() => {
             <li><RouterLink to="/alerts">{{ $t('nav.alerts') }}</RouterLink></li>
             <li><RouterLink to="/calendar">{{ $t('nav.calendar') }}</RouterLink></li>
             <li><RouterLink to="/consult">{{ $t('nav.consult') }}</RouterLink></li>
-            <li><RouterLink to="/forum">{{ $t('nav.forum') }}</RouterLink></li>
+            <li v-if="FEATURE_FORUM"><RouterLink to="/forum">{{ $t('nav.forum') }}</RouterLink></li>
             <li><RouterLink to="/news">{{ $t('nav.news') }}</RouterLink></li>
           </ul>
         </div>

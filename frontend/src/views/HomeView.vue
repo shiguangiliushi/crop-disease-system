@@ -1,5 +1,6 @@
 
 <script setup>
+import { FEATURE_FORUM } from '@/config/features'
 // 首页
 // 路由：/
 //
@@ -202,6 +203,11 @@ const carouselSlides = ref([
   }
 ]);
 
+//: 第 498 批：备案期间隐藏"论坛交流"那张轮播（`slide-3`）
+const visibleSlides = computed(() =>
+  carouselSlides.value.filter((slide) => FEATURE_FORUM || slide.id !== 'slide-3'),
+)
+
 // 功能区域数据（第 74 批：配色统一到绿色系四档，原来用蓝#3a7bd5 + 粉#ff9a9e，
 // 与全站绿主色并存；四张卡仍可区分，但不再各自为政）
 const features = [
@@ -365,12 +371,12 @@ const popularCrops = computed(() => {
     <section class="hero">
       <div class="hero-inner">
         <carousel
-          v-if="carouselSlides.length > 0"
+          v-if="visibleSlides.length > 0"
           ref="carousel"
           :autoplay="5000"
           :wrap-around="true"
           :transition="1000"
-          :items-to-show="Math.min(3, carouselSlides.length)"
+          :items-to-show="Math.min(3, visibleSlides.length)"
           :breakpoints="{
             320: { itemsToShow: 1 },
             768: { itemsToShow: 2 },
@@ -380,7 +386,7 @@ const popularCrops = computed(() => {
           :mouse-drag="true"
           :touch-drag="true"
         >
-          <slide v-for="slide in carouselSlides" :key="'slide-' + slide.id" class="hero-slide">
+          <slide v-for="slide in visibleSlides" :key="'slide-' + slide.id" class="hero-slide">
             <article class="hero-card" :style="{ background: slide.bgColor }">
               <div class="hero-body">
                 <div class="hero-icon" v-html="slide.icon"></div>

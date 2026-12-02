@@ -171,7 +171,7 @@
           <h3>{{ t('wiki.quickLinks') }}</h3>
           <ul>
             <li><RouterLink to="/detect"><i class="fas fa-camera"></i> {{ t('wiki.quickDetect') }}</RouterLink></li>
-            <li><RouterLink to="/forum"><i class="fas fa-comments"></i> {{ t('wiki.quickForum') }}</RouterLink></li>
+            <li v-if="FEATURE_FORUM"><RouterLink to="/forum"><i class="fas fa-comments"></i> {{ t('wiki.quickForum') }}</RouterLink></li>
             <li><RouterLink to="/news"><i class="fas fa-newspaper"></i> {{ t('wiki.quickNews') }}</RouterLink></li>
             <li><RouterLink to="/history"><i class="fas fa-clock-rotate-left"></i> {{ t('wiki.quickHistory') }}</RouterLink></li>
           </ul>
@@ -194,6 +194,7 @@
 </template>
 
 <script setup>
+import { FEATURE_FORUM } from '@/config/features'
 import { ref, computed, onMounted, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { useToast } from 'vue-toast-notification';
@@ -352,7 +353,7 @@ const notSureItems = computed(() => [
     more: t('wiki.notSure4Link'),
     to: '/forum',
   },
-]);
+].filter((card) => FEATURE_FORUM || card.to !== '/forum'));   // 第 498 批：备案期间去掉论坛
 
 // 本地生成的占位图（原来是 https://via.placeholder.com，离线或断网时无法显示）
 // 第 84 批：图内"暂无图片"原来硬编码中文 —— 英文界面下图片内容仍是中文，改为随语言切换。

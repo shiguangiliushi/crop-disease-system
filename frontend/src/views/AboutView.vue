@@ -95,6 +95,7 @@
 </template>
 
 <script setup>
+import { FEATURE_FORUM } from '@/config/features'
 import { computed } from 'vue';
 // 第 31 批：页面底部"接下来去哪儿"补充信息区
 import PageExtras from '@/components/PageExtras.vue';
@@ -133,7 +134,7 @@ const nextItems = computed(() => [
     more: t('about.nextFeedbackMore'),
     to: '/feedback',
   },
-]);
+].filter((step) => FEATURE_FORUM || step.to !== '/forum'));   // 第 498 批：备案期间去掉论坛
 
 // 技术特点与技术栈：文案改成 i18n key，渲染时翻译
 const featureCards = [

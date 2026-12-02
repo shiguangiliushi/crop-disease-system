@@ -626,7 +626,7 @@ export const zhCN = {
     // 那是给坐席看的，而打开这一屏的人是农户。现在按"农户想知道什么"重写。
     asideBadge: 'AI 病害识别 · 免费使用',
     asideTitle: '叶子出了什么问题？拍张照片就知道',
-    asideDesc: '上传叶片照片，几秒内给出病害名称、置信度与防治方法；配套 38 种常见作物病害百科与种植户社区，拿不准的时候还能问问别人。',
+    asideDesc: '上传叶片照片，几秒内给出病害名称、置信度与防治方法；配套 38 种常见作物病害百科，拿不准的时候还能查查防治要点。',
     featureQueue: '拍照识别',
     featureQueueDesc: '上传叶片照片，自动识别病害类型与置信度',
     featureTicket: '防治方法',
@@ -4213,7 +4213,7 @@ export const en = {
     backToSite: 'Back to home',
     asideBadge: 'AI disease detection · Free to use',
     asideTitle: 'Something wrong with your leaves? Take a photo.',
-    asideDesc: 'Upload a leaf photo and get the disease name, confidence and a treatment plan in seconds — plus a wiki of 38 common crop diseases and a grower community for the tricky cases.',
+  asideDesc: 'Upload a leaf photo and get the disease name, confidence and a treatment plan in seconds — plus a wiki of 38 common crop diseases and prevention tips.',
     featureQueue: 'Photo detection',
     featureQueueDesc: 'Upload a leaf photo — AI names the disease and its confidence',
     featureTicket: 'Treatment advice',
