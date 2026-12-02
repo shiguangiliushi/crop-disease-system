@@ -159,9 +159,15 @@
       <div class="encyclopedia-sidebar">
         <div class="hot-pests-section">
           <h3>{{ t('wiki.topPests') }}</h3>
+          <!-- 第 515 批：榜单改为按**全站识别记录**实时统计（原来是一份写死的清单） -->
+          <p class="hot-pests-hint">
+            {{ hotRanking.length ? t('wiki.topPestsHint') : t('wiki.topPestsEmpty') }}
+          </p>
           <ul>
             <li v-for="(hot, idx) in hotPests" :key="idx" @click="goToPestDetail(hot)" class="hot-pest-item">
-              <span class="hot-rank">{{ idx + 1 }}</span> {{ hot.label }}
+              <span class="hot-rank">{{ idx + 1 }}</span>
+              <span class="hot-label">{{ hot.label }}</span>
+              <span v-if="hot.count" class="hot-count">{{ hot.count }}</span>
             </li>
           </ul>
         </div>
@@ -243,6 +249,9 @@ const searchKeyword = ref('');
  * 现在只保留一份语言无关的清单（中文名用于在已加载的百科数据里定位，
  * 英文名仅作离线/未收录时的兜底），显示名走 localizedField。
  */
+//: 全站识别记录统计出的实时榜单（第 515 批）；为空时回落到下面的静态推荐清单
+const hotRanking = ref([]);
+
 const HOT_PEST_ENTRIES = [
   { zh: '苹果黑星病', en: 'Apple scab' },
   { zh: '番茄晚疫病', en: 'Late blight' },
@@ -666,6 +675,11 @@ if (currentPage.value < totalPages.value) {
 // 再按显示名反查就找不到了；这里用已加载的百科数据（含离线缓存）定位 english_identifier。
 const goToPestDetail = (hot) => {
   const entry = typeof hot === 'string' ? { zh: hot, en: hot } : hot;
+  // 实时榜单直接带 english_identifier，不必再按名字反查（改名/多语言都不会失效）
+  if (entry.english_identifier) {
+    router.push({ name: 'PestDetail', params: { english_identifier: entry.english_identifier } });
+    return;
+  }
   const pest = pests.value.find(
     (p) => p.english_identifier && (p.name === entry.zh || (entry.en && p.name_en === entry.en)),
   );
@@ -682,16 +696,44 @@ const goToPestDetail = (hot) => {
 
 // 第 77 批：榜单显示名跟随语言。已经收录的病害用库里的名字；
 // 没收录时用静态的中/英兜底（localizedField 按当前语言挑一个，不会出现空白）。
-const hotPests = computed(() =>
-  HOT_PEST_ENTRIES.map((entry) => {
+const hotPests = computed(() => {
+  // ① 有真实数据：直接按后端统计结果渲染（含识别次数）
+  if (hotRanking.value.length) {
+    return hotRanking.value.map((row) => ({
+      zh: row.name,
+      en: row.name_en,
+      english_identifier: row.english_identifier,
+      count: row.count,
+      label: localizedField({ name: row.name, name_en: row.name_en }, 'name'),
+    }));
+  }
+  // ② 没有数据（新站 / 接口失败）：回落静态清单，页面不至于空着
+  return HOT_PEST_ENTRIES.map((entry) => {
     const found = pests.value.find((p) => p.name === entry.zh);
     return {
       zh: entry.zh,
       en: entry.en,
       label: localizedField(found || { name: entry.zh, name_en: entry.en }, 'name'),
     };
-  }),
-);
+  });
+});
+
+/**
+ * 拉取「热门病害」实时榜单（第 515 批）
+ *
+ * 口径见后端 `PestEncyclopediaViewSet.hot`：按全站识别记录统计、包含游客试用、
+ * 后端有 2 分钟缓存。这里失败时**静默回落**静态清单 —— 侧栏是辅助信息，
+ * 不该因为它 500 就让整页报错。
+ */
+const loadHotPests = async () => {
+  try {
+    const { data } = await apiClient.get('/pests/hot/', { params: { limit: 10 } });
+    hotRanking.value = Array.isArray(data?.results) ? data.results : [];
+  } catch (error) {
+    hotRanking.value = [];
+    console.warn('热门病害榜单加载失败，回落到推荐清单:', error?.message || error);
+  }
+};
 
 // 组件属性定义
 const props = defineProps({
@@ -761,7 +803,7 @@ onMounted(async () => {
   }
 
   // 获取数据
-  await Promise.all([fetchPests(), fetchCropTypes()]);
+  await Promise.all([fetchPests(), fetchCropTypes(), loadHotPests()]);
 
   // 第 50 批：顺手更新离线资料包（失败不影响页面）
   refreshOfflineCache();
@@ -990,6 +1032,34 @@ border-radius: 12px;
 box-shadow: 0 2px 8px rgba(0,0,0,0.06);
 padding: 2rem 1.5rem;
 }
+.hot-pests-hint {
+  margin: -4px 0 10px;
+  font-size: 12px;
+  color: var(--text-muted, #7b8794);
+  line-height: 1.5;
+}
+
+.hot-label {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.hot-count {
+  flex: 0 0 auto;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--brand-50, #e8f3ee);
+  color: var(--brand-700, #1f6f4a);
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.hot-pests-section li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
 .hot-pests-section h3, .quick-links-section h3 {
 font-size: 1.15rem;
 color: #764ba2;

@@ -361,6 +361,9 @@ path('feedback/export-csv/', FeedbackView.as_view({'get': 'export_csv'}),
     # 病害百科
     path('pests/', PestEncyclopediaViewSet.as_view({'get': 'list', 'post': 'create'}), name='pest-list'),
     # 最近添加的病害：必须放在 pests/<str:english_identifier>/ 之前，否则会被当作标识符匹配
+    # 热门病害排行（第 515 批）：按全站识别记录实时统计，必须排在
+    # pests/<str:english_identifier>/ 之前，否则会被当作标识符匹配
+    path('pests/hot/', PestEncyclopediaViewSet.as_view({'get': 'hot'}), name='hot-pests'),
     path('pests/recent/', PestEncyclopediaViewSet.as_view({'get': 'recent'}), name='recent-pests'),
 
     # 病害批量导入（第 44 批）—— 同样必须在 pests/<str:english_identifier>/ 之前

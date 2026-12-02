@@ -2039,6 +2039,84 @@ class PestEncyclopediaViewSet(viewsets.ModelViewSet):
         return Response(serializer.data)
 
     @action(detail=False, methods=['get'])
+    @action(detail=False, methods=['get'],
+            permission_classes=[permissions.AllowAny],
+            throttle_classes=[])
+    def hot(self, request):
+        """热门病害排行 —— 按**全站识别记录**统计（第 515 批）
+
+        为什么单独做接口：此前「病害百科」侧栏的 Top 10 是**写死的静态清单**，
+        与真实识别数据毫无关系。用户要求"根据整个系统的识别记录实时排名"。
+
+        统计口径：
+        · 只统计**匹配到病害词条**的记录（没匹配上的名字不在百科里，无法链接）；
+        · 默认**全时段**（`days` 可选，给 7/30 就只看近 N 天）；
+        · 默认**包含游客试用**记录 —— 游客识别同样是真实需求信号；
+        · 按识别次数降序，次数相同则最近出现的排前。
+
+        性能：聚合查询 + **2 分钟缓存**。榜单不需要秒级精确，"准实时"足够，
+        而百科页每次打开都跑一遍 GROUP BY 没有必要。
+        """
+        from datetime import timedelta
+
+        from django.core.cache import cache
+        from django.db.models import Count, Max
+        from django.utils import timezone
+
+        from .models import DetectionHistory
+
+        try:
+            limit = int(request.query_params.get('limit', 10))
+        except (TypeError, ValueError):
+            limit = 10
+        limit = max(1, min(limit, 50))
+
+        raw_days = (request.query_params.get('days') or '').strip()
+        days = None
+        if raw_days:
+            try:
+                days = max(1, min(int(raw_days), 365))
+            except (TypeError, ValueError):
+                days = None
+
+        cache_key = f'pest_hot_top:{limit}:{days or "all"}'
+        cached = cache.get(cache_key)
+        if cached is not None:
+            return Response({'status': 'success', 'cached': True, **cached})
+
+        queryset = DetectionHistory.objects.exclude(pest_info__isnull=True)
+        if days is not None:
+            queryset = queryset.filter(timestamp__gte=timezone.now() - timedelta(days=days))
+
+        rows = list(
+            queryset.values(
+                'pest_info_id',
+                'pest_info__name',
+                'pest_info__name_en',
+                'pest_info__english_identifier',
+            )
+            .annotate(count=Count('id'), last_seen=Max('timestamp'))
+            .order_by('-count', '-last_seen')[:limit]
+        )
+
+        results = [{
+            'id': row['pest_info_id'],
+            'name': row['pest_info__name'] or '',
+            'name_en': row['pest_info__name_en'] or '',
+            'english_identifier': row['pest_info__english_identifier'] or '',
+            'count': row['count'],
+            'last_seen': row['last_seen'].isoformat() if row['last_seen'] else None,
+        } for row in rows]
+
+        payload = {
+            'count': len(results),
+            'total_records': queryset.count(),
+            'days': days,
+            'results': results,
+        }
+        cache.set(cache_key, payload, 120)   # 2 分钟
+        return Response({'status': 'success', 'cached': False, **payload})
+
     def recent(self, request):
         """
         最近添加的病害（默认 10 条，最多 50 条）
