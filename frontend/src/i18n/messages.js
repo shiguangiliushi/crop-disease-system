@@ -556,7 +556,7 @@ export const zhCN = {
     passwordMismatch: '两次输入的密码不一致',
     // 第 233 批：注册验证码
     captchaLabel: '验证码',
-    captchaHint: '区分人机，防止批量注册',
+    captchaHint: '区分人机，防止批量尝试',
     captchaPlaceholder: '请输入右侧 4 位字符',
     captchaRefresh: '看不清？点击图片换一张',
     captchaLoadFailed: '验证码加载失败，点击图片重试',
@@ -4149,7 +4149,7 @@ export const en = {
     passwordMismatch: 'The two passwords do not match',
     // 第 233 批：注册验证码
     captchaLabel: 'Verification code',
-    captchaHint: 'Keeps bots from mass-registering',
+    captchaHint: 'Keeps bots from mass attempts',
     captchaPlaceholder: 'Enter the 4 characters',
     captchaRefresh: 'Unclear? Click the image for a new one',
     captchaLoadFailed: 'Could not load the code — click the image to retry',

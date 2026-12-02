@@ -132,6 +132,46 @@ const brandName = computed(() => t('auth.brandName'));
             </div>
           </div>
 
+          <!--
+            第 504 批：管理端登录也支持验证码。
+            后端 `/api/login/` 与农户端是**同一个接口**，`DJANGO_LOGIN_CAPTCHA=True`
+            时所有登录都要验证码；这一页原来没有输入框，于是永远提示
+            "验证码错误或已过期，请刷新后重试"。字段名与农户端一致（captcha_id / captcha_code）。
+          -->
+          <div v-if="form.captchaRequired" class="al-field al-captcha-field">
+            <label class="al-label" for="captchaCode">
+              <span>{{ t('auth.captchaLabel') }}</span>
+              <span class="al-label-hint">{{ t('auth.captchaHint') }}</span>
+            </label>
+            <div class="al-input-wrap">
+              <i class="fas fa-shield-halved al-icon"></i>
+              <input
+                id="captchaCode"
+                v-model="form.captchaCode"
+                class="al-input has-trailing"
+                type="text"
+                autocomplete="off"
+                maxlength="4"
+                :placeholder="t('auth.captchaPlaceholder')"
+                :disabled="form.isLoading"
+              />
+              <button
+                type="button"
+                class="al-captcha-btn"
+                :title="t('auth.captchaRefresh')"
+                :aria-label="t('auth.captchaRefresh')"
+                @click="form.loadCaptcha()"
+              >
+                <img v-if="form.captchaImage" :src="form.captchaImage" alt="" class="al-captcha-image" />
+                <i v-else class="fas fa-rotate-right"></i>
+              </button>
+            </div>
+            <p class="al-captcha-hint">
+              <i class="fas fa-rotate-right"></i>
+              {{ t('auth.captchaRefresh') }}
+            </p>
+          </div>
+
           <div class="al-row">
             <label class="al-check" for="rememberMe">
               <input id="rememberMe" v-model="form.rememberMe" type="checkbox" :disabled="form.isLoading" />
@@ -393,6 +433,45 @@ const brandName = computed(() => t('auth.brandName'));
   font-size: 13px;
   font-weight: 600;
   color: #33475b;
+}
+
+.al-label-hint {
+  margin-left: 6px;
+  font-weight: 400;
+  color: #7b8794;
+}
+
+.al-captcha-btn {
+  position: absolute;
+  right: 6px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 92px;
+  height: 32px;
+  padding: 0;
+  border: 1px solid #d7dee6;
+  border-radius: 7px;
+  background: #f7f9fb;
+  color: #5b6b7c;
+  cursor: pointer;
+  overflow: hidden;
+}
+
+.al-captcha-btn:hover {
+  border-color: var(--admin-brand, #1f6f4a);
+}
+
+.al-captcha-image {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.al-captcha-hint {
+  margin: 6px 0 0;
+  font-size: 12px;
+  color: #8a97a5;
 }
 
 .al-input-wrap {
