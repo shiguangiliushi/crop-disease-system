@@ -158,7 +158,22 @@
       <!-- 右侧热门病害推荐区块 -->
       <div class="encyclopedia-sidebar">
         <div class="hot-pests-section">
-          <h3>{{ t('wiki.topPests') }}</h3>
+          <div class="hot-pests-head">
+            <h3>{{ t('wiki.topPests') }}</h3>
+            <!-- 第 516 批：时间窗切换（全部 / 近 7 天） -->
+            <div class="hot-range" role="group" :aria-label="t('wiki.topPestsHint')">
+              <button
+                type="button"
+                :class="{ 'is-active': !hotDays }"
+                @click="setHotRange(null)"
+              >{{ t('wiki.hotRangeAll') }}</button>
+              <button
+                type="button"
+                :class="{ 'is-active': hotDays === 7 }"
+                @click="setHotRange(7)"
+              >{{ t('wiki.hotRange7') }}</button>
+            </div>
+          </div>
           <!-- 第 515 批：榜单改为按**全站识别记录**实时统计（原来是一份写死的清单） -->
           <p class="hot-pests-hint">
             {{ hotRanking.length ? t('wiki.topPestsHint') : t('wiki.topPestsEmpty') }}
@@ -251,6 +266,8 @@ const searchKeyword = ref('');
  */
 //: 全站识别记录统计出的实时榜单（第 515 批）；为空时回落到下面的静态推荐清单
 const hotRanking = ref([]);
+//: 时间窗：null = 全部；7 = 近 7 天（第 516 批）
+const hotDays = ref(null);
 
 const HOT_PEST_ENTRIES = [
   { zh: '苹果黑星病', en: 'Apple scab' },
@@ -727,12 +744,21 @@ const hotPests = computed(() => {
  */
 const loadHotPests = async () => {
   try {
-    const { data } = await apiClient.get('/pests/hot/', { params: { limit: 10 } });
+    const params = { limit: 10 };
+    if (hotDays.value) params.days = hotDays.value;
+    const { data } = await apiClient.get('/pests/hot/', { params });
     hotRanking.value = Array.isArray(data?.results) ? data.results : [];
   } catch (error) {
     hotRanking.value = [];
     console.warn('热门病害榜单加载失败，回落到推荐清单:', error?.message || error);
   }
+};
+
+/** 切换时间窗并重新拉榜（第 516 批） */
+const setHotRange = (days) => {
+  if (hotDays.value === days) return;
+  hotDays.value = days;
+  loadHotPests();
 };
 
 // 组件属性定义
@@ -1032,6 +1058,43 @@ border-radius: 12px;
 box-shadow: 0 2px 8px rgba(0,0,0,0.06);
 padding: 2rem 1.5rem;
 }
+.hot-pests-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.hot-pests-head h3 {
+  margin: 0;
+}
+
+.hot-range {
+  display: inline-flex;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 999px;
+  background: var(--surface-muted, #eef3f0);
+}
+
+.hot-range button {
+  border: 0;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text-muted, #6b7c8a);
+  font-size: 12px;
+  cursor: pointer;
+  transition: background .15s, color .15s;
+}
+
+.hot-range button.is-active {
+  background: #fff;
+  color: var(--brand-700, #1f6f4a);
+  font-weight: 600;
+  box-shadow: 0 1px 2px rgba(16, 40, 32, .08);
+}
+
 .hot-pests-hint {
   margin: -4px 0 10px;
   font-size: 12px;

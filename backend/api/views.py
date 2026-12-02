@@ -2052,6 +2052,8 @@ class PestEncyclopediaViewSet(viewsets.ModelViewSet):
         · 只统计**匹配到病害词条**的记录（没匹配上的名字不在百科里，无法链接）；
         · 默认**全时段**（`days` 可选，给 7/30 就只看近 N 天）；
         · 默认**包含游客试用**记录 —— 游客识别同样是真实需求信号；
+        · 默认**排除"健康"类**（`*_healthy`，如 apple_healthy）—— 这是"热门病害"榜，
+          健康作物不是病害；需要看全量时传 `include_healthy=1`；
         · 按识别次数降序，次数相同则最近出现的排前。
 
         性能：聚合查询 + **2 分钟缓存**。榜单不需要秒级精确，"准实时"足够，
@@ -2079,12 +2081,22 @@ class PestEncyclopediaViewSet(viewsets.ModelViewSet):
             except (TypeError, ValueError):
                 days = None
 
-        cache_key = f'pest_hot_top:{limit}:{days or "all"}'
+        include_healthy = (request.query_params.get('include_healthy') or '').strip().lower() in (
+            '1', 'true', 'yes', 'on',
+        )
+
+        cache_key = f'pest_hot_top:{limit}:{days or "all"}:{int(include_healthy)}'
         cached = cache.get(cache_key)
         if cached is not None:
             return Response({'status': 'success', 'cached': True, **cached})
 
         queryset = DetectionHistory.objects.exclude(pest_info__isnull=True)
+        if not include_healthy:
+            # 「健康苹果」这类条目的 english_identifier 里含 `healthy`
+            # （实际数据形如 `apple_healthy`）。用 contains 而不是 endswith：
+            # 将来若命名成 `apple_healthy_v2` 也不会漏判；按英文标识符判定
+            # 比按中文名可靠（改名 / 英文界面都不受影响）。
+            queryset = queryset.exclude(pest_info__english_identifier__icontains='healthy')
         if days is not None:
             queryset = queryset.filter(timestamp__gte=timezone.now() - timedelta(days=days))
 
@@ -2112,6 +2124,7 @@ class PestEncyclopediaViewSet(viewsets.ModelViewSet):
             'count': len(results),
             'total_records': queryset.count(),
             'days': days,
+            'include_healthy': include_healthy,
             'results': results,
         }
         cache.set(cache_key, payload, 120)   # 2 分钟

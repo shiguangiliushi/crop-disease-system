@@ -87,6 +87,22 @@ class HotPestsTests(TestCase):
         self.assertIn('番茄晚疫病', names)
         self.assertNotIn('苹果黑星病', names)
 
+    def test_excludes_healthy_by_default(self):
+        """「健康苹果」这类 `*_healthy` 条目不是病害，默认不该出现在热门病害榜。"""
+        healthy = PestInfo.objects.create(
+            name='健康苹果', name_en='Healthy apple', crop_type='苹果', crop_type_en='Apple',
+            english_identifier='apple_healthy_zzhot', symptoms='健康')
+        DetectionHistory.objects.create(
+            user=self.user, detection_result='健康苹果', confidence=0.99,
+            pest_info=healthy, image='detection_uploads/zz_hot_h.jpg')
+
+        default_names = [r['name'] for r in APIClient().get('/api/pests/hot/').data['results']]
+        self.assertNotIn('健康苹果', default_names)
+
+        with_healthy = [r['name'] for r in
+                        APIClient().get('/api/pests/hot/?include_healthy=1').data['results']]
+        self.assertIn('健康苹果', with_healthy)
+
     def test_cached_response_is_stable(self):
         client = APIClient()
         first = client.get('/api/pests/hot/').data
