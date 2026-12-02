@@ -172,7 +172,7 @@
           <ul>
             <li><RouterLink to="/detect"><i class="fas fa-camera"></i> {{ t('wiki.quickDetect') }}</RouterLink></li>
             <li v-if="FEATURE_FORUM"><RouterLink to="/forum"><i class="fas fa-comments"></i> {{ t('wiki.quickForum') }}</RouterLink></li>
-            <li><RouterLink to="/news"><i class="fas fa-newspaper"></i> {{ t('wiki.quickNews') }}</RouterLink></li>
+            <li v-if="FEATURE_NEWS"><RouterLink to="/news"><i class="fas fa-newspaper"></i> {{ t('wiki.quickNews') }}</RouterLink></li>
             <li><RouterLink to="/history"><i class="fas fa-clock-rotate-left"></i> {{ t('wiki.quickHistory') }}</RouterLink></li>
           </ul>
         </div>
@@ -194,7 +194,7 @@
 </template>
 
 <script setup>
-import { FEATURE_FORUM } from '@/config/features'
+import { FEATURE_FORUM, FEATURE_NEWS } from '@/config/features'
 import { ref, computed, onMounted, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { useToast } from 'vue-toast-notification';

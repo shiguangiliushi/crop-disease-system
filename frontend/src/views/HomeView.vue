@@ -1,6 +1,6 @@
 
 <script setup>
-import { FEATURE_FORUM } from '@/config/features'
+import { FEATURE_FORUM, FEATURE_NEWS } from '@/config/features'
 // 首页
 // 路由：/
 //
@@ -205,7 +205,11 @@ const carouselSlides = ref([
 
 //: 第 498 批：备案期间隐藏"论坛交流"那张轮播（`slide-3`）
 const visibleSlides = computed(() =>
-  carouselSlides.value.filter((slide) => FEATURE_FORUM || slide.id !== 'slide-3'),
+  carouselSlides.value.filter((slide) => {
+    if (slide.id === 'slide-3') return FEATURE_FORUM;   // 论坛交流
+    if (slide.id === 'slide-4') return FEATURE_NEWS;    // 行业动态
+    return true;
+  }),
 )
 
 // 功能区域数据（第 74 批：配色统一到绿色系四档，原来用蓝#3a7bd5 + 粉#ff9a9e，

@@ -184,7 +184,7 @@
             <!-- 第 361 批：降级说明后面紧跟一个「问专家」入口。
                  原来用户看到"没把握"之后只能自己去找咨询页，路径断了。 -->
             <el-button
-              v-if="!msg.escalated"
+              v-if="FEATURE_CONSULT && !msg.escalated"
               link
               type="primary"
               size="small"
@@ -249,7 +249,7 @@
             </el-button>
             <span class="assistant-escalate">
               <el-button
-                v-if="!escalatedQuestionId"
+                v-if="FEATURE_CONSULT && !escalatedQuestionId"
                 link
                 size="small"
                 :loading="escalating"
@@ -261,7 +261,7 @@
                 <i class="bi bi-check-circle me-1" aria-hidden="true"></i>{{ t('assistant.escalateDone') }}
               </span>
               <router-link
-                v-if="escalatedQuestionId && expertReplyCount > 0"
+                v-if="FEATURE_CONSULT && escalatedQuestionId && expertReplyCount > 0"
                 to="/consult"
                 class="assistant-expert-replied"
               >
@@ -368,6 +368,7 @@
 </template>
 
 <script setup>
+import { FEATURE_CONSULT } from '@/config/features'
 import { computed, nextTick, onMounted, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';  // 第 242 批：支持 ?q= 深链（结果页推荐问题）
 import { ElMessage, ElMessageBox } from 'element-plus';

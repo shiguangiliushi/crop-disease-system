@@ -12,7 +12,7 @@ import { ElMessage } from 'element-plus'
 // 非管理员访问 /admin/* 时会抛 `ReferenceError: t is not defined`，
 // 提示弹不出来、导航也卡在守卫里（而不是像预期那样被挡回上一页）。
 import { t, locale } from '@/i18n'
-import { FEATURE_FORUM } from '@/config/features'
+import { FEATURE_FORUM, FEATURE_NEWS, FEATURE_CONSULT } from '@/config/features'
 // 第 97 批：「有未保存的修改」时的离开确认。判定函数由组件注册（见 useUnsavedChanges），
 // 这里只负责在导航前问一句 —— 因为守卫是全局的，而"脏不脏"是组件内的状态。
 import { runLeaveGuards } from '@/composables/useUnsavedChanges'
@@ -738,7 +738,14 @@ router.beforeEach(async (to, from, next) => {
   // 入口（顶栏/首页轮播/百科快捷入口/关于页）已隐藏，这里兜住**直接敲地址**的情况：
   // `/forum`、`/forum/post/3`、`/forum/board/2`… 一律回首页。
   // 备案通过后在 `.env.production` 写 `VITE_FEATURE_FORUM=true` 重新构建即可。
-  if (!FEATURE_FORUM && to.path.startsWith('/forum')) {
+  // 三个开关分别对应三类"备案期间不展示"的内容（第 498/501 批）：
+  // 论坛（UGC）、新闻（需新闻许可）、专家咨询（交互式问答）。
+  const hidden = (
+    (!FEATURE_FORUM && to.path.startsWith('/forum'))
+    || (!FEATURE_NEWS && to.path.startsWith('/news'))
+    || (!FEATURE_CONSULT && to.path.startsWith('/consult'))
+  )
+  if (hidden) {
     next({ path: '/', replace: true })
     return
   }
