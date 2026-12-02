@@ -36,7 +36,8 @@ from api.models import CustomUser
 
 
 class Command(BaseCommand):
-    help = '执行已到期的账号注销申请（冷静期结束后的真正删除）'
+    help = ('执行已到期的账号注销申请（冷静期结束后的真正删除），'
+            '并顺带清理超过保留期的认证事件（第 522 批）')
 
     def add_arguments(self, parser):
         parser.add_argument('--dry-run', action='store_true',
@@ -46,8 +47,37 @@ class Command(BaseCommand):
         parser.add_argument('--limit', type=int, default=0,
                             help='本次最多处理多少个（0 = 不限；用于分批执行控风险）')
 
+    def _purge_stale_auth_events(self, dry_run: bool) -> None:
+        """删除超过保留期（2 年）的认证事件（第 522 批）
+
+        隐私政策写明「认证与安全记录保留 2 年」。清理挂在这个每天/每小时都会跑的
+        命令里，避免让部署方再配一条 cron（少一个"忘了配"的坑）。
+        """
+        try:
+            from django.utils import timezone as _tz
+
+            from api.models_auth_event import AuthEvent
+
+            cutoff = _tz.now() - _tz.timedelta(days=730)
+            stale = AuthEvent.objects.filter(created_at__lt=cutoff)
+            count = stale.count()
+            if not count:
+                return
+            if not dry_run:
+                stale.delete()
+            self.stdout.write(
+                f'清理超期认证事件（>2 年）：{count} 条'
+                + ('（dry-run 未删）' if dry_run else '')
+            )
+        except Exception as exc:  # noqa: BLE001 - 清理失败不该阻塞注销
+            self.stdout.write(self.style.WARNING(f'认证事件清理失败：{exc}'))
+
     def handle(self, *args, **options):
         dry_run = options['dry_run']
+
+        # 第 522 批：认证事件保留期清理**必须独立于注销流程** ——
+        # 大多数日子没有待处理的注销申请，之前把清理写在末尾会被 early return 跳过。
+        self._purge_stale_auth_events(dry_run)
         buffer_hours = max(0, options['older_than_hours'])
         limit = max(0, options['limit'])
 
@@ -110,6 +140,7 @@ class Command(BaseCommand):
                     self.stderr.write(f'  删除头像文件失败 {avatar}：{exc}')
 
         self.stdout.write(self.style.SUCCESS(f'已执行注销：{purged} 个'))
+
         if purged < len(rows):
             self.stdout.write(self.style.WARNING(
                 f'有 {len(rows) - purged} 个失败 —— 详见上面的错误信息，下次运行会重试'

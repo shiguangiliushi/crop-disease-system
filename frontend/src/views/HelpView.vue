@@ -113,6 +113,32 @@ export default {
  * 第 4 步原本固定指向 `/forum`。论坛按备案要求关闭后，该步点了会跳回首页 ——
  * 属于"页面上摆着一个死入口"。这里按构建开关过滤：功能关闭时该步直接不显示。
  */
+/**
+ * FAQ 条目按功能开关瘦身（第 522 批）
+ *
+ * 论坛/资讯已关闭，但分组里仍留着「怎么发帖」「草稿在哪」「点赞和收藏有什么区别」
+ * 这类**操作指南** —— 对一个打不开的功能讲怎么用，备案审核看着就矛盾。
+ * 关闭时只保留说明"为什么打不开"的那一条。
+ */
+const filterFaqItems = (group) => {
+  const items = group?.items || [];
+  const keepOnlyWhyClosed = (keyword) => items.filter((item) => (item?.q || '').includes(keyword));
+  if (group?.key === 'forum' && !FEATURE_FORUM) {
+    const why = keepOnlyWhyClosed('打不开');
+    return why.length ? why : items;
+  }
+  if (group?.key === 'news' && !FEATURE_NEWS) {
+    // 资讯分组里混着"反馈"问答（仍然有效），只剔除资讯相关条目、保留"为什么看不到"
+    return items.filter((item) => {
+      const q = item?.q || '';
+      if (q.includes('反馈') || q.includes('回复')) return true;
+      if (q.includes('为什么') && q.includes('看不到')) return true;
+      return false;
+    });
+  }
+  return items;
+};
+
 const quickStart = computed(() => {
   const steps = tl('help.quickStartSteps');
   return steps.filter((step) => {
@@ -122,7 +148,9 @@ const quickStart = computed(() => {
     return true;
   });
 });
-    const faqGroups = computed(() => tl('help.faqGroups'));
+    const faqGroups = computed(() =>
+  tl('help.faqGroups').map((group) => ({ ...group, items: filterFaqItems(group) })),
+);
 
     const matchGroup = (group) => {
       const kw = keyword.value.trim().toLowerCase();

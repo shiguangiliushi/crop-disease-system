@@ -7744,6 +7744,37 @@ class AccountDeletionGracePeriodTests(TestCase):
         self.assertEqual(self.user.email, '')
         self.assertIn('已执行注销：1 个', out2.getvalue())
 
+    def test_purge_deletes_detection_records_and_images(self):
+        """522 批：注销到期后，识别记录与图片必须真的删掉（政策里承诺了）"""
+        from django.core.files.base import ContentFile
+        from django.core.management import call_command
+        from io import StringIO
+
+        from .models import DetectionHistory, PestInfo
+
+        pest = PestInfo.objects.create(
+            name='zz注销测试病', name_en='zz purge pest', crop_type='苹果',
+            crop_type_en='Apple', english_identifier='zz_purge_pest', symptoms='x')
+        record = DetectionHistory.objects.create(
+            user=self.user, detection_result='zz注销测试病', confidence=0.9,
+            pest_info=pest, image=ContentFile(b'fake-image-bytes', name='zz_purge.jpg'))
+        image_name = record.image.name
+
+        self._apply()
+        User.objects.filter(pk=self.user.pk).update(
+            deletion_scheduled_for=timezone.now() - timezone.timedelta(minutes=1),
+        )
+        call_command('purge_deletion_requests', stdout=StringIO())
+
+        self.assertFalse(
+            DetectionHistory.objects.filter(user_id=self.user.pk).exists(),
+            '注销后识别记录应当被删除')
+        from django.core.files.storage import default_storage
+        self.assertFalse(default_storage.exists(image_name), '识别图片文件也应当删除')
+
+        # 清理
+        pest.delete()
+
     def test_purge_dry_run_does_not_modify(self):
         from django.core.management import call_command
         from io import StringIO

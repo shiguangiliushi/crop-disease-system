@@ -1306,15 +1306,16 @@ export const zhCN = {
         '<strong>查看与更正</strong>：用户资料页可修改姓名、邮箱、个人简介，可上传或移除头像；',
         '<strong>修改密码</strong>：用户资料页「修改密码」需校验当前密码，改完其它设备的登录会失效；',
         '<strong>删除识别记录</strong>：历史记录页可单条删除，也可「清除我的全部记录」；',
-        '<strong>删除论坛内容</strong>：可删除自己的帖子与评论；',
+        '<strong>删除论坛内容</strong>（该功能开放时）：可删除自己的帖子与评论；',
         '<strong>撤回反馈</strong>：在意见反馈页删除自己提交的反馈。',
-        '如需注销账号，可在「用户资料 → 危险操作 → 注销账号」自助提交申请（需验证密码）。申请后账号立即停用，并有 **15 天冷静期**：期间你的个人信息完整保留，随时可在登录页「取消注销」恢复；冷静期结束后才清除个人信息（用户名、邮箱、姓名、简介、头像），该过程不可撤销。',
+        '如需注销账号，可在「用户资料 → 危险操作 → 注销账号」自助提交申请（需验证密码）。申请后账号立即停用，并有 **15 天冷静期**：期间你的个人信息完整保留，随时可在登录页「取消注销」恢复；冷静期结束后才清除个人信息（用户名、邮箱、姓名、简介、头像），<strong>并删除你的全部识别记录与识别图片</strong>，该过程不可撤销。',
         '如需导出数据，请通过意见反馈提出申请。',
       ],
       secGRetentionHeading: '七、保存期限',
       secGRetentionParagraphs: [
-        '账号信息与识别记录会一直保留，直到你主动删除或申请注销；注销申请有 15 天冷静期，冷静期结束后个人信息才会被清除，之后不可恢复。',
-        '网络访问日志按天轮转并压缩归档，<strong>留存不少于 180 天</strong>；认证与安全记录（注册、登录、锁定等）随数据库长期保留，用于账号安全追溯。',
+        '账号信息与识别记录在账号存续期间保留；申请注销后经 15 天冷静期，账号标识信息<strong>与全部识别记录、识别图片一并删除</strong>，之后不可恢复。',
+        '网络访问日志按天轮转并压缩归档，<strong>留存不少于 180 天</strong>（满足网络安全法不少于六个月的要求）；'
+        ,'认证与安全记录（注册、登录成功/失败、锁定、改密等）<strong>保留 2 年</strong>，超期由系统每日清理任务自动删除，用于账号安全追溯与监管核查。',
       ],
       secHMinorHeading: '八、未成年人',
       secHMinorParagraphs: [
@@ -4964,15 +4965,16 @@ export const en = {
         '<strong>View and correct</strong>: the profile page lets you change your name, email and bio, and upload or remove an avatar;',
         '<strong>Change password</strong>: “Change password” on the profile page verifies your current password and signs out your other devices;',
         '<strong>Delete diagnosis records</strong>: delete a single record on the history page, or use “Clear all my records”;',
-        '<strong>Delete forum content</strong>: delete your own posts and comments;',
+        '<strong>Delete forum content</strong> (when the feature is open): delete your own posts and comments;',
         '<strong>Withdraw feedback</strong>: delete feedback you submitted on the feedback page.',
-        'To delete your account, go to “User profile → Danger zone → Delete account” (your password is required). The request disables the account immediately and starts a **15-day cooling-off period**: your personal data is kept intact and you can restore the account from the sign-in page at any time; personal data is erased only after the cooling-off period ends, and that step cannot be undone.',
+        'To delete your account, go to “User profile → Danger zone → Delete account” (your password is required). The request disables the account immediately and starts a **15-day cooling-off period**: your personal data is kept intact and you can restore the account from the sign-in page at any time; after the cooling-off period your personal data is erased <strong>together with all of your diagnosis records and diagnosis images</strong>, and that step cannot be undone.',
         'To export your data, please submit a request through feedback.',
       ],
       secGRetentionHeading: '7. Retention period',
       secGRetentionParagraphs: [
-        'Account information and diagnosis records are kept until you delete them or request account deletion; the request has a 15-day cooling-off period, after which personal data is erased and cannot be restored.',
-        'Network access logs are rotated daily, compressed and <strong>kept for at least 180 days</strong>; authentication and security records (registration, sign-in, lockouts) are retained with the database for account-security tracing.',
+        'Account information and diagnosis records are kept while the account exists; a deletion request runs through a 15-day cooling-off period, after which the account identifiers <strong>and all diagnosis records and images are deleted</strong> — this cannot be undone.',
+        'Network access logs are rotated daily, compressed and <strong>kept for at least 180 days</strong> (meeting the six-month minimum required by cybersecurity law);'
+        ,'authentication and security records (registration, successful or failed sign-ins, lockouts, password changes) are <strong>kept for 2 years</strong> and then deleted automatically by the daily cleanup task, for account-security tracing and regulatory checks.',
       ],
       secHMinorHeading: '8. Minors',
       secHMinorParagraphs: [

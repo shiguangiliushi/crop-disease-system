@@ -291,10 +291,15 @@ class CustomUser(AbstractUser):
           · 管理员直接删除（`request_deletion(immediate=True)`）。
         两者都要求"这一步之后不可恢复"，所以共用这里。
 
+        第 522 批：**识别记录与识别图片一并删除**。
+        原因：隐私政策承诺"注销后清除个人信息"，而识别图片是可以还原用户行为的
+        个人数据；此前只清账号字段、图片仍留在 media 目录 —— 文案与实现不符，
+        属于《个人信息保护法》意义上的"删除不彻底"。现在冷静期到期后真正删掉。
+
         刻意**不删**的东西：
           · 帖子（`author` 是 SET_NULL，硬删会连带把别人的评论一起带走）；
-          · 评论、识别记录、积分流水的**行**仍在（内容属于社区，见文档说明）。
-            展示层用 `display_name` 显示"已注销用户"，不再暴露原身份。
+          · 评论、积分流水的**行**仍在（社区内容，展示为"已注销用户"）；
+          · 管理审计日志（法定留痕，且已不含个人信息明文）。
 
         返回被清理的头像名（调用方可据此删文件），没有则返回空串。
         """
@@ -324,7 +329,20 @@ class CustomUser(AbstractUser):
             'failed_login_attempts', 'locked_until', 'password',
         ])
 
-        # 4) 失效 API Token（第 231 批：含每设备一张的 DeviceToken）
+        # 4) 删除识别记录与其图片（第 522 批）
+        #    只删"这一次注销的人"的记录；图片文件先取路径再删行，避免删了行找不到文件。
+        from .models import DetectionHistory as _DH
+        for record in _DH.objects.filter(user=self):
+            for field in ('image', 'annotated_image', 'label_image'):
+                f = getattr(record, field, None)
+                if f:
+                    try:
+                        f.delete(save=False)
+                    except Exception:  # noqa: BLE001 - 文件丢失不该阻塞注销
+                        pass
+            record.delete()
+
+        # 5) 失效 API Token（第 231 批：含每设备一张的 DeviceToken）
         from .models_token import revoke_all
         revoke_all(self)
 
