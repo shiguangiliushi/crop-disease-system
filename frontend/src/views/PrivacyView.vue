@@ -69,5 +69,11 @@ const sections = computed(() => [
     heading: t('legal.privacy.secIUpdateHeading'),
     items: tl('legal.privacy.secIUpdateItems'),
   },
+  {
+    // 第 514 批：隐私政策末尾补「免责声明」一节
+    id: 'disclaimer',
+    heading: t('legal.privacy.secJDisclaimerHeading'),
+    paragraphs: tl('legal.privacy.secJDisclaimerParagraphs'),
+  },
 ]);
 </script>

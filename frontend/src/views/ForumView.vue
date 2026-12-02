@@ -28,6 +28,8 @@
       </div>
     </header>
 
+    <ReferenceNote text-key="disclaimer.forum" />
+
     <!-- ============ 概览（第 32 批新增：原先首页没有任何整体数据） ============ -->
     <div class="admin-stats">
       <div class="stat-tile">
@@ -309,6 +311,7 @@
 </template>
 
 <script>
+import ReferenceNote from '@/components/ReferenceNote.vue'
 /**
  * 论坛首页（第 32 批重做）
  * ------------------------------------------------------------------
@@ -353,7 +356,7 @@ const TABS = [
 
 export default {
   name: 'ForumView',
-  components: { PageExtras },
+  components: { ReferenceNote, PageExtras },
   setup() {
     const { t } = useI18n();  // 第 59 批：多语言
     const { localizedField } = useLocalized();  // 第 72 批：版块名等内容的英文

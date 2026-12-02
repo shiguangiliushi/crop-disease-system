@@ -20,6 +20,8 @@
       </div>
     </div>
 
+    <ReferenceNote text-key="disclaimer.news" />
+
     <!-- 分类 / 排序 / 时间筛选（第 399 批 · P0-2：分类按钮旁补排序与时间范围，
          热门标签条单独占一行（flex-basis:100%），避免把第一行挤乱） -->
     <div class="filter-container">
@@ -696,6 +698,7 @@
 </template>
 
 <script setup>
+import ReferenceNote from '@/components/ReferenceNote.vue'
 import { ref, onMounted, computed, watch } from 'vue';
 import { useRouter, useRoute } from 'vue-router';
 // 第 33 批：Refresh / UploadFilled / Plus 已改用 Font Awesome 图标，不再需要

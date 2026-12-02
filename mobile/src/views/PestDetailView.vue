@@ -6,6 +6,11 @@
 
     <template v-else-if="pest">
       <div class="card hero">
+    <p class="m-disclaimer">
+      <i class="bi bi-info-circle"></i>
+      <span>{{ t('disclaimer.wiki') }}</span>
+    </p>
+
         <h2 class="pest-name">{{ displayName }}</h2>
         <p class="muted">{{ displayCrop }} · {{ pest.scientific_name || '' }}</p>
       </div>

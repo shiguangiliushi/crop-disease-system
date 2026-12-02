@@ -20,6 +20,8 @@
       </div>
     </header>
 
+    <ReferenceNote text-key="disclaimer.calendar" tone="warn" />
+
     <!-- 月份切换 -->
     <div class="month-bar">
       <button type="button" class="month-nav" @click="changeMonth(-1)">
@@ -265,6 +267,7 @@
 </template>
 
 <script>
+import ReferenceNote from '@/components/ReferenceNote.vue'
 /**
  * 种植日历（第 47 批）
  * ------------------------------------------------------------------
@@ -283,6 +286,7 @@ import { useLocalized } from '@/utils/localized';  // 第 72 批：内容数据�
 
 export default {
   name: 'CalendarView',
+  components: { ReferenceNote },
   setup() {
     const authStore = useAuthStore();
     const { t, locale } = useI18n();

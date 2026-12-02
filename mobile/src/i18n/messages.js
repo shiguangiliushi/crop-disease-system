@@ -16,6 +16,12 @@ export const messages = {
       resetAt: '明天 0 点重置',
       register: '免费注册',
     },
+    // 第 514 批：免责提示（与 Web 端同一套口径）
+    disclaimer: {
+      detect: '识别结果由 AI 模型给出，存在误判可能，仅供参考，不构成正式诊断依据。',
+      wiki: '百科内容依据公开资料整理，仅供参考；用药请以农药标签与当地植保部门意见为准。',
+      history: '历史记录为当时的模型输出，仅供参考。',
+    },
     common: {
       appName: '农作物病害识别',
       confirm: '确定',
@@ -329,6 +335,11 @@ export const messages = {
       exhausted: 'Your trial uses for today are used up',
       resetAt: 'Resets at midnight',
       register: 'Sign up free',
+    },
+    disclaimer: {
+      detect: 'Results come from an AI model and may be wrong. They are for reference only and are not a formal diagnosis.',
+      wiki: 'Wiki content is compiled from public sources and is for reference only. Follow the pesticide label and local plant protection advice.',
+      history: 'This record is the model output at that time and is for reference only.',
     },
     common: {
       appName: 'Crop Disease Detection',

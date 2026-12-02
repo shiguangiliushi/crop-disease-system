@@ -3,7 +3,12 @@
 
     <van-pull-refresh v-model="refreshing" @refresh="onRefresh">
       <div class="page-pad">
-        <p v-if="total" class="muted total-line">{{ t('history.total', { count: total }) }}</p>
+        <p v-if="total" class="muted total-line">
+    <p class="m-disclaimer">
+      <i class="bi bi-info-circle"></i>
+      <span>{{ t('disclaimer.history') }}</span>
+    </p>
+{{ t('history.total', { count: total }) }}</p>
 
         <van-list
           v-model:loading="loading"

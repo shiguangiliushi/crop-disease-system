@@ -19,6 +19,8 @@
       </div>
     </header>
 
+    <ReferenceNote text-key="disclaimer.consult" tone="warn" />
+
     <!-- 状态筛选 -->
     <div class="filter-bar">
       <button
@@ -319,6 +321,7 @@
 </template>
 
 <script>
+import ReferenceNote from '@/components/ReferenceNote.vue'
 /**
  * 专家咨询（第 49 批）
  * ------------------------------------------------------------------
@@ -342,7 +345,7 @@ import UserAvatarLink from '@/components/UserAvatarLink.vue';
 
 export default {
   name: 'ConsultView',
-  components: { UserAvatarLink },  // 第 113 批：点头像 → 开私信
+  components: { ReferenceNote, UserAvatarLink },  // 第 113 批：点头像 → 开私信
   setup() {
     const { t } = useI18n();  // 第 65 批：多语言
     const { localizedField } = useLocalized();  // 第 78 批

@@ -10,6 +10,8 @@
       {{ t('pestDetail.backToList') }}
     </el-button>
 
+    <ReferenceNote text-key="disclaimer.news" />
+
     <div class="news-detail" v-if="news">
       <h1 class="news-title">{{ localizedField(news, 'title') }}</h1>
 
@@ -187,6 +189,7 @@
 </template>
 
 <script setup>
+import ReferenceNote from '@/components/ReferenceNote.vue'
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import { goBackOr } from '@/utils/navigation';  // 第 165 批：返回兜底
 import { useRoute, useRouter } from 'vue-router';

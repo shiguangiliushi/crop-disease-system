@@ -1,6 +1,11 @@
 <template>
   <div class="page detect-page">
     <div class="brand-bar">
+    <p class="m-disclaimer">
+      <i class="bi bi-info-circle"></i>
+      <span>{{ t('disclaimer.detect') }}</span>
+    </p>
+
       <span class="brand-logo">叶</span>
       <!--
         第 173 批：这里原来有一个 `<h1>{{ t('detect.title') }}</h1>`。

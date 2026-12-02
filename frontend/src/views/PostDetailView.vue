@@ -8,6 +8,8 @@
     </el-button>
 
     <!-- 帖子内容区域 -->
+    <ReferenceNote text-key="disclaimer.forum" />
+
     <el-card class="post-card" v-loading="loading">
       <div class="post-header">
         <h1 class="post-title">
@@ -511,6 +513,7 @@
 </template>
 
 <script>
+import ReferenceNote from '@/components/ReferenceNote.vue'
 import { ref, onMounted, computed, watch, nextTick, onBeforeUnmount } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { ElMessage, ElMessageBox } from 'element-plus';
@@ -546,7 +549,7 @@ import UserAvatarLink from '@/components/UserAvatarLink.vue';
 
 export default {
   name: 'PostDetailView',
-  components: { LikersDialog, ReportDialog, ContentTranslationBar, UserAvatarLink },
+  components: { ReferenceNote, LikersDialog, ReportDialog, ContentTranslationBar, UserAvatarLink },
   setup() {
     const { t } = useI18n();  // 第 60 批：多语言
     const { localizedField } = useLocalized();
