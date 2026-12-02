@@ -171,3 +171,15 @@ export function updateUserStatus(userId, isActive) {
 export function createEditorAccount(payload) {
   return http.post('admin/users/create-editor/', payload).then((res) => res.data);
 }
+
+/**
+ * 某个用户"最近在干什么" —— 活动聚合（第 517 批）
+ *
+ * 返回：用户摘要 + 统计（识别/认证/反馈/帖子/举报）+ 最近认证事件、
+ * 最近识别、最多识别的病害、最近反馈。私信内容不在其中（隐私边界）。
+ *
+ * @param {number} userId
+ */
+export function fetchUserActivity(userId) {
+  return http.get(`/admin/users/${userId}/activity/`).then((res) => res.data);
+}

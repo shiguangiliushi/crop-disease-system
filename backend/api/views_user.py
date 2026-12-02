@@ -1027,6 +1027,118 @@ class AdminUserListView(ListAPIView):
         })
 
 
+class AdminUserActivityView(APIView):
+    """某个用户"最近在干什么" —— 管理端用户详情里的活动聚合（第 517 批）
+
+    `GET /api/admin/users/{user_id}/activity/`
+
+    ## 为什么要这个接口
+
+    "查这个用户在干什么"此前要跳四个页面：认证事件（登录）、识别记录（识别图）、
+    内容管理（发帖评论）、意见反馈。本接口把四处**按时间合并**成一份摘要 + 时间线，
+    让管理员在一个弹窗里看清一个账号的完整轨迹。
+
+    ## 口径
+
+    · 识别与认证事件**含该用户自己**的全部记录（游客账号也适用）；
+    · 举报分「他举报的」和「他被人举报的」两栏 —— 审核时这是两回事；
+    · 私信内容**不返回**：那是两个人的隐私，不属于"管理可见"范围（与既有设计一致）。
+    """
+
+    permission_classes = [IsUserAdmin]
+
+    def get(self, request, user_id):
+        from datetime import timedelta
+
+        from django.db.models import Count
+        from django.utils import timezone
+
+        from .models import DetectionHistory, Feedback
+        from .models_auth_event import AuthEvent
+        from .models_forum import Comment, Post
+        from .models_report import Report
+
+        user = get_object_or_404(_admin_user_queryset(), pk=user_id)
+        now = timezone.now()
+        week_ago = now - timedelta(days=7)
+        month_ago = now - timedelta(days=30)
+
+        detections = DetectionHistory.objects.filter(user=user)
+        auth_events = AuthEvent.objects.filter(user=user)
+        feedbacks = Feedback.objects.filter(user=user)
+
+        # 最近识别（8 条）
+        recent_detections = [{
+            'id': row.id,
+            'result': row.detection_result,
+            'confidence': row.confidence,
+            'matched': bool(row.pest_info_id),
+            'timestamp': row.timestamp.isoformat() if row.timestamp else None,
+        } for row in detections.select_related('pest_info').order_by('-timestamp')[:8]]
+
+        # 常识别到的病害 Top 5
+        top_pests = [{
+            'name': row['pest_info__name'] or '未收录',
+            'count': row['count'],
+        } for row in detections.exclude(pest_info__isnull=True)
+            .values('pest_info__name').annotate(count=Count('id'))
+            .order_by('-count')[:5]]
+
+        # 最近认证事件（8 条）：登录成功/失败、注册、锁定
+        recent_auth = [{
+            'id': row.id,
+            'event': row.event,
+            'event_label': row.get_event_display(),
+            'ip': row.ip or '',
+            'user_agent': row.user_agent,
+            'device_id': row.device_id,
+            'detail': row.detail,
+            'created_at': row.created_at.isoformat() if row.created_at else None,
+        } for row in auth_events.order_by('-created_at')[:8]]
+
+        # 最近反馈（5 条）
+        recent_feedback = [{
+            'id': row.id,
+            'category': row.category,
+            'disease_name': row.disease_name,
+            'is_correct': row.is_correct,
+            'suggestion': (row.suggestion or '')[:120],
+            'status': row.status,
+            'timestamp': row.timestamp.isoformat() if row.timestamp else None,
+        } for row in feedbacks.order_by('-timestamp')[:5]]
+
+        return Response({
+            'user': {
+                'id': user.id,
+                'username': user.username,
+                'role': user.role,
+                'is_guest': bool(getattr(user, 'is_guest', False)),
+                'is_active': user.is_active,
+                'date_joined': user.date_joined.isoformat() if user.date_joined else None,
+                'last_login': user.last_login.isoformat() if user.last_login else None,
+                'is_locked': bool(getattr(user, 'is_locked', False)),
+            },
+            'counts': {
+                'detections_total': detections.count(),
+                'detections_7d': detections.filter(timestamp__gte=week_ago).count(),
+                'detections_30d': detections.filter(timestamp__gte=month_ago).count(),
+                'auth_events_total': auth_events.count(),
+                'login_fail_7d': auth_events.filter(event='login_fail', created_at__gte=week_ago).count(),
+                'login_locked_total': auth_events.filter(event='login_locked').count(),
+                'feedback_total': feedbacks.count(),
+                'feedback_pending': feedbacks.filter(status='pending').count(),
+                'posts': Post.objects.filter(author=user).count(),
+                'comments': Comment.objects.filter(author=user).count(),
+                'reports_made': Report.objects.filter(reporter=user).count(),
+                'reports_against': Report.objects.filter(target_user=user).count(),
+            },
+            'top_pests': top_pests,
+            'recent_detections': recent_detections,
+            'recent_auth_events': recent_auth,
+            'recent_feedback': recent_feedback,
+        })
+
+
 class AdminUserDetailView(APIView):
     """
     单个用户的完整管理视图（第 76 批）

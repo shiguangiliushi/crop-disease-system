@@ -377,6 +377,99 @@
           <el-descriptions-item :label="t('adminUsers.fieldComments')">{{ detail.comment_count }}</el-descriptions-item>
           <el-descriptions-item :label="t('adminUsers.fieldDetections')">{{ detail.detection_count }}</el-descriptions-item>
         </el-descriptions>
+
+        <!-- 第 517 批：活动聚合 —— 一个弹窗看清"这个账号最近在干什么" -->
+        <h4 class="detail-section">{{ t('adminUsers.activityTimeline') }}</h4>
+        <template v-if="activity">
+          <div class="act-stats">
+            <div class="act-stat">
+              <span class="act-num">{{ activity.counts.detections_total }}</span>
+              <span class="act-label">{{ t('adminUsers.actDetections') }}</span>
+            </div>
+            <div class="act-stat">
+              <span class="act-num">{{ activity.counts.detections_7d }}</span>
+              <span class="act-label">{{ t('adminUsers.actDetections7d') }}</span>
+            </div>
+            <div class="act-stat">
+              <span class="act-num">{{ activity.counts.detections_30d }}</span>
+              <span class="act-label">{{ t('adminUsers.actDetections30d') }}</span>
+            </div>
+            <div class="act-stat" :class="{ 'is-warn': activity.counts.login_fail_7d > 0 }">
+              <span class="act-num">{{ activity.counts.login_fail_7d }}</span>
+              <span class="act-label">{{ t('adminUsers.actLoginFail7d') }}</span>
+            </div>
+            <div class="act-stat" :class="{ 'is-warn': activity.counts.login_locked_total > 0 }">
+              <span class="act-num">{{ activity.counts.login_locked_total }}</span>
+              <span class="act-label">{{ t('adminUsers.actLocked') }}</span>
+            </div>
+            <div class="act-stat">
+              <span class="act-num">{{ activity.counts.feedback_pending }}</span>
+              <span class="act-label">{{ t('adminUsers.actFeedbackPending') }}</span>
+            </div>
+            <div class="act-stat">
+              <span class="act-num">{{ activity.counts.posts }} / {{ activity.counts.comments }}</span>
+              <span class="act-label">{{ t('adminUsers.actPostsComments') }}</span>
+            </div>
+            <div class="act-stat">
+              <span class="act-num">{{ activity.counts.reports_made }} / {{ activity.counts.reports_against }}</span>
+              <span class="act-label">{{ t('adminUsers.actReports') }}</span>
+            </div>
+          </div>
+
+          <p v-if="activity.top_pests.length" class="act-top">
+            <i class="fas fa-chart-simple"></i>
+            {{ t('adminUsers.actTopPests') }}：
+            <span v-for="(item, i) in activity.top_pests" :key="i" class="act-top-item">
+              {{ item.name }} <b>{{ item.count }}</b><span v-if="i < activity.top_pests.length - 1"> · </span>
+            </span>
+          </p>
+
+          <h5 class="act-subtitle">{{ t('adminUsers.actRecentAuth') }}</h5>
+          <el-table :data="activity.recent_auth_events" size="small" :show-header="true" max-height="200">
+            <el-table-column :label="t('adminUsers.actColTime')" width="150">
+              <template #default="{ row }">{{ formatTime(row.created_at, 'MM-DD HH:mm') }}</template>
+            </el-table-column>
+            <el-table-column :label="t('adminUsers.actColEvent')" width="100">
+              <template #default="{ row }">
+                <el-tag size="small" :type="row.event === 'login_fail' ? 'danger' : row.event === 'login_locked' ? 'warning' : 'success'">
+                  {{ row.event_label }}
+                </el-tag>
+              </template>
+            </el-table-column>
+            <el-table-column :label="t('adminUsers.actColIp')" prop="ip" min-width="120" />
+            <el-table-column :label="t('adminUsers.actColDevice')" prop="device_id" width="110" />
+          </el-table>
+
+          <h5 class="act-subtitle">{{ t('adminUsers.actRecentDetect') }}</h5>
+          <el-table :data="activity.recent_detections" size="small" max-height="200">
+            <el-table-column :label="t('adminUsers.actColTime')" width="150">
+              <template #default="{ row }">{{ formatTime(row.timestamp, 'MM-DD HH:mm') }}</template>
+            </el-table-column>
+            <el-table-column :label="t('adminUsers.actColResult')" prop="result" min-width="140" />
+            <el-table-column :label="t('adminUsers.actColConfidence')" width="100">
+              <template #default="{ row }">{{ Math.round((row.confidence || 0) * 1000) / 10 }}%</template>
+            </el-table-column>
+            <el-table-column :label="t('adminUsers.actColMatched')" width="120">
+              <template #default="{ row }">
+                <el-tag size="small" :type="row.matched ? 'success' : 'warning'" effect="light">
+                  {{ row.matched ? t('adminUsers.actMatchedYes') : t('adminUsers.actMatchedNo') }}
+                </el-tag>
+              </template>
+            </el-table-column>
+          </el-table>
+
+          <h5 class="act-subtitle">{{ t('adminUsers.actRecentFeedback') }}</h5>
+          <el-table :data="activity.recent_feedback" size="small" max-height="180">
+            <el-table-column :label="t('adminUsers.actColTime')" width="150">
+              <template #default="{ row }">{{ formatTime(row.timestamp, 'MM-DD HH:mm') }}</template>
+            </el-table-column>
+            <el-table-column :label="t('adminUsers.actColFeedback')" min-width="220" show-overflow-tooltip>
+              <template #default="{ row }">{{ row.suggestion || row.disease_name || '—' }}</template>
+            </el-table-column>
+            <el-table-column :label="t('adminUsers.actColStatus')" prop="status" width="100" />
+          </el-table>
+        </template>
+        <p v-else class="muted">{{ t('adminUsers.actLoading') }}</p>
       </template>
       <template #footer>
         <el-button @click="detailVisible = false">{{ t('adminUsers.close') }}</el-button>
@@ -759,6 +852,7 @@ import {
 } from '@/api/adminUser';
 import EditorPermissionPreview from '@/components/EditorPermissionPreview.vue';  // 第 179 批：勾了模块=他能做什么
 import { grantExpert, revokeExpert } from '@/api/consult';
+import { fetchUserActivity } from '@/api/adminUser';  // 第 517 批：用户活动聚合
 import { formatApiError } from '@/api/http';
 import { formatTime } from '@/utils/date';
 import { useAuthStore } from '@/stores/auth';  // 第 95 批：判断"这行是不是我自己"
@@ -786,6 +880,8 @@ export default {
     const ordering = ref('');
 
     const detailVisible = ref(false);
+    /** 用户活动聚合（第 517 批）：登录/识别/反馈时间线 */
+    const activity = ref(null);
     const detailLoading = ref(false);
     const detail = ref(null);
 
@@ -1372,8 +1468,14 @@ export default {
       detailVisible.value = true;
       detailLoading.value = true;
       detail.value = null;
+      activity.value = null;
       try {
-        detail.value = await fetchAdminUser(row.id);
+        const [userDetail, userActivity] = await Promise.all([
+          fetchAdminUser(row.id),
+          fetchUserActivity(row.id).catch(() => null),   // 活动聚合失败不影响基本信息
+        ]);
+        detail.value = userDetail;
+        activity.value = userActivity;
       } catch (error) {
         ElMessage.error(formatApiError(error, t('adminUsers.detailFailed')));
         detailVisible.value = false;
@@ -1442,7 +1544,7 @@ export default {
     return {
       t,
       loading, items, total, page, pageSize, filters, stats,
-      detailVisible, detailLoading, detail,
+      detailVisible, detailLoading, detail, activity,
       grantVisible, granting, grantTarget, grantForm,
       roleLabel, roleTagType, statusLabel, statusTagType, fullName, formatTime,
       reload, loadList, applyFilter, handleSizeChange, openDetail, openGrant, submitGrant, doRevoke,
@@ -1790,5 +1892,61 @@ export default {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+/* 第 517 批：用户活动聚合 */
+.act-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(96px, 1fr));
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.act-stat {
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--surface-muted, #f4f7f6);
+  border: 1px solid var(--border, #e3ece8);
+  text-align: center;
+}
+
+.act-stat.is-warn {
+  background: #fff6ea;
+  border-color: #f3dfb3;
+}
+
+.act-num {
+  display: block;
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--brand-700, #1f6f4a);
+}
+
+.act-stat.is-warn .act-num {
+  color: #b06a00;
+}
+
+.act-label {
+  display: block;
+  margin-top: 2px;
+  font-size: 11.5px;
+  color: var(--text-muted, #6b7c8a);
+}
+
+.act-top {
+  margin: 6px 0 10px;
+  font-size: 12.5px;
+  color: var(--text-muted, #5b6b7c);
+}
+
+.act-top-item b {
+  color: var(--brand-700, #1f6f4a);
+}
+
+.act-subtitle {
+  margin: 12px 0 6px;
+  font-size: 13px;
+  font-weight: 600;
+  color: #33475b;
 }
 </style>
