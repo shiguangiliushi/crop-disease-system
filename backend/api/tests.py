@@ -15144,6 +15144,31 @@ class AdminDetectionTests(APITestCase):
         for row in response.data['results']:
             self.assertLess(len(row.get('annotated_image') or ''), 300)
 
+    # -- 游客试用（第 505 批）------------------------------------------------
+    def test_guest_trial_excluded_by_default_and_included_on_demand(self):
+        """游客试用的识别记录：默认不出现，`include_guest=1` 时出现并带 `is_guest`。
+
+        起因：运维在「用户管理」里能看到 guest_xxx 账号，却在「识别记录」里找不到
+        他们的记录，怀疑"记录丢了"。真实原因是第 439 批为了与看板口径一致，
+        默认排除了游客（他们的账号 3 天后随记录一起清理）。
+        所以这里钉死两个方向：默认仍排除（别把统计口径改坏），开关打开能看到。
+        """
+        guest = get_user_model().objects.create_user(
+            username='zz_det_guest', password='pw12345678', role='USER', is_guest=True)
+        row = DetectionHistory.objects.create(
+            user=guest, detection_result='未知叶斑', confidence=0.66,
+            pest_info=None, image='detection_uploads/zz_det_g.jpg')
+
+        default_ids = self._ids(self.c_admin.get('/api/admin/detections/?page_size=50'))
+        self.assertNotIn(row.id, default_ids, '默认不应包含游客记录（与看板口径一致）')
+
+        with_guest = self.c_admin.get('/api/admin/detections/?include_guest=1&page_size=50')
+        rows = {r['id']: r for r in with_guest.data['results']}
+        self.assertIn(row.id, rows, 'include_guest=1 时应能看到游客记录')
+        self.assertTrue(rows[row.id]['user']['is_guest'])
+        # 真实用户那行不该被误标成游客
+        self.assertFalse(rows[self.matched.id]['user']['is_guest'])
+
     # -- 筛选 ---------------------------------------------------------------
     def test_filter_unmatched(self):
         ids = self._ids(self.c_admin.get('/api/admin/detections/?matched=false&page_size=50'))

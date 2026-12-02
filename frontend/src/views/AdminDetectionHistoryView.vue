@@ -85,6 +85,13 @@
         <el-option :label="t('detections.confidenceMid')" value="0.8" />
       </el-select>
 
+      <!-- 第 505 批：默认列表与看板口径一致（不含游客试用）。
+           运维在「用户管理」里能看到 guest_xxx 账号，却在这张表里找不到他们的记录，
+           会误以为记录丢了 —— 给一个显式开关，需要排查时打开。 -->
+      <el-checkbox v-model="filters.includeGuest" class="filter-guest" @change="applyFilter">
+        {{ t('detections.includeGuest') }}
+      </el-checkbox>
+
       <el-date-picker
         v-model="dateRange"
         type="daterange"
@@ -128,6 +135,10 @@
       <el-table-column :label="t('detections.colUser')" width="140">
         <template #default="{ row }">
           <span>{{ row.user ? row.user.username : '—' }}</span>
+          <!-- 第 505 批：勾选"包含游客"后，把游客行标出来，避免和真实用户混淆 -->
+          <el-tag v-if="row.user && row.user.is_guest" size="small" type="warning" class="guest-tag">
+            {{ t('detections.guestTag') }}
+          </el-tag>
         </template>
       </el-table-column>
 
@@ -212,7 +223,15 @@
           </figure>
         </div>
         <dl class="detail-fields">
-          <div><dt>{{ t('detections.colUser') }}</dt><dd>{{ current.user ? current.user.username : '—' }}</dd></div>
+          <div>
+          <dt>{{ t('detections.colUser') }}</dt>
+          <dd>
+            {{ current.user ? current.user.username : '—' }}
+            <el-tag v-if="current.user && current.user.is_guest" size="small" type="warning" class="guest-tag">
+              {{ t('detections.guestTag') }}
+            </el-tag>
+          </dd>
+        </div>
           <div><dt>{{ t('detections.colResult') }}</dt><dd>{{ current.result }}</dd></div>
           <div>
             <dt>{{ t('detections.colConfidence') }}</dt>
@@ -409,7 +428,7 @@ export default {
     };
 
     // 筛选：日期区间单独存（el-date-picker 的 v-model 是数组），其余按参数名一一对应
-    const filters = ref({ search: '', matched: '', confidenceMax: '' });
+    const filters = ref({ search: '', matched: '', confidenceMax: '', includeGuest: false });
     const dateRange = ref([]);
 
     const hasFilter = computed(() => Boolean(
@@ -436,6 +455,7 @@ export default {
       if (filters.value.search.trim()) params.search = filters.value.search.trim();
       if (filters.value.matched) params.matched = filters.value.matched;
       if (filters.value.confidenceMax) params.confidence_max = filters.value.confidenceMax;
+  if (filters.value.includeGuest) params.include_guest = '1';   // 第 505 批
       if (dateRange.value?.length === 2) {
         params.date_from = dateRange.value[0];
         params.date_to = dateRange.value[1];
@@ -464,7 +484,7 @@ export default {
     };
 
     const resetFilters = () => {
-      filters.value = { search: '', matched: '', confidenceMax: '' };
+      filters.value = { search: '', matched: '', confidenceMax: '', includeGuest: false };
       dateRange.value = [];
       applyFilter();
     };
@@ -561,6 +581,14 @@ export default {
 
 .detect-result {
   font-weight: 600;
+}
+
+.guest-tag {
+  margin-left: 6px;
+}
+
+.filter-guest {
+  margin-right: 4px;
 }
 
 .match-tag {

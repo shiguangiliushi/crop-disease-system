@@ -100,6 +100,8 @@ def serialize_detection(row):
             'id': row.user_id,
             # 账号注销后 user 可能是 None（SET_NULL 之外的删除路径）—— 给个兜底名
             'username': getattr(row.user, 'username', '') or '已注销用户',
+            # 第 505 批：带上"是不是游客试用" —— 管理端勾选"包含游客"时要能标出来
+            'is_guest': bool(getattr(row.user, 'is_guest', False)),
         } if row.user_id else None,
         'result': row.detection_result,
         'confidence': row.confidence,
@@ -144,8 +146,16 @@ class AdminDetectionListView(APIView):
         if denied:
             return denied
 
-        # 第 439 批：管理端识别列表不含游客试用记录
-        queryset = DetectionHistory.objects.real_users().select_related('user', 'pest_info')
+        # 第 439 批：管理端识别列表默认不含游客试用记录（与看板统计口径一致）。
+        # 第 505 批：加 `include_guest=1` 开关。起因是运维在「用户管理」里能看到
+        # guest_xxx 账号，却在这张表里找不到他们的识别记录，怀疑"记录丢了"。
+        # 默认仍排除 —— 游客记录 3 天后随账号一起清理，混进列表会污染统计；
+        # 需要排查时打开开关即可。
+        include_guest = (request.query_params.get('include_guest') or '').strip().lower() in (
+            '1', 'true', 'yes', 'on',
+        )
+        base = DetectionHistory.objects.all() if include_guest else DetectionHistory.objects.real_users()
+        queryset = base.select_related('user', 'pest_info')
 
         # -- 关键字：用户名 / 识别结果 / 词条名 --------------------------------
         search = (request.query_params.get('search') or '').strip()
