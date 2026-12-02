@@ -69,7 +69,7 @@
           <RouterLink to="/feedback">
             <el-button type="primary"><i class="fas fa-comment-dots"></i> {{ t('help.goFeedback') }}</el-button>
           </RouterLink>
-          <a href="mailto:contact@cropcare.com">
+          <a href="mailto:2053588053@qq.com">
             <el-button plain><i class="fas fa-envelope"></i> {{ t('help.emailUs') }}</el-button>
           </a>
         </div>

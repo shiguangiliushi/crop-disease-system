@@ -415,7 +415,7 @@ export const zhCN = {
     privacy: '隐私政策',
     help: '帮助中心',
     feedback: '意见反馈',
-    address: '中国·北京市海淀区',
+    address: '中国 · 深圳市南山区',
     workTime: '周一至周五 9:00-18:00',
     copyright: '智能农作物叶片病虫害识别系统 版权所有',
     icp: '京ICP备XXXXXXXX号-1 京公网安备XXXXXXXX号',
@@ -622,7 +622,7 @@ export const zhCN = {
     eyebrowDefault: '欢迎使用',
     loginTitleDefault: '欢迎回来',
     backToSite: '返回首页',
-    // 左侧那一栏：原来是「客服坐席专用入口 / 工单全流程 / 服务数据看板 / 内部支持 400-123-4567」——
+    // 左侧那一栏：原来是「客服坐席专用入口 / 工单全流程 / 服务数据看板 / 内部支持 15977807530」——
     // 那是给坐席看的，而打开这一屏的人是农户。现在按"农户想知道什么"重写。
     asideBadge: 'AI 病害识别 · 免费使用',
     asideTitle: '叶子出了什么问题？拍张照片就知道',
@@ -1198,7 +1198,7 @@ export const zhCN = {
     toc: '目录',
     contactPrefix: '如对以上内容有疑问，可通过',
     feedback: '意见反馈',
-    contactSuffix: '联系我们，或邮件至 contact@cropcare.com。',
+    contactSuffix: '联系我们，或邮件至 2053588053@qq.com。',
     privacyTitle: '隐私政策',
     termsTitle: '用户协议',
     lastUpdated: '最近更新：',
@@ -1267,7 +1267,7 @@ export const zhCN = {
       secIUpdateHeading: '九、政策的更新与联系',
       secIUpdateItems: [
         '本政策如有调整会在本页面公示并更新日期；涉及重大变更时会通过页面提示告知；',
-        '隐私相关问题请联系：contact@cropcare.com，或通过页脚「意见反馈」提交。',
+        '隐私相关问题请联系：2053588053@qq.com，或通过页脚「意见反馈」提交。',
       ],
     },
     terms: {
@@ -1324,8 +1324,8 @@ export const zhCN = {
       ],
       secHContactHeading: '八、联系方式',
       secHContactItems: [
-        '邮件：contact@cropcare.com',
-        '电话：400-123-4567（周一至周五 9:00-18:00）',
+        '邮件：2053588053@qq.com',
+        '电话：15977807530（周一至周五 9:00-18:00）',
         '在线：通过页脚「意见反馈」提交，我们会在后台逐条处理并回复。',
       ],
     },
@@ -1450,7 +1450,7 @@ export const zhCN = {
         title: '账号与资料',
         icon: 'fas fa-user-gear',
         items: [
-          { q: '忘记密码了怎么办？', a: '本系统目前<strong>没有自助找回密码</strong>的邮件流程。已登录时可在「用户资料 → 修改密码」中修改（需输入当前密码）；完全无法登录时，请通过意见反馈或邮件 contact@cropcare.com 联系管理员协助重置。' },
+          { q: '忘记密码了怎么办？', a: '本系统目前<strong>没有自助找回密码</strong>的邮件流程。已登录时可在「用户资料 → 修改密码」中修改（需输入当前密码）；完全无法登录时，请通过意见反馈或邮件 2053588053@qq.com 联系管理员协助重置。' },
           { q: '怎么修改头像和资料？', a: '进入自己的用户资料页（右上角昵称），点「编辑资料」可修改姓名、邮箱与简介；点头像下方的「上传头像」可更换（JPG / PNG / WebP / GIF，≤2MB），点「移除」恢复为首字母头像。' },
           { q: '为什么同一浏览器里两个账号会互相顶掉？', a: '登录身份是按<strong>标签页</strong>保存的：每个标签页保持自己登录的账号（刷新也不会变），但新开的标签页会沿用“最近一次登录的账号”。要在同一浏览器里同时用两个账号，请用<strong>无痕窗口</strong>或另一个浏览器。' },
           { q: '修改密码后为什么要重新登录？', a: '出于安全考虑，修改密码会立即作废此前签发的登录令牌，其它设备上的登录会失效（当前页面会自动换用新令牌，无需重新登录）。' },
@@ -4017,7 +4017,7 @@ export const en = {
     privacy: 'Privacy Policy',
     help: 'Help Center',
     feedback: 'Feedback',
-    address: 'Haidian District, Beijing, China',
+    address: 'Nanshan District, Shenzhen, China',
     workTime: 'Mon-Fri 9:00-18:00',
     copyright: 'Smart Crop Leaf Disease Recognition System. All rights reserved.',
     icp: 'ICP Filing No. XXXXXXXX-1',
@@ -4760,7 +4760,7 @@ export const en = {
     toc: 'Contents',
     contactPrefix: 'If you have questions about the above, use',
     feedback: 'Feedback',
-    contactSuffix: 'to contact us, or email contact@cropcare.com.',
+    contactSuffix: 'to contact us, or email 2053588053@qq.com.',
     privacyTitle: 'Privacy Policy',
     termsTitle: 'Terms of Service',
     lastUpdated: 'Last updated: ',
@@ -4829,7 +4829,7 @@ export const en = {
       secIUpdateHeading: '9. Policy updates and contact',
       secIUpdateItems: [
         'Any change to this policy will be posted on this page with an updated date; significant changes will also be announced in the interface;',
-        'For privacy questions contact contact@cropcare.com, or use “Feedback” in the footer.',
+        'For privacy questions contact 2053588053@qq.com, or use “Feedback” in the footer.',
       ],
     },
     terms: {
@@ -4886,8 +4886,8 @@ export const en = {
       ],
       secHContactHeading: '8. Contact',
       secHContactItems: [
-        'Email: contact@cropcare.com',
-        'Phone: 400-123-4567 (Monday to Friday, 9:00–18:00)',
+        'Email: 2053588053@qq.com',
+        'Phone: 15977807530 (Monday to Friday, 9:00–18:00)',
         'Online: use “Feedback” in the footer — we review and reply to each item in the console.',
       ],
     },
@@ -5008,7 +5008,7 @@ export const en = {
         title: 'Account & profile',
         icon: 'fas fa-user-gear',
         items: [
-          { q: 'I forgot my password — what now?', a: 'The system currently has <strong>no self-service email reset</strong>. If you are signed in, change it under “Profile → Change password” (current password required). If you cannot sign in at all, contact an administrator through feedback or at contact@cropcare.com to have it reset.' },
+          { q: 'I forgot my password — what now?', a: 'The system currently has <strong>no self-service email reset</strong>. If you are signed in, change it under “Profile → Change password” (current password required). If you cannot sign in at all, contact an administrator through feedback or at 2053588053@qq.com to have it reset.' },
           { q: 'How do I change my avatar and details?', a: 'Open your profile page (your name at the top right) and click “Edit profile” to change your name, email and bio. Click “Upload avatar” below the avatar to replace it (JPG / PNG / WebP / GIF, ≤2 MB), or “Remove” to go back to an initial-letter avatar.' },
           { q: 'Why do two accounts in one browser replace each other?', a: 'Your sign-in is stored <strong>per tab</strong>: each tab keeps the account it signed in with (even after a refresh), but a newly opened tab inherits the most recent account. To use two accounts in one browser at the same time, use a <strong>private window</strong> or a second browser.' },
           { q: 'Why must I sign in again after changing my password?', a: 'For security, changing the password immediately invalidates previously issued tokens, so sessions on other devices stop working (the current page switches to the new token automatically and does not need a re-login).' },

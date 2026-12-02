@@ -11,7 +11,7 @@ import OfflineIndicator from '@/components/OfflineIndicator.vue';  // 第 50 批
 import AdminLayout from '@/components/AdminLayout.vue';
 import PwaUpdateBanner from '@/components/PwaUpdateBanner.vue';  // 第 242 批：SW 新版本提示  // 第 117 批：管理后台外壳（/admin/**）
 import { isNavActive as navIsActive } from '@/utils/navActive';
-import { FEATURE_FORUM } from '@/config/features';  // 第 498 批：备案期间关闭论坛  // 第 74 批：导航高亮判定
+import { FEATURE_FORUM, ICP_NUMBER, POLICE_NUMBER } from '@/config/features';  // 第 498 批：备案期间关闭论坛  // 第 74 批：导航高亮判定
 import { locale, useI18n } from '@/i18n';  // 第 77 批：Element Plus 语言包；第 81 批：导航文案
 
 /**
@@ -628,20 +628,9 @@ onUnmounted(() => {
             <span>{{ $t('home.heroTitle') }}</span>
           </div>
           <p>{{ $t('footer.intro') }}</p>
-          <div class="social-media-icons">
-            <button type="button" class="social-icon" :title="$t('app.wechat')" :aria-label="$t('app.wechat')">
-              <i class="fab fa-weixin"></i>
-            </button>
-            <button type="button" class="social-icon" :title="$t('app.weibo')" :aria-label="$t('app.weibo')">
-              <i class="fab fa-weibo"></i>
-            </button>
-            <button type="button" class="social-icon" title="GitHub" aria-label="GitHub">
-              <i class="fab fa-github"></i>
-            </button>
-            <button type="button" class="social-icon" title="QQ" aria-label="QQ">
-              <i class="fab fa-qq"></i>
-            </button>
-          </div>
+          <!-- 第 499 批：去掉微信/微博/GitHub/QQ 图标。
+               原因：图标点了没有任何目标（无公众号、无 QQ 群），备案审核也会质疑
+               "展示联系方式却不指向真实渠道"；联系方式统一放在「联系我们」一栏。 -->
         </div>
 
         <div class="footer-section">
@@ -669,8 +658,8 @@ onUnmounted(() => {
         <div class="footer-section">
           <h3>{{ $t('footer.contact') }}</h3>
           <ul>
-            <li><i class="fas fa-envelope"></i> contact@cropcare.com</li>
-            <li><i class="fas fa-phone"></i> 400-123-4567</li>
+            <li><i class="fas fa-envelope"></i> <a href="mailto:2053588053@qq.com">2053588053@qq.com</a></li>
+            <li><i class="fas fa-phone"></i> <a href="tel:+8615977807530">15977807530</a></li>
             <li><i class="fas fa-map-marker-alt"></i> {{ $t('footer.address') }}</li>
             <li><i class="fas fa-clock"></i> {{ $t('footer.workTime') }}</li>
           </ul>
@@ -701,11 +690,18 @@ onUnmounted(() => {
             <span class="divider">|</span>
             <RouterLink to="/privacy">{{ $t('footer.privacy') }}</RouterLink>
           </div>
-          <div class="beian">
+          <!-- 第 499 批：备案号按配置显示。没拿到号之前**整块不渲染** ——
+               原来写死的是 `京ICP备XXXXXXXX号-1` 占位串，挂着假号反而会被认为信息不实。
+               拿到后在 `frontend/.env.production` 写 VITE_ICP_NUMBER / VITE_POLICE_NUMBER。 -->
+          <div v-if="ICP_NUMBER || POLICE_NUMBER" class="beian">
             <!-- 备案号是国家监管信息，不做翻译 -->
-            <a href="https://beian.miit.gov.cn/" target="_blank">京ICP备XXXXXXXX号-1</a>
-            <span class="divider">|</span>
-            <a href="https://beian.mps.gov.cn/" target="_blank" rel="noopener noreferrer">京公网安备XXXXXXXX号</a>
+            <template v-if="ICP_NUMBER">
+              <a href="https://beian.miit.gov.cn/" target="_blank" rel="noopener noreferrer">{{ ICP_NUMBER }}</a>
+            </template>
+            <template v-if="ICP_NUMBER && POLICE_NUMBER"><span class="divider">|</span></template>
+            <template v-if="POLICE_NUMBER">
+              <a href="https://beian.mps.gov.cn/" target="_blank" rel="noopener noreferrer">{{ POLICE_NUMBER }}</a>
+            </template>
           </div>
         </div>
       </div>
@@ -1209,31 +1205,6 @@ onUnmounted(() => {
 .footer-section a:hover {
   color: #fff;
   padding-left: 4px;
-}
-
-.social-media-icons {
-  display: flex;
-  gap: 10px;
-}
-
-.social-icon {
-  width: 38px;
-  height: 38px;
-  display: grid;
-  place-items: center;
-  border-radius: 50%;
-  border: 1px solid rgba(255, 255, 255, 0.22);
-  background: rgba(255, 255, 255, 0.1);
-  color: rgba(255, 255, 255, 0.85);
-  font-size: 15px;
-  cursor: pointer;
-  transition: all var(--dur) var(--ease);
-}
-
-.social-icon:hover {
-  transform: translateY(-3px);
-  background: rgba(255, 255, 255, 0.2);
-  color: #fff;
 }
 
 .footer-bottom {

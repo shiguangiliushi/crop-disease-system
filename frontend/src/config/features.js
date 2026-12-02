@@ -22,3 +22,17 @@ const truthy = (raw) => String(raw ?? '').trim().toLowerCase() === 'true';
 
 /** 论坛（发帖 / 评论 / 版块 / 收藏 / 草稿）。备案期间为 false。 */
 export const FEATURE_FORUM = truthy(import.meta.env.VITE_FEATURE_FORUM);
+
+// ── 备案号（第 499 批）────────────────────────────────────────────────────
+// 只在**真正拿到备案号之后**才显示。仓库里原来写死的是 `京ICP备XXXXXXXX号-1`
+// 这种占位串 —— 备案没下来就挂着假号，比不挂更麻烦（审核会认为信息不实）。
+// 通过后在 `frontend/.env.production` 里写：
+//   VITE_ICP_NUMBER=粤ICP备2025xxxxxx号-1
+//   VITE_POLICE_NUMBER=粤公网安备4403xxxxxxxxx号
+const text = (raw) => String(raw ?? '').trim();
+
+/** ICP 备案号（如 `粤ICP备2025xxxxxx号-1`）；空串表示未配置，页脚不显示 */
+export const ICP_NUMBER = text(import.meta.env.VITE_ICP_NUMBER);
+
+/** 公安联网备案号（如 `粤公网安备4403xxxxxxxxx号`）；空串表示不显示 */
+export const POLICE_NUMBER = text(import.meta.env.VITE_POLICE_NUMBER);
