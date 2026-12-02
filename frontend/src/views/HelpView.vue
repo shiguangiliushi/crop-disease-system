@@ -79,6 +79,7 @@
 </template>
 
 <script>
+import { FEATURE_FORUM, FEATURE_NEWS } from '@/config/features';
 /**
  * 帮助中心（第 26 批新增；页脚的原「帮助中心」是一个 href="#" 的死链）
  *
@@ -106,7 +107,21 @@ export default {
     const activeGroup = ref('all');
 
     // 第 79 批：文案来自 i18n（原来是写死的中文常量）
-    const quickStart = computed(() => tl('help.quickStartSteps'));
+    /**
+ * 快速上手 4 步（第 519 批）
+ *
+ * 第 4 步原本固定指向 `/forum`。论坛按备案要求关闭后，该步点了会跳回首页 ——
+ * 属于"页面上摆着一个死入口"。这里按构建开关过滤：功能关闭时该步直接不显示。
+ */
+const quickStart = computed(() => {
+  const steps = tl('help.quickStartSteps');
+  return steps.filter((step) => {
+    const to = step?.to || '';
+    if (!FEATURE_FORUM && to.startsWith('/forum')) return false;
+    if (!FEATURE_NEWS && to.startsWith('/news')) return false;
+    return true;
+  });
+});
     const faqGroups = computed(() => tl('help.faqGroups'));
 
     const matchGroup = (group) => {

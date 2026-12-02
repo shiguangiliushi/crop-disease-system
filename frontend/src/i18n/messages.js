@@ -1261,20 +1261,22 @@ export const zhCN = {
       secACollectHeading: '一、我们收集哪些信息',
       secACollectParagraphs: ['只收集运行本系统所必需的信息：'],
       secACollectItems: [
-        '<strong>账号信息</strong>：用户名（必填）、密码（加密存储）、邮箱、姓氏与名字、个人简介、头像；以及角色、注册时间、最后登录时间。',
+        '<strong>账号信息</strong>：用户名（必填）、邮箱（必填，用于账号找回与安全通知）、密码（加密存储）、姓氏与名字、个人简介、头像；以及角色、注册时间、最后登录时间。',
         '<strong>识别数据</strong>：你上传的作物叶片图片、模型的识别结果与置信度、识别时间，以及系统生成的标注图片。',
         '<strong>识别结果反馈</strong>：当你点击"识别正确 / 不正确"时，会记录该次识别结果、置信度与你填写的补充说明。',
-        '<strong>论坛内容</strong>：你发布的帖子、评论与回复、点赞与收藏记录。',
-        '<strong>意见反馈</strong>：你提交的反馈类型、内容、可选图片，以及管理员回复。',
-        '<strong>运行日志</strong>：排查故障与安全防护所需的请求时间、访问路径与错误信息（日志文件按 10MB × 3 自动轮转）。',
+        '<strong>论坛内容</strong>（该功能开放时）：你发布的帖子、评论与回复、点赞与收藏记录。',
+        '<strong>认证与安全记录</strong>：注册、登录成功、登录失败、账号锁定、修改密码等事件的发生时间、来源 IP 地址、浏览器标识（User-Agent）与设备标识，用于账号安全与事后审计。'
+        ,'<strong>意见反馈</strong>：你提交的反馈类型、内容、可选图片，以及管理员回复。',
+        '<strong>网络访问日志</strong>：请求时间、访问路径、HTTP 状态码、来源 IP 与浏览器标识，用于安全防护与故障排查；按天轮转，<strong>留存不少于 180 天</strong>。',
       ],
       secBPurposeHeading: '二、这些信息用来做什么',
       secBPurposeItems: [
         '完成你请求的功能：识别病害、保存与展示识别记录、生成 PDF 报告；',
         '维持登录状态与账号安全（令牌校验、修改密码后使旧令牌失效）；',
-        '在论坛中展示你的帖子与评论，并显示作者与点赞者；',
+        '在论坛（该功能开放时）展示你的帖子与评论，并显示作者与点赞者；',
         '处理你提交的反馈与问题（管理员在后台查看并回复）；',
-        '统计病害分布等汇总信息（用于「病害统计概览」图表）。',
+        '统计病害分布等汇总信息（用于「病害统计概览」图表）；'
+        ,'进行账号安全审计：识别异常登录、暴力破解与账号盗用，并在必要时协助监管核查。',
       ],
       secCStorageHeading: '三、信息如何存储与保护',
       secCStorageItems: [
@@ -1282,7 +1284,8 @@ export const zhCN = {
         '头像、识别图片、反馈图片等文件保存在本系统自己的媒体目录中，不托管给第三方；',
         '登录身份保存在你浏览器的本地存储中（标签页内优先使用 sessionStorage），退出登录即清除；',
         '接口按身份隔离：普通用户只能读取自己的识别记录与反馈；管理员按管理需要访问，且操作留有日志；',
-        '本系统当前为单机部署（数据存于本机数据库文件），不接入第三方统计、广告或云端识别服务。',
+        '认证与安全记录、网络访问日志仅用于安全审计与合规留存，<strong>不用于画像或推送</strong>；'
+        ,'本系统当前为单机部署（数据存于本机数据库文件），不接入第三方统计、广告或云端识别服务。',
       ],
       secDShareHeading: '四、我们不会做什么',
       secDShareItems: [
@@ -1311,7 +1314,7 @@ export const zhCN = {
       secGRetentionHeading: '七、保存期限',
       secGRetentionParagraphs: [
         '账号信息与识别记录会一直保留，直到你主动删除或申请注销；注销申请有 15 天冷静期，冷静期结束后个人信息才会被清除，之后不可恢复。',
-        '运行日志按容量自动轮转覆盖，不会长期留存。',
+        '网络访问日志按天轮转并压缩归档，<strong>留存不少于 180 天</strong>；认证与安全记录（注册、登录、锁定等）随数据库长期保留，用于账号安全追溯。',
       ],
       secHMinorHeading: '八、未成年人',
       secHMinorParagraphs: [
@@ -1337,11 +1340,12 @@ export const zhCN = {
         '<strong>识别记录</strong>：保存历次识别结果，可下载 PDF 报告、按病害或日期筛选；',
         '<strong>行业动态</strong>：浏览农业政策、技术与市场资讯；',
         '<strong>论坛交流</strong>：发帖、评论、回复、点赞与收藏；',
-        '<strong>用户资料</strong>：维护个人资料、头像与密码。',
+        '<strong>用户资料</strong>：维护个人资料、头像与密码。'
+        ,'为符合监管与运营要求，<strong>互动类功能（论坛、资讯、在线咨询）可能阶段性关闭或调整</strong>，届时以页面实际提供的功能为准，已产生的数据不会因此删除。',
       ],
       secBAccountHeading: '二、账号注册与安全',
       secBAccountItems: [
-        '注册需提供用户名与密码，邮箱、姓名、个人简介、头像均为选填项；',
+        '注册需提供用户名、密码与<strong>邮箱（必填）</strong>；姓名、个人简介、头像为选填项。邮箱用于接收找回密码邮件与安全通知，请填写真实地址；',
         '请使用真实有效的邮箱，以便在你忘记密码或需要联系时能够找到你；',
         '账号仅供本人使用，请勿出租、出借或与他人共享；',
         '登录状态通过令牌（Token）维持；<strong>修改密码后，此前签发的旧令牌会立即失效</strong>，其它设备需要重新登录；',
@@ -1349,7 +1353,7 @@ export const zhCN = {
       ],
       secCContentHeading: '三、用户内容规范',
       secCContentParagraphs: [
-        '你在本系统发布的所有内容（识别图片、帖子、评论、反馈等）应当合法、真实、与农业主题相关。禁止发布：',
+        '你在本系统发布的所有内容（识别图片、反馈，以及论坛开放时的帖子与评论）应当合法、真实、与农业主题相关。禁止发布：',
       ],
       secCContentItems: [
         '违反法律法规、危害国家安全与社会公共利益的内容；',
@@ -1366,7 +1370,7 @@ export const zhCN = {
       ],
       secEIpHeading: '五、知识产权',
       secEIpItems: [
-        '本系统的界面、代码、病害百科资料与新闻内容的著作权归本系统所有；',
+        '本系统的界面、代码、病害百科资料与资讯内容的著作权归本系统所有；',
         '你对自己发布的帖子、评论、图片保留权利，同时授予本系统为展示与存储这些内容所必需的许可；',
         '转载请注明来源，不得将本系统内容用于商业用途。',
       ],
@@ -1447,8 +1451,8 @@ export const zhCN = {
   },
   help: {
     title: '帮助中心',
-    subtitle: '从识别到论坛，常见问题都能在这里找到答案',
-    searchPlaceholder: '搜索问题，例如：图片大小、草稿、找回密码、收藏',
+    subtitle: '从识别、百科到账号与反馈，常见问题都能在这里找到答案',
+    searchPlaceholder: '搜索问题，例如：图片大小、找回密码、PDF 报告、注销账号',
     quickStart: '快速上手',
     faq: '常见问题',
     all: '全部',
@@ -1475,7 +1479,7 @@ export const zhCN = {
         icon: 'fas fa-microscope',
         items: [
           { q: '上传图片有什么要求？', a: '支持常见的图片格式，建议使用<strong>单张叶片的清晰特写</strong>（病虫害部位尽量占画面主体），光线均匀、避免强烈反光。图片过大或过于模糊都会影响识别准确度，单张图片建议控制在 5MB 以内。' },
-          { q: '识别结果不准怎么办？', a: '识别结果由模型给出，<strong>仅供参考</strong>。你可以在结果卡片上点击「识别正确 / 不正确」提交反馈，帮助我们发现误判；同时建议到「病害百科」对照症状描述，或到论坛发帖请教。实际防治请以当地植保部门意见和农药标签为准。' },
+          { q: '识别结果不准怎么办？', a: '识别结果由模型给出，<strong>仅供参考</strong>。你可以在结果卡片上点击「识别正确 / 不正确」提交反馈，帮助我们发现误判；同时建议到「病害百科」对照症状描述，或到「AI 问答」描述症状获取参考建议。实际防治请以当地植保部门意见和农药标签为准。' },
           { q: '置信度是什么意思？', a: '置信度是模型对该结果的把握程度。数值偏低时说明模型也不确定，请结合症状自行复核，不要仅凭结果用药。' },
           { q: '识别失败 / 一直转圈怎么办？', a: '先确认<strong>已登录</strong>（识别接口需要登录）以及网络正常；再检查图片是否过大或格式异常。若持续失败，请到「意见反馈」提交问题并附上截图。' },
         ],
@@ -1496,6 +1500,7 @@ export const zhCN = {
         title: '论坛交流',
         icon: 'fas fa-comments',
         items: [
+          { q: '为什么「论坛交流」打不开？', a: '为配合网站备案与内容审核要求，论坛、资讯与在线咨询<strong>暂时关闭</strong>，页面会跳回首页；<strong>已有数据不会删除</strong>，审核通过后会重新开放。期间可在「AI 问答」提问，或通过意见反馈联系我们。' },
           { q: '怎么发帖、评论和回复？', a: '在「论坛交流」页点「发表新帖」选择版块并填写标题内容；在帖子详情页底部写评论即可，评论旁边有「回复」按钮可以对某条评论回复（会显示回复给谁）。' },
           { q: '我把草稿保存了，去哪里找？', a: '草稿<strong>只有作者本人可见</strong>：在对应版块的帖子列表里，你的草稿会带一个「草稿」角标，点进去还能继续编辑或发布；其他用户看不到。编辑页每 30 秒会自动保存一次草稿。' },
           { q: '点赞和收藏有什么区别？', a: '点赞是对内容的认可（会累计到作者获赞数），收藏是把帖子存进自己的清单方便回看。收藏的帖子可以在「论坛交流」页右上角的<strong>「我的收藏」</strong>里找到，也可以在那里取消收藏。' },
@@ -1508,7 +1513,7 @@ export const zhCN = {
         title: '账号与资料',
         icon: 'fas fa-user-gear',
         items: [
-          { q: '忘记密码了怎么办？', a: '本系统目前<strong>没有自助找回密码</strong>的邮件流程。已登录时可在「用户资料 → 修改密码」中修改（需输入当前密码）；完全无法登录时，请通过意见反馈或邮件 2053588053@qq.com 联系管理员协助重置。' },
+          { q: '忘记密码了怎么办？', a: '可用<strong>自助找回</strong>：在登录页点「忘记密码」→ 输入用户名或注册邮箱 → 系统向该邮箱发送重置链接（有效期 2 小时，1 分钟内只能申请一次）。已登录时也可在「用户资料 → 修改密码」中直接修改（需输入当前密码）。若没收到邮件，请检查垃圾邮件箱、确认注册时填写的邮箱，或通过意见反馈 / 邮件 2053588053@qq.com 联系管理员。' },
           { q: '怎么修改头像和资料？', a: '进入自己的用户资料页（右上角昵称），点「编辑资料」可修改姓名、邮箱与简介；点头像下方的「上传头像」可更换（JPG / PNG / WebP / GIF，≤2MB），点「移除」恢复为首字母头像。' },
           { q: '为什么同一浏览器里两个账号会互相顶掉？', a: '登录身份是按<strong>标签页</strong>保存的：每个标签页保持自己登录的账号（刷新也不会变），但新开的标签页会沿用“最近一次登录的账号”。要在同一浏览器里同时用两个账号，请用<strong>无痕窗口</strong>或另一个浏览器。' },
           { q: '修改密码后为什么要重新登录？', a: '出于安全考虑，修改密码会立即作废此前签发的登录令牌，其它设备上的登录会失效（当前页面会自动换用新令牌，无需重新登录）。' },
@@ -1519,6 +1524,7 @@ export const zhCN = {
         title: '行业动态与反馈',
         icon: 'fas fa-newspaper',
         items: [
+          { q: '「行业动态」现在为什么看不到内容？', a: '资讯模块正<strong>暂时关闭</strong>以配合备案审核，访问会跳回首页；已发布的文章仍保存在系统内，开放后即可恢复浏览。' },
           { q: '新闻下架后为什么我还能看到？', a: '管理员<strong>下架</strong>（或仍有同标题的另一条记录处于已发布状态）后，普通用户将看不到该新闻；而管理员自己在浏览时会看到带「未发布」角标的草稿，便于预览。若你以普通账号仍能看到已下架的新闻，请提交反馈。' },
           { q: '我提交的意见反馈在哪看回复？', a: '在页脚「意见反馈」页面提交后，下方会列出你提交过的反馈及其<strong>处理状态</strong>（待处理 / 处理中 / 已处理）和管理员回复。你只能看到自己的反馈，也可以撤回自己提交的反馈。' },
           { q: '反馈多久会有回复？', a: '管理员会在后台逐条处理（工作时间通常 1-2 个工作日）。反馈内容请尽量写清：在哪个页面、做了什么操作、期望结果与实际结果。' },
@@ -4913,20 +4919,22 @@ export const en = {
       secACollectHeading: '1. What information we collect',
       secACollectParagraphs: ['We only collect what is necessary to run this system:'],
       secACollectItems: [
-        '<strong>Account information</strong>: username (required), password (stored hashed), email, first and last name, bio, avatar, plus role, registration time and last login time.',
+        '<strong>Account information</strong>: username (required), email (required — used for account recovery and security notices), password (stored hashed), first and last name, bio, avatar, plus role, registration time and last login time.',
         '<strong>Diagnosis data</strong>: the crop leaf images you upload, the model result and confidence, the diagnosis time, and the annotated image the system generates.',
         '<strong>Diagnosis feedback</strong>: when you tap “correct / incorrect”, we record that result, its confidence and any note you add.',
-        '<strong>Forum content</strong>: posts, comments and replies you publish, plus likes and favourites.',
-        '<strong>Feedback</strong>: the category, content and optional image you submit, and the administrator reply.',
-        '<strong>Runtime logs</strong>: request time, path and error details needed for troubleshooting and security (log files rotate automatically at 10MB × 3).',
+        '<strong>Forum content</strong> (when the feature is open): posts, comments and replies you publish, plus likes and favourites.',
+        '<strong>Authentication and security records</strong>: the time, source IP address, browser identifier (User-Agent) and device identifier of registration, successful and failed sign-ins, account lockouts and password changes, used for account security and later audit.'
+        ,'<strong>Feedback</strong>: the category, content and optional image you submit, and the administrator reply.',
+        '<strong>Network access logs</strong>: request time, path, HTTP status, source IP and browser identifier, used for security and troubleshooting; rotated daily and <strong>kept for at least 180 days</strong>.',
       ],
       secBPurposeHeading: '2. What the information is used for',
       secBPurposeItems: [
         'Delivering the features you ask for: diagnosing disease, storing and showing diagnosis records, and generating PDF reports;',
         'Keeping you signed in and your account safe (token validation; changing your password invalidates old tokens);',
-        'Showing your posts and comments in the forum, together with their author and likers;',
+        'Showing your posts and comments in the forum (when open), together with their author and likers;',
         'Handling the feedback and questions you submit (administrators review and reply in the console);',
-        'Producing aggregate statistics such as disease distribution (used by the disease statistics charts).',
+        'Producing aggregate statistics such as disease distribution (used by the disease statistics charts);'
+        ,'performing account security audits: detecting abnormal sign-ins, brute-force attempts and account takeover, and assisting regulators where required.',
       ],
       secCStorageHeading: '3. How information is stored and protected',
       secCStorageItems: [
@@ -4934,7 +4942,8 @@ export const en = {
         'Avatars, diagnosis images and feedback images live in this system’s own media directory and are not hosted by a third party;',
         'Your sign-in identity is kept in your browser’s local storage (sessionStorage is preferred within a tab) and cleared when you sign out;',
         'APIs are isolated by identity: regular users can only read their own diagnosis records and feedback; administrators access what their duties require and their actions are logged;',
-        'The system currently runs standalone (data lives in a local database file) and uses no third-party analytics, advertising or cloud recognition service.',
+        'Authentication/security records and network access logs are used only for security audit and compliance retention — <strong>never for profiling or marketing</strong>;'
+        ,'The system currently runs standalone (data lives in a local database file) and uses no third-party analytics, advertising or cloud recognition service.',
       ],
       secDShareHeading: '4. What we will not do',
       secDShareItems: [
@@ -4963,7 +4972,7 @@ export const en = {
       secGRetentionHeading: '7. Retention period',
       secGRetentionParagraphs: [
         'Account information and diagnosis records are kept until you delete them or request account deletion; the request has a 15-day cooling-off period, after which personal data is erased and cannot be restored.',
-        'Runtime logs rotate automatically by size and are not retained long term.',
+        'Network access logs are rotated daily, compressed and <strong>kept for at least 180 days</strong>; authentication and security records (registration, sign-in, lockouts) are retained with the database for account-security tracing.',
       ],
       secHMinorHeading: '8. Minors',
       secHMinorParagraphs: [
@@ -4989,11 +4998,12 @@ export const en = {
         '<strong>Diagnosis records</strong>: keep every past result, download PDF reports, and filter by disease or date;',
         '<strong>Industry news</strong>: browse agricultural policy, technology and market updates;',
         '<strong>Forum</strong>: post, comment, reply, like and favourite;',
-        '<strong>Profile</strong>: maintain your details, avatar and password.',
+        '<strong>Profile</strong>: maintain your details, avatar and password.'
+        ,'To comply with regulatory and operational requirements, <strong>interactive features (forum, news, online consultation) may be temporarily closed or adjusted</strong>; what the pages actually offer prevails, and existing data is not deleted because of it.',
       ],
       secBAccountHeading: '2. Registration and account security',
       secBAccountItems: [
-        'Registration requires a username and password; email, name, bio and avatar are optional;',
+        'Registration requires a username, password and <strong>email (required)</strong>; name, bio and avatar are optional. The email is used for password-reset mail and security notices — please give a real address;',
         'Please use a real, working email so we can reach you if you forget your password;',
         'Your account is for your own use — do not rent, lend or share it;',
         'Sign-in is maintained by a token; <strong>after you change your password, previously issued tokens stop working immediately</strong> and other devices must sign in again;',
@@ -5001,7 +5011,7 @@ export const en = {
       ],
       secCContentHeading: '3. Content rules',
       secCContentParagraphs: [
-        'Everything you publish here (diagnosis images, posts, comments, feedback and so on) must be lawful, truthful and related to agriculture. The following are prohibited:',
+        'Everything you publish here (diagnosis images, feedback, and posts or comments while the forum is open) must be lawful, truthful and related to agriculture. The following are prohibited:',
       ],
       secCContentItems: [
         'Content that breaks the law or harms national security or the public interest;',
@@ -5098,8 +5108,8 @@ export const en = {
   },
   help: {
     title: 'Help Centre',
-    subtitle: 'From diagnosis to the forum — answers to common questions',
-    searchPlaceholder: 'Search, e.g. image size, drafts, password reset, favorites',
+    subtitle: 'From diagnosis and the wiki to accounts and feedback — answers to common questions live here',
+    searchPlaceholder: 'Search, e.g. image size, forgot password, PDF report, delete account',
     quickStart: 'Getting started',
     faq: 'FAQ',
     all: 'All',
@@ -5123,7 +5133,7 @@ export const en = {
         icon: 'fas fa-microscope',
         items: [
           { q: 'What are the requirements for an image?', a: 'Common image formats are supported. A <strong>clear close-up of a single leaf</strong> works best (let the affected area fill most of the frame), with even lighting and no strong glare. Very large or very blurry images reduce accuracy — keep each image under 5 MB.' },
-          { q: 'What if the result is wrong?', a: 'Results come from a model and are <strong>for reference only</strong>. You can click “correct / incorrect” on the result card to send feedback and help us find mistakes. We also suggest comparing the symptoms in the disease wiki, or asking in the forum. For actual treatment, follow your local plant protection service and the pesticide label.' },
+          { q: 'What if the result is wrong?', a: 'Results come from a model and are <strong>for reference only</strong>. You can click “correct / incorrect” on the result card to send feedback and help us find mistakes. We also suggest comparing the symptoms in the disease wiki, or describing them to the AI assistant for reference. For actual treatment, follow your local plant protection service and the pesticide label.' },
           { q: 'What does confidence mean?', a: 'Confidence is how sure the model is about the result. A low value means the model is unsure too — check the symptoms yourself and do not spray based on the result alone.' },
           { q: 'Diagnosis failed or spins forever?', a: 'First make sure you are <strong>signed in</strong> (diagnosis requires an account) and that your connection is working; then check whether the image is too large or in an unusual format. If it keeps failing, report it under Feedback with a screenshot.' },
         ],
@@ -5144,6 +5154,7 @@ export const en = {
         title: 'Forum',
         icon: 'fas fa-comments',
         items: [
+          { q: 'Why is the forum unavailable?', a: 'The forum, news and online consultation are <strong>temporarily closed</strong> to comply with site-filing and content-review requirements — those pages return to the home page. <strong>Existing data is not deleted</strong> and everything reopens after the review passes. Meanwhile you can ask in “AI Q&A” or reach us through Feedback.' },
           { q: 'How do I post, comment and reply?', a: 'On the forum page click “New post”, choose a board and fill in the title and content. To comment, write at the bottom of a post page; the “Reply” button next to a comment replies to that comment (the reply shows who it answers).' },
           { q: 'I saved a draft — where is it?', a: 'Drafts are <strong>visible only to their author</strong>: in the board’s post list your draft carries a “Draft” badge and you can open it to keep editing or publish it. Other users cannot see it. The editor auto-saves a draft every 30 seconds.' },
           { q: 'What is the difference between liking and bookmarking?', a: 'A like endorses the content (and counts towards the author’s likes). A bookmark saves the post to your own list for later. Bookmarked posts are under <strong>“My favorites”</strong> at the top right of the forum page, where you can also remove the bookmark.' },
@@ -5156,7 +5167,7 @@ export const en = {
         title: 'Account & profile',
         icon: 'fas fa-user-gear',
         items: [
-          { q: 'I forgot my password — what now?', a: 'The system currently has <strong>no self-service email reset</strong>. If you are signed in, change it under “Profile → Change password” (current password required). If you cannot sign in at all, contact an administrator through feedback or at 2053588053@qq.com to have it reset.' },
+          { q: 'I forgot my password — what now?', a: 'Use <strong>self-service reset</strong>: on the sign-in page click “Forgot password”, enter your username or registered email, and the system mails a reset link (valid for 2 hours, one request per minute). While signed in you can also change it under “Profile → Change password” (current password required). If you cannot sign in at all, contact an administrator through feedback or at 2053588053@qq.com to have it reset.' },
           { q: 'How do I change my avatar and details?', a: 'Open your profile page (your name at the top right) and click “Edit profile” to change your name, email and bio. Click “Upload avatar” below the avatar to replace it (JPG / PNG / WebP / GIF, ≤2 MB), or “Remove” to go back to an initial-letter avatar.' },
           { q: 'Why do two accounts in one browser replace each other?', a: 'Your sign-in is stored <strong>per tab</strong>: each tab keeps the account it signed in with (even after a refresh), but a newly opened tab inherits the most recent account. To use two accounts in one browser at the same time, use a <strong>private window</strong> or a second browser.' },
           { q: 'Why must I sign in again after changing my password?', a: 'For security, changing the password immediately invalidates previously issued tokens, so sessions on other devices stop working (the current page switches to the new token automatically and does not need a re-login).' },
@@ -5167,6 +5178,7 @@ export const en = {
         title: 'News & feedback',
         icon: 'fas fa-newspaper',
         items: [
+          { q: 'Why can’t I see any news now?', a: 'The news module is <strong>temporarily closed</strong> for the filing review; visiting it returns you to the home page. Published articles are still stored and will be visible again once it reopens.' },
           { q: 'Why can I still see an unpublished news item?', a: 'Once an administrator <strong>unpublishes</strong> it (or another record with the same title is still published), regular users no longer see it. Administrators themselves see drafts with an “unpublished” badge for preview. If you can still see an unpublished item with a regular account, please report it.' },
           { q: 'Where do I see replies to my feedback?', a: 'After submitting on the Feedback page, the list below shows your feedback with its <strong>status</strong> (pending / in progress / resolved) and the administrator’s reply. You only see your own feedback, and you can withdraw what you submitted.' },
           { q: 'How long until feedback gets a reply?', a: 'Administrators handle items one by one (usually within 1–2 working days). Please state which page you were on, what you did, and what you expected versus what happened.' },
