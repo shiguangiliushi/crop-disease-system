@@ -177,6 +177,7 @@ export const zhCN = {
   },
   common: {
     refresh: '刷新',
+    emailCopied: '邮箱已复制：{email}，请到邮箱客户端粘贴发送',
     loading: '加载中...',
     // 第 83 批：脚本层仍写死中文的零散文案（下拉/占位/错误里的字段名/无标题兜底）
     untitled: '无标题',
@@ -1462,7 +1463,6 @@ export const zhCN = {
     noAnswerDesc: '把你的问题或建议提交给我们，管理员会在后台逐条处理并回复。',
     goFeedback: '去意见反馈',
     emailUs: '邮件联系',
-    emailCopied: '邮箱已复制：{email}，请到邮箱客户端粘贴发送',
     // 第 79 批：帮助中心的正文（快速上手 + FAQ）原来**写死在 HelpView.vue 的 script 里**，
     // 只有中文、且该组件没有把 t 交给模板（页面渲染直接报错）。
     // 这里改成 i18n 数据（`tl()` 取数组），中英各一份。
@@ -3915,6 +3915,7 @@ export const en = {
   },
   common: {
     refresh: 'Refresh',
+    emailCopied: 'Email copied: {email} — paste it into your mail client',
     loading: 'Loading...',
     // 第 83 批
     untitled: 'Untitled',
@@ -5121,7 +5122,6 @@ export const en = {
     noAnswerDesc: 'Send us your question or suggestion; an administrator reviews and replies to each one.',
     goFeedback: 'Send feedback',
     emailUs: 'Email us',
-    emailCopied: 'Email copied: {email} — paste it into your mail client',
     // 第 79 批：帮助中心正文（原为 HelpView.vue 里写死的中文）。
     // 数组键与标题键分开（`help.quickStart` 是标题文案）。
     quickStartSteps: [

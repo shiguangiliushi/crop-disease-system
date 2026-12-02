@@ -6,6 +6,8 @@ import zhCn from 'element-plus/es/locale/lang/zh-cn';
 import enUs from 'element-plus/es/locale/lang/en';
 import NotificationBell from '@/components/NotificationBell.vue';  // 第 37 批：通知铃铛
 import MessageEntry from '@/components/MessageEntry.vue';  // 第 42 批：私信入口
+import { ElMessage } from 'element-plus';
+import { CONTACT_EMAIL, copyText } from '@/utils/contact';
 import LanguageSwitcher from '@/components/LanguageSwitcher.vue';  // 第 48 批：语言切换
 import OfflineIndicator from '@/components/OfflineIndicator.vue';  // 第 50 批：离线状态
 import AdminLayout from '@/components/AdminLayout.vue';
@@ -52,6 +54,23 @@ const router = useRouter();
  *       页脚等有空间的地方继续用 `nav.*`。中英各一套，保证布局一致。
  * ========================================================================== */
 const { t } = useI18n();
+
+/**
+ * 点击邮箱 → 复制到剪贴板并提示（第 524 批）
+ *
+ * 页脚/关于页原本是 `mailto:` 链接：没配邮件客户端的电脑上点击毫无反应，
+ * 用户会以为"点不了"。复制成功后仍然尝试唤起客户端，失败也不影响复制。
+ */
+const copyContactEmail = async () => {
+  const copied = await copyText(CONTACT_EMAIL);
+  if (copied) {
+    ElMessage.success(t('common.emailCopied', { email: CONTACT_EMAIL }));
+  } else {
+    ElMessage.info(CONTACT_EMAIL);
+  }
+  window.location.href = `mailto:${CONTACT_EMAIL}`;
+};
+
 
 //: 导航分组（组间画一条竖线；分组只影响视觉，入口全部保留）
 const NAV_GROUPS = [
@@ -669,7 +688,13 @@ onUnmounted(() => {
         <div class="footer-section">
           <h3>{{ $t('footer.contact') }}</h3>
           <ul>
-            <li><i class="fas fa-envelope"></i> <a href="mailto:2053588053@qq.com">2053588053@qq.com</a></li>
+            <!-- 524 批：mailto 在没配邮件客户端的电脑上静默失败，改为"点击复制 + 提示" -->
+          <li>
+            <i class="fas fa-envelope"></i>
+            <a href="mailto:2053588053@qq.com" class="contact-email" @click.prevent="copyContactEmail">
+              {{ CONTACT_EMAIL }}
+            </a>
+          </li>
             <li><i class="fas fa-phone"></i> <a href="tel:+8615977807530">15977807530</a></li>
             <li><i class="fas fa-map-marker-alt"></i> {{ $t('footer.address') }}</li>
             <li><i class="fas fa-clock"></i> {{ $t('footer.workTime') }}</li>
@@ -1440,5 +1465,19 @@ onUnmounted(() => {
   .footer-brand p {
     max-width: none;
   }
+}
+
+/* 524 批：页脚邮箱可点击复制 */
+.contact-email {
+  cursor: pointer;
+  color: inherit;
+  text-decoration: none;
+  border-bottom: 1px dashed rgba(255, 255, 255, .45);
+  transition: border-color .15s, color .15s;
+}
+
+.contact-email:hover {
+  color: #fff;
+  border-bottom-color: #fff;
 }
 </style>

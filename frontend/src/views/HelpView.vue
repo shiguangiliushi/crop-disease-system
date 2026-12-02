@@ -100,6 +100,7 @@ import { FEATURE_FORUM, FEATURE_NEWS } from '@/config/features';
  */
 import { ref, computed } from 'vue';
 import { ElMessage } from 'element-plus';
+import { CONTACT_EMAIL, copyText } from '@/utils/contact';
 import { useI18n } from '@/i18n';  // 第 79 批
 import BackButton from '@/components/BackButton.vue';  // 第 87 批：返回按钮
 
@@ -144,44 +145,19 @@ const filterFaqItems = (group) => {
   return items;
 };
 
-/** 联系邮箱（与页脚、关于页保持一致） */
-const CONTACT_EMAIL = '2053588053@qq.com';
-
 /**
- * 「邮件联系」的点击处理（第 523 批）
+ * 「邮件联系」的点击处理（第 523 批，524 批改用公共 util）
  *
- * 为什么不直接用 `<a href="mailto:">`：Windows 上没配默认邮件客户端时，
- * 浏览器点击 mailto 是**静默失败**的（不报错、不弹窗），用户以为按钮坏了。
- * 这里先复制到剪贴板并给提示，保证"点了必有反馈"；随后再尝试唤起客户端。
+ * 不直接用 `mailto:`：Windows 上没有默认邮件客户端时点击是**静默失败**的。
+ * 这里先复制并提示，保证"点了必有反馈"，再尝试唤起客户端。
  */
 const contactByEmail = async () => {
-  let copied = false;
-  try {
-    await navigator.clipboard.writeText(CONTACT_EMAIL);
-    copied = true;
-  } catch {
-    // 非 https / 无权限时 clipboard 不可用：退回到 textarea 方案
-    try {
-      const el = document.createElement('textarea');
-      el.value = CONTACT_EMAIL;
-      el.style.position = 'fixed';
-      el.style.opacity = '0';
-      document.body.appendChild(el);
-      el.select();
-      copied = document.execCommand('copy');
-      el.remove();
-    } catch {
-      copied = false;
-    }
-  }
-
+  const copied = await copyText(CONTACT_EMAIL);
   if (copied) {
-    ElMessage.success(t('help.emailCopied', { email: CONTACT_EMAIL }));
+    ElMessage.success(t('common.emailCopied', { email: CONTACT_EMAIL }));
   } else {
     ElMessage.info(CONTACT_EMAIL);
   }
-
-  // 再尝试唤起邮件客户端；没有默认客户端时这行不会有效果，但也不影响上面的提示
   window.location.href = `mailto:${CONTACT_EMAIL}`;
 };
 

@@ -65,7 +65,7 @@
                与页脚保持一致 —— 备案要求"页面上的联系方式真实可验证"。 -->
           <div class="contact-item">
             <strong>{{ t('about.contactEmail') }}</strong>
-            <a href="mailto:2053588053@qq.com">2053588053@qq.com</a>
+            <a href="mailto:2053588053@qq.com" @click.prevent="copyContactEmail">{{ CONTACT_EMAIL }}</a>
           </div>
           <div class="contact-item">
             <strong>{{ t('about.contactPhone') }}</strong>
@@ -116,8 +116,24 @@ import { computed } from 'vue';
 import PageExtras from '@/components/PageExtras.vue';
 // 第 53 批：多语言（t 取文案、tl 取列表型文案）
 import { useI18n } from '@/i18n';
+import { ElMessage } from 'element-plus';
+import { CONTACT_EMAIL, copyText } from '@/utils/contact';
 
 const { t, tl } = useI18n();
+
+/**
+ * 点击邮箱 → 复制到剪贴板并提示（第 524 批）
+ * 没配邮件客户端的电脑上 mailto 静默失败，复制保证"点了必有反馈"。
+ */
+const copyContactEmail = async () => {
+  const copied = await copyText(CONTACT_EMAIL);
+  if (copied) {
+    ElMessage.success(t('common.emailCopied', { email: CONTACT_EMAIL }));
+  } else {
+    ElMessage.info(CONTACT_EMAIL);
+  }
+  window.location.href = `mailto:${CONTACT_EMAIL}`;
+};
 
 // 底部"接下来去哪儿"：文案走 i18n，切语言时跟着变
 const nextItems = computed(() => [
