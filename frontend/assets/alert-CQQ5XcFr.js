@@ -1,2 +1,0 @@
-import{$ as e}from"./index-ReN7DHr-.js";function t(t={}){return e.get(`alerts/`,{params:t}).then(e=>e.data)}function n(){return e.post(`alerts/notify/`).then(e=>e.data)}export{t as b,n as c};
-//# sourceMappingURL=alert-CQQ5XcFr.js.map

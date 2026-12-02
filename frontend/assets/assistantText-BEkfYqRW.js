@@ -1,4 +1,0 @@
-function e(e){let t=String(e??``);if(!t)return[];let n=[],r=/\*\*([^*]+)\*\*/g,i=0,a=r.exec(t);for(;a!==null;)a.index>i&&n.push({bold:!1,text:t.slice(i,a.index)}),n.push({bold:!0,text:a[1]}),i=a.index+a[0].length,a=r.exec(t);return i<t.length&&n.push({bold:!1,text:t.slice(i)}),n}function t(t,n={}){let{preserveLineBreaks:r=!0}=n,i=String(t??``);if(!i.trim())return[];let a=[];for(let t of i.split(/\n\s*\n/)){let n=t.trim();if(n===``)continue;let i=r?n.split(`
-`):[n.replace(/\n+/g,` `)],o=[];i.forEach((t,n)=>{n>0&&o.push({bold:!1,text:`
-`}),o.push(...e(t))}),a.push(o)}return a}export{t as b};
-//# sourceMappingURL=assistantText-BEkfYqRW.js.map

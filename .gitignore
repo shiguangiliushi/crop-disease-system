@@ -120,3 +120,15 @@ backend/.git_*.py
 # nginx 手工改动前的本地备份（机器特定，不入库）
 deploy/nginx.conf.bak*
 deploy/nginx.conf.broken*
+
+# ── 防止把构建产物 / 误拷文件提交进来（第 508 批）──────────────��────────────
+# 起因：一次写错的 scp 把 dist\* 拷到了 frontend/ 根目录，随后被 `git add -A` 提交了
+# 245 个文件（assets/ 232 个、model/ 3 个、sw.js、favicon 等）。
+# 注意只屏蔽**根目录**这几项：`frontend/src/assets` 是源码，不能被忽略。
+/frontend/assets/
+/frontend/model/
+/frontend/sw.js
+/frontend/favicon.ico
+/frontend/icon-192.png
+/frontend/icon-512.png
+/frontend/manifest.webmanifest
