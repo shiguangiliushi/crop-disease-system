@@ -132,3 +132,8 @@ deploy/nginx.conf.broken*
 /frontend/icon-192.png
 /frontend/icon-512.png
 /frontend/manifest.webmanifest
+
+# 本机临时验证脚本（Playwright 一次性跑完即删）
+.v*.mjs
+patch_*.py
+ci-*.log
