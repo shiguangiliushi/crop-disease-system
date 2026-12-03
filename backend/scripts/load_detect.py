@@ -55,9 +55,9 @@ def make_sample_jpeg(width=800, height=600):
         buffer = io.BytesIO()
         img.save(buffer, format='JPEG', quality=85)
         return buffer.getvalue()
-    except ImportError:
+    except ImportError as exc:
         print('缺少 Pillow（pip install Pillow），无法生成样例图', file=sys.stderr)
-        raise SystemExit(2)
+        raise SystemExit(2) from exc
 
 
 def one_request(url, token, image_bytes, fields):
@@ -175,8 +175,9 @@ def main():
         for path in [p.strip() for p in args.get_endpoints.split(',') if p.strip()]:
             url = base + path
             with ThreadPoolExecutor(max_workers=args.concurrency) as pool:
+                # 显式默认参数绑定 url/tokens，避免闭包捕获循环变量（ruff B023）
                 results = list(pool.map(
-                    lambda index: one_get(url, tokens[index % len(tokens)]),
+                    lambda index, _url=url, _tokens=tokens: one_get(_url, _tokens[index % len(_tokens)]),
                     range(args.get_requests)))
             summary = summarize(f'GET {path}', results)
             report['runs'].append(summary)
@@ -197,7 +198,8 @@ def main():
         fields = {'crop_type': '', 'device': 'app'}
         with ThreadPoolExecutor(max_workers=args.concurrency) as pool:
             results = list(pool.map(
-                lambda index: one_request(url, tokens[index % len(tokens)], image_bytes, fields),
+                lambda index, _url=url, _tokens=tokens: one_request(
+                    _url, _tokens[index % len(_tokens)], image_bytes, fields),
                 range(args.requests)))
         summary = summarize(f'POST {args.detect_endpoint}', results)
         report['runs'].append(summary)

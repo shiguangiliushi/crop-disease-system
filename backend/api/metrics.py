@@ -191,7 +191,7 @@ def render_prometheus() -> str:
         '# TYPE app_http_errors_total counter',
     ]
     error_by_route = defaultdict(int)
-    for (method, route, code), count in requests_snapshot.items():
+    for (_method, route, code), count in requests_snapshot.items():
         if code >= 500:
             error_by_route[route] += count
     for route, count in sorted(error_by_route.items()):
