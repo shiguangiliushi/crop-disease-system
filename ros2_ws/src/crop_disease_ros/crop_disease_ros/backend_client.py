@@ -1,18 +1,8 @@
-"""把识别结果回传到 Django 后台（第 527 批）
+"""识别结果异步回传 Django（`POST /api/ros/detection/`）。
 
-为什么单独一个模块：这是**唯一**需要网络的部分。ROS 节点本身不关心 HTTP，
-推理与发布在主线程，上传在后台线程 + 本地队列，网络断了也不阻塞控制回路。
-
-设计要点：
-
-1. **有界队列 + 落盘补传**：田间断网很常见。上传失败的记录写进
-   `~/.cache/crop_disease_ros/queue.jsonl`，网络恢复后按时间顺序补传；
-   队列有上限（默认 500 条），超出丢最旧的 —— 不能因为补传把磁盘写满。
-2. **失败不影响主流程**：主线程只做 `put_nowait`，绝不等待网络。
-3. **幂等**：`captured_at` 会一并上传，补传的记录在后台仍显示**当时的采集时间**，
-   而不是补传时刻（否则历史记录的时间线会乱）。
-
-对应后端接口见 `backend/api/views_ros.py`（`POST /api/ros/detection/`）。
+主线程只 `put_nowait`，上传在后台线程。失败的记录落盘
+（`~/.cache/crop_disease_ros/queue.jsonl`，上限 500 条），网络恢复后按原采集时间
+补传 —— 断网不能阻塞机器人的控制回路。
 """
 
 import json
@@ -25,7 +15,7 @@ from datetime import datetime, timezone
 
 logger = logging.getLogger(__name__)
 
-#: 待上传队列上限（条）。超出丢最旧的，避免断网久了把内存吃光。
+#: 待上传队列上限；超出丢最旧的，避免断网久了把内存吃光。
 DEFAULT_QUEUE_LIMIT = 500
 
 

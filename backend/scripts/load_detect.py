@@ -1,31 +1,11 @@
-"""识别接口压测 / 性能基线（第 529 批）
+"""识别接口压测 / 性能基线（只用标准库）。
 
-    # 打本地开发服务器，5 并发 50 次
     python scripts/load_detect.py --base-url http://127.0.0.1:8000 \
-        --token <token> --concurrency 5 --requests 50
+        --tokens-file tokens.txt --concurrency 5 --requests 25
 
-    # 同时测"只读接口"（不消耗模型）与"识别接口"，结果写进 JSON
-    python scripts/load_detect.py --base-url https://www.shiguangiliushi.com \
-        --token <token> --concurrency 5 --requests 50 --json baseline.json
-
-## 为什么要有这个脚本
-
-"单机能不能扛住" 这个问题，**没有数字就只能靠感觉**。有了 P50/P95/错误率，
-架构取舍就能用数据说话：
-
-> "5 并发下识别接口 P95 = 1.9 s，错误率 0%；瓶颈在 CPU 推理（单张约 0.4 s），
->  不是数据库 —— 所以 SQLite 不是瓶颈，换 PG 也不会更快。"
-
-## 设计取舍
-
-- **只用标准库**（urllib + ThreadPoolExecutor）：压测脚本不该再引入 requests/httpx
-  这类依赖，部署机上不一定有；
-- **图片自动生成**：不依赖示例图存在，用 Pillow 合成一张 800×600 的噪声图
-  （噪声图的推理耗时与真实叶片图接近，因为都是整图前向）；
-- **不打印 token**：输出里只有耗时与状态码。
-
-⚠️ 不要对生产高并发压测：识别是 CPU 密集，5~10 并发已经能吃满小机器，
-打太高会真的影响线上用户。建议在低峰期、且只跑几十次。
+输出 P50/P90/P95/P99 与错误率。429（限流）单独统计，不计入失败 ——
+识别接口限流 10/min/人，单 token 压测必然撞上。
+首次请求含模型加载，会先串行预热一次再开始计时。
 """
 
 import argparse

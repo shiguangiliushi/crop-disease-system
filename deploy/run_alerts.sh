@@ -1,34 +1,21 @@
 #!/usr/bin/env bash
 # ============================================================================
-# 告警检查（第 530 批）—— 宿主机侧的一层"搬运"，让容器能读到 nginx 日志
+# 告警检查（宿主机侧）—— 把 nginx 日志搬进 backend 容器能读到的地方，再跑 check_alerts
 # ============================================================================
 #
-# ## 为什么需要这个脚本，而不是直接把命令写进 crontab
+# 为什么需要它：check_alerts 跑在 backend 容器里，但 nginx 访问日志在宿主机
+# `logs/nginx/access.log`，容器没挂载那个目录（也不该为此改 compose）。
+# 于是：先拷日志尾部到 backend/logs/（已挂载），再进容器执行。
 #
-# `check_alerts` 跑在 backend 容器里，但 nginx 的访问日志在**宿主机**的
-# `logs/nginx/access.log`，backend 容器没挂载那个目录（也不该为此改 compose ——
-# 那是 skip-worktree 的机器特定文件，改错一次就是 502/443 事故）。
+# 用法：
+#   ./deploy/run_alerts.sh              # 正式检查（超阈值发邮件，退出码 1）
+#   ./deploy/run_alerts.sh --dry-run    # 只看会不会触发
 #
-# 所以这个脚本做两件事：
-#   1. 把 nginx 日志**拷一份**到 backend 已挂载的 `backend/logs/` 下；
-#   2. 在容器里跑 `check_alerts` 指向那份拷贝。
+# cron：
+#   */10 * * * * /bin/bash /home/ubuntu/app/deploy/run_alerts.sh
 #
-# 代价是告警最多滞后"一个 cron 间隔"（10 分钟）—— 对"5xx 比例突然变高"这类
-# 信号完全够用；换来的是**零停机、不改配置、不动 nginx**。
-#
-# ## 用法
-#
-#   ./deploy/run_alerts.sh                 # 正式检查（超阈值会发邮件，退出码 1）
-#   ./deploy/run_alerts.sh --dry-run       # 只看会不会触发，不发邮件
-#   ./deploy/run_alerts.sh --error-rate 0.02   # 临时调阈值（参数透传给 check_alerts）
-#
-# ## cron（每 10 分钟）
-#
-#   */10 * * * * /home/ubuntu/app/deploy/run_alerts.sh >> /home/ubuntu/app/logs/alerts.log 2>&1
-#
-# ## 退出码
-#
-#   0 = 指标正常；1 = 触发告警；2 = 环境/依赖有问题（找不到 compose、容器没起等）
+# 退出码：0 正常 / 1 触发告警 / 2 环境问题（找不到日志、容器未起）
+# 日志由脚本自己写（logs/alerts.log，超 5MB 轮转），**不要**在 cron 里加重定向。
 # ============================================================================
 
 set -uo pipefail

@@ -1,29 +1,12 @@
-"""告警自检（第 529 批）
+"""告警自检：错误率、磁盘、登录失败、待处理反馈、DB 大小、证书到期。
 
-    # 手动跑一次（不发邮件，只看会不会触发）
-    python manage.py check_alerts --dry-run
+    python manage.py check_alerts --access-log /var/log/nginx/access.log --dry-run
 
-    # cron：每 10 分钟
-    */10 * * * * cd /app && python manage.py check_alerts --access-log /var/log/nginx/access.log
+超阈值汇总成一封邮件（发到 `settings.ALERT_EMAIL`），退出码 1；
+环境问题（找不到日志、容器未运行）退出 2。
 
-## 为什么这个命令**不读** `/api/metrics` 的内存计数
-
-`api/metrics.py` 里的计数器在**每个 gunicorn worker 的进程内存**里。
-`manage.py` 是另一个进程，读到的永远是 0（这是个很容易踩的坑：
-本地看着能报警，线上永远静默）。
-
-所以这里从**真实数据源**取信号：
-
-| 信号 | 来源 | 默认阈值 |
-|---|---|---|
-| 5xx 比例 | nginx access log 尾部 N 行 | > 5% |
-| 磁盘占用 | 媒体目录所在分区 | > 85% |
-| 登录失败 | `AuthEvent` 最近 10 分钟 | > 20 次 |
-| 待处理反馈积压 | `Feedback` status=pending | > 50 条 |
-| 数据目录大小 | SQLite 文件 | > 2 GB（提示该做归档） |
-
-全部达标才发一封邮件（**不逐条轰炸**），并打印明细；触发时退出码为 1，便于 cron
-用 `|| logger` 之类的组合再兜一层。
+信号全部取自**真实数据源**：nginx 日志、数据库、宿主机 openssl 传入的证书到期时间。
+不读 `/api/metrics` 的内存计数 —— 那是另一个进程，永远是 0。
 """
 
 import os

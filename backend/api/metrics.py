@@ -1,38 +1,11 @@
-"""
-轻量可观测性（第 529 批）：请求计数 + 耗时直方图，暴露成 Prometheus 文本格式
-============================================================================
+"""请求指标采集（Prometheus 文本格式，手写实现，不引 SDK）。
 
-## 为什么不用 prometheus_client
+按**路由模板**统计请求数、状态码与耗时分布，另暴露 DB 大小、磁盘占用、
+media 文件数、24h 识别数、5min 登录失败数。
 
-一个 `pip install prometheus_client` 就能解决，但本项目是**单机小站**：
-
-- 多一个依赖就多一处版本冲突（torch / numpy 已经把依赖树搞得很敏感）；
-- 需要的指标只有四种：请求数、错误数、耗时分布、几个环境量；
-- Prometheus 的文本格式**简单到可以手写**（`# HELP` / `# TYPE` / `指标{标签} 值`）。
-
-所以这里手写一个线程安全的计数器 + 直方图，输出标准 exposition 格式，
-Prometheus / VictoriaMetrics / Grafana Agent 都能直接抓。
-
-## 数据在哪、能活多久
-
-**在进程内存里**，进程重启就清零 —— 这对 counters 是标准行为（Prometheus 用
-`rate()` / `increase()` 自动处理重启跳变），不要试图持久化它。
-
-⚠️ 由此带来一个限制：`manage.py check_alerts` 这类**另一个进程**看不到这些计数。
-所以告警命令不读这里的内存指标，它自己从 nginx 访问日志与数据库算（见该命令文档）。
-
-## 采集哪些
-
-| 指标 | 说明 |
-|---|---|
-| `app_http_requests_total{method,route,status}` | 按路由模板统计（不是原始 URL，避免高基数） |
-| `app_http_request_duration_seconds{route,le}` | 耗时直方图（.05/.1/.25/.5/1/2.5/5/10/+Inf） |
-| `app_http_errors_total{route}` | 5xx 单独计（告警最关心的量） |
-| `app_db_size_bytes` | 数据库文件大小（SQLite 才有；其它后端为 0） |
-| `app_disk_free_bytes` / `app_disk_used_ratio` | 媒体目录所在磁盘 |
-| `app_media_files_total` | media 下文件数（异常增长通常是"删记录没删图"） |
-| `app_auth_failures_5m` | 最近 5 分钟登录失败数（暴力破解信号） |
-| `app_detections_24h` | 最近 24 小时识别次数（业务量） |
+计数器在进程内存里（重启清零，Prometheus 用 rate() 自行处理），因此
+`manage.py` 这类**另一个进程读不到**它们 —— 告警命令改从 nginx 日志与
+数据库取信号，见 `check_alerts`。
 """
 
 import os
@@ -40,10 +13,10 @@ import threading
 import time
 from collections import defaultdict
 
-#: 直方图分桶（秒）。覆盖"接口快"到"推理慢"的常见区间。
+#: 直方图分桶（秒），覆盖"接口快"到"推理慢"。
 DURATION_BUCKETS = (0.05, 0.1, 0.25, 0.5, 1.0, 2.5, 5.0, 10.0)
 
-#: 进程启动时刻（Prometheus 的 up 时间靠它算）
+#: 进程启动时刻（算 up 时间用）
 PROCESS_START = time.time()
 
 _lock = threading.Lock()
@@ -56,10 +29,9 @@ _duration_total = defaultdict(int)
 
 
 def _route_of(request):
-    """取**路由模板**（如 `/api/pests/<str:english_identifier>/`）而不是完整 URL。
+    """取**路由模板**（如 `/api/pests/<str:x>/`），不用完整 URL。
 
-    为什么：完整 URL 里有 ID、中文名、搜索词，基数无穷大 —— 那是 Prometheus 的
-    反模式（时间序列爆炸）。路由模板只有几十个，足够定位问题。
+    完整 URL 带 ID / 搜索词，基数无穷大（Prometheus 反模式）；模板只有几十个。
     """
     match = getattr(request, 'resolver_match', None)
     if match is None:
