@@ -1,0 +1,22 @@
+import { chromium } from '@playwright/test';
+const UI = 'http://127.0.0.1:5173';
+const TOKEN = 'eb07db2dfc934e30855537fbbdd9b700001f4978';
+const USER = JSON.stringify({"id":1,"username":"admin","email":"admin@example.com","is_staff":true,"is_superuser":true,"avatar":null,"role":"ADMIN","capabilities":["CONTENT","USER_ADMIN","BROADCAST"],"content_modules":["review","forum","news","pests","feedback"],"is_guest":false});
+const browser = await chromium.launch({ channel: 'msedge' });
+const ctx = await browser.newContext({ viewport: { width: 1440, height: 950 } });
+await ctx.addInitScript(([t, u]) => {
+  window.sessionStorage.setItem('auth_token', t);
+  window.sessionStorage.setItem('user', u);
+}, [TOKEN, USER]);
+const page = await ctx.newPage();
+await page.goto(UI + '/detect', { waitUntil: 'networkidle' });
+await page.waitForTimeout(2500);
+const body = await page.locator('body').innerText();
+console.log('识别页含「仅供参考」:', /仅供参考/.test(body));
+const lines = body.split('\n').filter((l) => /仅供参考|植保站/.test(l));
+console.log('相关文案:', JSON.stringify(lines.slice(0, 3)));
+await page.goto(UI + '/history', { waitUntil: 'networkidle' });
+await page.waitForTimeout(2000);
+const h = await page.locator('body').innerText();
+console.log('历史页提示:', JSON.stringify(h.split('\n').filter((l) => /仅供参考/.test(l)).slice(0, 2)));
+await browser.close();

@@ -1,5 +1,7 @@
 # 智能农作物叶片病虫害识别系统
 
+[![CI](https://github.com/shiguangiliushi/crop-disease-system/actions/workflows/ci.yml/badge.svg)](https://github.com/shiguangiliushi/crop-disease-system/actions/workflows/ci.yml)
+
 上传叶片照片，得到**病害名称、置信度与防治建议**；配套病害百科、识别历史、预警、种植日历、
 智能问答、专家咨询、论坛，以及完整管理后台。
 

@@ -1,0 +1,150 @@
+# ============================================================================
+# CI（第 525 批）
+# ============================================================================
+# 为什么加这一条：
+#
+# 本项目原有的质量门禁都在**本机**跑 —— `npm run check`（6 项前端一致性检查）、
+# `manage.py test`（一千多个后端测试）、行尾与文档链接自检。问题是它们只在
+# "我记得跑" 的时候才跑，而且**换一台机器就不知道能不能过**（比如欧洲镜像装不上
+# torch、Node 版本不对、CRLF 混进来）。
+#
+# 这个 workflow 把同一套门禁搬到 GitHub 上，push / PR 自动跑一遍：
+#
+#   backend  —— Django check + 迁移一致性 + 全量测试 + 覆盖率门禁（fail_under=60）
+#   frontend —— eslint / i18n 三查 / 组件注册 / 文档标题 / vitest / 构建
+#   docs     —— 行尾必须 LF + 相对链接必须存在
+#
+# ## 两个刻意的取舍
+#
+# 1. **torch 用 CPU 轮子单独装**：`requirements.txt` 里的 torch 默认会拉 CUDA 版，
+#    解压后 2GB+，CI 上纯浪费。先按官方 CPU 索引装同版本，再装其余依赖，pip 会认到
+#    已满足的版本，不会重复下载。
+# 2. **用 `settings_test`**（`DJANGO_SETTINGS_MODULE=crop_disease_backend.settings_test`）：
+#    默认的 PBKDF2 密码哈希让每次 `create_user` 都真算 60 万次迭代，全量 1433 个用例
+#    要跑 40 分钟以上；换成 MD5 哈希后 **38 秒**跑完（实测），CI 才有意义。
+#    注意**不能**设 `AI_WARMUP_DISABLED=1` —— 有专门的用例断言"gunicorn 要预热、
+#    manage.py 不预热"，设了它这两个用例必然失败。
+# ============================================================================
+
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+# 同一个分支连续 push 时，取消上一次还在跑的任务（省 CI 分钟，也避免"旧提交红了"的误报）
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  backend:
+    name: 后端 · Django 检查 + 全量测试 + 覆盖率
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      # 测试专用设置：MD5 哈希 + locmem 缓存（见 backend/crop_disease_backend/settings_test.py）
+      # 不加这一行的后果：全量套件从 ~40 秒涨到 40 分钟以上（密码哈希吃掉了全部时间）
+      DJANGO_SETTINGS_MODULE: crop_disease_backend.settings_test
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 安装 Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: pip
+          cache-dependency-path: |
+            backend/requirements.txt
+            backend/requirements-dev.txt
+
+      - name: 安装依赖（torch 走 CPU 索引）
+        run: |
+          python -m pip install --upgrade pip
+          pip install torch==2.7.1 torchvision==0.22.1 --index-url https://download.pytorch.org/whl/cpu
+          pip install -r backend/requirements.txt
+          pip install -r backend/requirements-dev.txt
+
+      - name: Django 系统检查
+        working-directory: backend
+        run: python manage.py check
+
+      - name: 迁移文件是否漏提交
+        working-directory: backend
+        run: python manage.py makemigrations --check --dry-run
+
+      - name: 测试 + 覆盖率门禁
+        working-directory: backend
+        run: |
+          # ⚠️ 不能写 `manage.py test api`：那样 unittest 会把模块当成 `backend.api.*`
+          #    导入，Django 立刻报 "app_label isn't in INSTALLED_APPS"（本地实测 15 个
+          #    导入错误）。必须逐个列 `api.tests*` 模块 —— 这也是项目文档里的写法。
+          MODULES=$(python - <<'PY'
+          from pathlib import Path
+          print(' '.join(f'api.{p.stem}' for p in sorted(Path('api').glob('tests*.py'))))
+          PY
+          )
+          echo "测试模块：$MODULES"
+          coverage run --source=api manage.py test $MODULES --noinput
+          coverage report -m
+
+      - name: 失败时保留覆盖率数据
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage-backend
+          path: backend/.coverage
+          if-no-files-found: ignore
+
+  frontend:
+    name: 前端 · 规范 + i18n + 单元测试 + 构建
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 安装 Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: 安装依赖
+        working-directory: frontend
+        run: npm ci
+
+      - name: 规范 / i18n / 组件注册 / 文档标题
+        working-directory: frontend
+        run: npm run check
+
+      - name: 单元测试（vitest）
+        working-directory: frontend
+        run: npx vitest run
+
+      - name: 生产构建
+        working-directory: frontend
+        run: npm run build
+
+  docs:
+    name: 文档 · 行尾与相对链接
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 安装 Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: 全部文本文件必须是 LF
+        run: python docs/tools/check_line_endings.py
+
+      - name: 文档与 README 里的相对链接必须存在
+        run: python docs/tools/check_md_links.py
