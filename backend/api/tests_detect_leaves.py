@@ -88,6 +88,7 @@ class PredictLeavesTests(TestCase):
         image = Image.open(BytesIO(_jpeg_bytes()))
         self.assertEqual(self.service.predict_leaves(image), [])
 
+    @override_settings(LEAF_CLASSIFIER_ENABLED=True)
     def test_maps_boxes_to_crops_and_classifies(self):
         # 测试库是空的：先造一条词条，才能验证"identifier → 展示名"这一步
         PestInfo.objects.create(
@@ -116,6 +117,27 @@ class PredictLeavesTests(TestCase):
             self.assertGreaterEqual(y1, 0)
             self.assertLessEqual(x2, 320)
             self.assertLessEqual(y2, 240)
+
+    @override_settings(LEAF_CLASSIFIER_ENABLED=False)
+    def test_classifier_skipped_by_default(self):
+        """默认不跑 39 类分类器：实测它在裁图上 top-3 命中 0/8、置信度却到 0.95。"""
+        called = {'count': 0}
+
+        def _boom(*args, **kwargs):
+            called['count'] += 1
+            return {'status': 'success', 'identifier': 'x', 'confidence': 0.9}
+
+        AIService.detect_model = _FakeDetectModel(
+            _FakeBoxes([[10, 10, 100, 100]], [0.9], [0]))
+        AIService.predict = _boom
+        image = Image.open(BytesIO(_jpeg_bytes()))
+
+        leaves = self.service.predict_leaves(image)
+
+        self.assertEqual(len(leaves), 1)
+        self.assertEqual(called['count'], 0, '默认不应调用分类器')
+        self.assertEqual(leaves[0]['identifier'], '')
+        self.assertEqual(leaves[0]['detector_identifier'], 'leaf')
 
     def test_respects_max_leaves(self):
         AIService.detect_model = _FakeDetectModel(

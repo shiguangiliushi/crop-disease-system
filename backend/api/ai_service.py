@@ -334,18 +334,23 @@ class AIService:
             buffer.seek(0)
             buffer.name = 'leaf.jpg'
 
-            # 复用整图分类的同一套逻辑（名字映射、健康/无叶判定都在里面）
-            result = self.predict(buffer)
+            # 第 545 批：默认不再对裁图跑 39 类分类器（实测 top-3 命中 0/8，
+            # 且置信度很高）。检测器自己的类别才是可靠的逐叶标签。
+            if getattr(settings, 'LEAF_CLASSIFIER_ENABLED', False):
+                result = self.predict(buffer)
+            else:
+                result = {}
             identifier = result.get('identifier', '')
             # 分类模型只回 identifier，展示名在这里补（百科里查不到就留空）
             display_name = ''
-            try:
-                from .pest_lookup import find_pest_info
+            if identifier:
+                try:
+                    from .pest_lookup import find_pest_info
 
-                pest, _ = find_pest_info(identifier) if identifier else (None, '')
-                display_name = pest.name if pest else ''
-            except Exception:  # noqa: BLE001 —— 查名字失败不影响结果
-                display_name = ''
+                    pest, _ = find_pest_info(identifier)
+                    display_name = pest.name if pest else ''
+                except Exception:  # noqa: BLE001 —— 查名字失败不影响结果
+                    display_name = ''
             #: 检测器自己的类别（17 类）。**它才是逐叶结论的主标签**：
             #: 分类器在 PlantVillage 整图上训练，喂它裁出来的叶片特写属于分布外，
             #: 实测同一批 8 片叶分类器几乎全错、检测器全对（第 539 批）。

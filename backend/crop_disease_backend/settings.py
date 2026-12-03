@@ -963,6 +963,12 @@ DETECT_MODEL_CONF = float(os.environ.get('DJANGO_DETECT_MODEL_CONF', '0.35'))
 #: 单张图最多处理几片叶（每片都要跑一次分类模型，CPU 上约 0.4 s/片）
 DETECT_MAX_LEAVES = int(os.environ.get('DJANGO_DETECT_MAX_LEAVES', '8'))
 
+# 逐叶再跑 39 类分类器（默认关闭）。实测该分类器在"检测框裁出来的小叶片"上
+# top-3 命中 0/8，且置信度高达 0.8~0.95（分布外数据：它训练于整图 PlantVillage，
+# 叶片占满画面；裁图是几十像素的小块）。开着只会每片叶多花 0.4s 产出"自信的错答案"。
+# 等以后训练了"裁图分类器"再打开（届时把 DJANGO_LEAF_CLASSIFIER 设为 1）。
+LEAF_CLASSIFIER_ENABLED = os.environ.get('DJANGO_LEAF_CLASSIFIER', '0').lower() in ('1', 'true', 'yes')
+
 #: 前端地址 —— 重置邮件里的链接要指回前端页面
 FRONTEND_BASE_URL = os.environ.get('FRONTEND_BASE_URL', 'http://127.0.0.1:5173')
 #: 重置链接有效期（秒）；Django 默认 3 天，这里收窄到 1 小时

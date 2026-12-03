@@ -296,9 +296,10 @@
                 {{ leaf.detector_disease || leaf.detector_identifier || t('detect.leafUnknown') }}
                 <em>({{ Math.round((leaf.detector_confidence || 0) * 100) }}%)</em>
               </span>
-              <span class="leaf-sub">
+              <!-- 分类器默认关闭（裁图上 top-3 命中 0/8）；为空时整行不显示 -->
+              <span v-if="leaf.identifier || leaf.disease" class="leaf-sub">
                 {{ t('detect.leafClassifierSays') }}
-                <strong>{{ leaf.disease || leaf.identifier || '-' }}</strong>
+                <strong>{{ leaf.disease || leaf.identifier }}</strong>
                 <em>({{ Math.round((leaf.confidence || 0) * 100) }}%)</em>
               </span>
             </li>
