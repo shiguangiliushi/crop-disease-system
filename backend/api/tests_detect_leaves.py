@@ -8,8 +8,11 @@
 4. 裁剪边界：框贴边时不能越界，太小的框直接跳过。
 """
 
+import pathlib
+import tempfile
 from io import BytesIO
 from unittest.mock import patch
+from unittest import mock
 
 from django.contrib.auth import get_user_model
 from django.core.files.uploadedfile import SimpleUploadedFile
@@ -213,3 +216,73 @@ class DetectApiLeavesTests(TestCase):
 
         self.assertEqual(response.status_code, 200, '两段式炸了也要返回整图结论')
         self.assertEqual(response.data['data']['detection']['leaves'], [])
+
+
+class LazyDetectModelTests(TestCase):
+    """检测模型懒加载（第 537 批）
+
+    起因：生产上 API 返回 `leaves=0`，而同一份代码在新进程里 `leaves=8` ——
+    说明 gunicorn worker 里预热没把检测模型装上。与其依赖预热的时序，
+    改成"用到时确保加载"，并把状态暴露到 `/api/health/` 便于核对。
+    """
+
+    def setUp(self):
+        from api import ai_service
+
+        self.ai = ai_service
+        self._orig_detect = ai_service.AIService.detect_model
+        self._orig_failed = ai_service._DETECT_LOAD_FAILED
+        ai_service.AIService.detect_model = None
+        ai_service._DETECT_LOAD_FAILED = False
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        self.weight = pathlib.Path(self._tmp.name) / 'best.pt'
+        self.weight.write_bytes(b'fake-weights')
+
+    def tearDown(self):
+        self.ai.AIService.detect_model = self._orig_detect
+        self.ai._DETECT_LOAD_FAILED = self._orig_failed
+
+    def test_loads_once_with_configured_path(self):
+        fake_model = type('M', (), {'names': {0: 'leaf'}})()
+        with override_settings(DETECT_MODEL_PATH=str(self.weight)), \
+                mock.patch.object(self.ai, 'YOLO', return_value=fake_model) as yolo:
+            first = self.ai.AIService.ensure_detect_model()
+            second = self.ai.AIService.ensure_detect_model()
+
+        self.assertIs(first, fake_model)
+        self.assertIs(second, fake_model)
+        self.assertEqual(yolo.call_count, 1, '第二次调用不应重复加载')
+
+    def test_missing_file_fails_once(self):
+        with override_settings(DETECT_MODEL_PATH=str(self.weight) + '.nope'), \
+                mock.patch.object(self.ai, 'YOLO') as yolo:
+            self.assertIsNone(self.ai.AIService.ensure_detect_model())
+            self.assertIsNone(self.ai.AIService.ensure_detect_model())
+
+        self.assertEqual(yolo.call_count, 0, '文件不存在时不该调 YOLO')
+        self.assertTrue(self.ai._DETECT_LOAD_FAILED, '失败后应标记，避免每请求重试')
+
+    def test_load_error_marks_failed(self):
+        with override_settings(DETECT_MODEL_PATH=str(self.weight)), \
+                mock.patch.object(self.ai, 'YOLO', side_effect=RuntimeError('boom')):
+            self.assertIsNone(self.ai.AIService.ensure_detect_model())
+        self.assertTrue(self.ai._DETECT_LOAD_FAILED)
+
+    def test_no_path_is_noop(self):
+        with override_settings(DETECT_MODEL_PATH=''), \
+                mock.patch.object(self.ai, 'YOLO') as yolo:
+            self.assertIsNone(self.ai.AIService.ensure_detect_model())
+        self.assertEqual(yolo.call_count, 0)
+
+
+class HealthModelsTests(TestCase):
+    """`/api/health/` 暴露模型加载状态（第 537 批）"""
+
+    def test_health_reports_model_status(self):
+        response = APIClient().get('/api/health/')
+        self.assertEqual(response.status_code, 200)
+        models = response.data['checks'].get('models')
+        self.assertIsNotNone(models, '健康检查必须带 models 块')
+        for key in ('classifier_loaded', 'detector_configured', 'detector_loaded', 'detector_classes'):
+            self.assertIn(key, models)

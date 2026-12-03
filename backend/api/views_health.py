@@ -158,6 +158,22 @@ class HealthView(APIView):
         # 第 97 批新增：生产下**不共享**的缓存同样降级（多 worker 时限流失效）。
         cache_degraded = (not cache_ok) or (not settings.DEBUG and cache_shared is False)
 
+        # 第 537 批：模型加载状态（浅层、不含路径）。
+        # 起因：生产上 API 返回 leaves=0，而新开进程里 leaves=8 —— 需要一条命令就能
+        # 看出"处理请求的这个 worker 到底加载了没有"，而不是翻日志猜。
+        try:
+            from .ai_service import AIService
+
+            detector = getattr(AIService, 'detect_model', None)
+            checks['models'] = {
+                'classifier_loaded': getattr(AIService, 'model', None) is not None,
+                'detector_configured': bool((getattr(settings, 'DETECT_MODEL_PATH', '') or '').strip()),
+                'detector_loaded': detector is not None,
+                'detector_classes': len(getattr(detector, 'names', {}) or {}),
+            }
+        except Exception as exc:  # noqa: BLE001 —— 健康检查不能因为这里挂掉
+            checks['models'] = {'error': f'{type(exc).__name__}: {exc}'}
+
         if deep:
             mig_ok, mig_detail = _check_migrations()
             checks['migrations'] = {'ok': mig_ok, 'detail': mig_detail}

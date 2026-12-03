@@ -20,6 +20,14 @@ if not torch.cuda.is_available():
 # 配置日志
 logger = logging.getLogger(__name__)
 
+#: 检测模型懒加载的互斥锁与"已失败"标记（第 537 批）
+#:
+#: 为什么需要：`apps.ready()` 的后台预热在 gunicorn worker 里**可能没能把检测模型
+#: 装上**（实测 API 返回 leaves=0，而新开进程 shell 里 leaves=8）。与其猜原因，
+#: 不如"用到时确保加载"，并让失败只发生一次、留下明确日志。
+_DETECT_LOAD_LOCK = threading.Lock()
+_DETECT_LOAD_FAILED = False
+
 #: 模型加载 / 预热的互斥锁（第 113 批）
 #:
 #: 为什么需要它：第 113 批把启动预热改成**后台线程**（它原来同步跑，
@@ -214,6 +222,36 @@ class AIService:
         return cls._instance
 
     @classmethod
+    def ensure_detect_model(cls):
+        """确保检测模型已加载（配置了路径却还没加载时补一次）。
+
+        每进程**最多尝试一次失败**：权重缺失/损坏时只打一条 WARNING，之后直接返回
+        None，避免每个识别请求都去读一次硬盘、刷一屏同样的日志。
+        """
+        global _DETECT_LOAD_FAILED
+
+        path = (getattr(settings, 'DETECT_MODEL_PATH', '') or '').strip()
+        if not path or cls.detect_model is not None or _DETECT_LOAD_FAILED:
+            return cls.detect_model
+
+        with _DETECT_LOAD_LOCK:
+            if cls.detect_model is not None or _DETECT_LOAD_FAILED:
+                return cls.detect_model
+            if not os.path.exists(path):
+                _DETECT_LOAD_FAILED = True
+                logger.warning('检测模型不存在，两段式关闭：%s', path)
+                return None
+            try:
+                cls.detect_model = YOLO(path)
+                logger.info('叶片检测模型已加载：%s（类别数 %s）',
+                            path, len(getattr(cls.detect_model, 'names', {}) or {}))
+            except Exception:  # noqa: BLE001 —— 检测模型坏了不该让识别整体不可用
+                _DETECT_LOAD_FAILED = True
+                cls.detect_model = None
+                logger.exception('叶片检测模型加载失败，仅使用整图分类')
+        return cls.detect_model
+
+    @classmethod
     def _load_detect_model(cls):
         """加载可选的叶片检测模型；失败只告警，不影响主分类链路。"""
         detect_path = (getattr(settings, 'DETECT_MODEL_PATH', '') or '').strip()
@@ -240,6 +278,7 @@ class AIService:
         # 只要求检测模型就绪：分类模型缺失时 `predict()` 自己会返回 error 字典，
         # 这里若也判 `self.model` 会与"导入期后台预热"竞态（预热线程还在加载时
         # model 仍是 None，两次调用结果不一致 —— 单元测试就是这么暴露出来的）。
+        self.ensure_detect_model()
         if self.detect_model is None:
             return []
 
