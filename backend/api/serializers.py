@@ -785,7 +785,7 @@ class DetectionHistorySerializer(serializers.ModelSerializer):
         fields = [
             'id', 'user', 'image', 'detection_result', 'pest_info',
             'timestamp', 'timestamp_formatted', 'confidence', 'disease_name', 'symptoms',
-            'suggestion', 'annotated_image_url', 'model_version_name'
+            'suggestion', 'annotated_image_url', 'model_version_name', 'leaves'
         ]
         
     def get_timestamp_formatted(self, obj):

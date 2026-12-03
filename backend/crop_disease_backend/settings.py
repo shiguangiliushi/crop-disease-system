@@ -954,6 +954,15 @@ ALERT_EMAIL = os.environ.get('DJANGO_ALERT_EMAIL', '').strip()
 # 邮件补的是"离开站点也能知道"这一环。默认开，可用环境变量关掉。
 FEEDBACK_REPLY_EMAIL = os.environ.get('DJANGO_FEEDBACK_REPLY_EMAIL', 'true').lower() == 'true'
 
+# 两段式识别（第 535 批，默认关闭）：检测模型先找叶片框，再逐片裁剪交给分类模型判定。
+# 为空 = 完全走老路径（单张整图分类），行为与之前一致。
+# 开启后识别接口会多返回一个 `leaves` 数组；老字段一个不变。
+DETECT_MODEL_PATH = os.environ.get('DJANGO_DETECT_MODEL_PATH', '').strip()
+#: 检测置信度阈值：低于它的框不当作叶片
+DETECT_MODEL_CONF = float(os.environ.get('DJANGO_DETECT_MODEL_CONF', '0.35'))
+#: 单张图最多处理几片叶（每片都要跑一次分类模型，CPU 上约 0.4 s/片）
+DETECT_MAX_LEAVES = int(os.environ.get('DJANGO_DETECT_MAX_LEAVES', '8'))
+
 #: 前端地址 —— 重置邮件里的链接要指回前端页面
 FRONTEND_BASE_URL = os.environ.get('FRONTEND_BASE_URL', 'http://127.0.0.1:5173')
 #: 重置链接有效期（秒）；Django 默认 3 天，这里收窄到 1 小时

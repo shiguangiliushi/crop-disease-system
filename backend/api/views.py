@@ -1171,6 +1171,17 @@ class DetectView(APIView):
                         'crop_mismatch': crop_mismatch,
                     }
 
+                    # 第 535 批：两段式（可选）。检测模型找叶片框 → 逐片裁剪交给分类模型。
+                    # 未配置 DETECT_MODEL_PATH 或检测失败时 `leaves` 为空，行为与老版本一致。
+                    leaves = []
+                    if getattr(settings, 'DETECT_MODEL_PATH', ''):
+                        try:
+                            leaves = ai_service.predict_leaves(file_path)
+                        except Exception:  # noqa: BLE001 —— 两段式失败不能影响主结果
+                            logger.exception('两段式识别失败，仅返回整图结论')
+                            leaves = []
+                    detection_result['leaves'] = leaves
+
             except Exception as e:
                 logger.error(f'AI模型检测失败: {str(e)}', exc_info=True)
                 # 第 74 批：原来把 Python 异常原文（e）直接返回给用户，
@@ -1194,6 +1205,7 @@ class DetectView(APIView):
 
                 history = DetectionHistory.objects.create(
                     model_version=ModelVersion.active(),
+                    leaves=detection_result.get('leaves') or [],
                     user=request.user,
                     image=file_path,
                     # ⚠️ 第 106 批：**这个字段以前从来没被写入过**。

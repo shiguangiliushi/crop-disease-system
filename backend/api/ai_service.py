@@ -117,6 +117,8 @@ _LAST_LOAD_SECONDS = None
 class AIService:
     _instance = None
     model = None
+    #: 第 535 批：可选的叶片检测模型（为空则只跑整图分类）
+    detect_model = None
 
     # ⚠️ 第 219 批：这份手写列表**只是兜底**，正常路径读的是权重里的 `names`。
     #
@@ -198,6 +200,7 @@ class AIService:
                     logger.error("详细错误信息:", exc_info=True)
                     return cls._instance
 
+                cls._load_detect_model()
                 logger.info("模型加载成功")
                 return cls._instance
 
@@ -209,6 +212,106 @@ class AIService:
                 return None
                 
         return cls._instance
+
+    @classmethod
+    def _load_detect_model(cls):
+        """加载可选的叶片检测模型；失败只告警，不影响主分类链路。"""
+        detect_path = (getattr(settings, 'DETECT_MODEL_PATH', '') or '').strip()
+        if not detect_path:
+            return
+        if not os.path.exists(detect_path):
+            logger.warning('检测模型不存在，两段式关闭：%s', detect_path)
+            return
+        try:
+            cls.detect_model = YOLO(detect_path)
+            logger.info('叶片检测模型已加载：%s（类别数 %s）',
+                        detect_path, len(getattr(cls.detect_model, 'names', {}) or {}))
+        except Exception:  # noqa: BLE001 —— 检测模型坏了不该让识别整体不可用
+            cls.detect_model = None
+            logger.exception('叶片检测模型加载失败，仅使用整图分类')
+
+    def predict_leaves(self, image_source, max_leaves=None):
+        """两段式：检测模型找叶片框 → 逐片裁剪 → 分类模型判定。
+
+        :param image_source: 文件路径或文件对象
+        :return: `[{bbox, detector_confidence, identifier, disease, confidence, status}]`
+                 检测模型未加载 / 出任何问题都返回空列表（调用方据此退回老路径）。
+        """
+        # 只要求检测模型就绪：分类模型缺失时 `predict()` 自己会返回 error 字典，
+        # 这里若也判 `self.model` 会与"导入期后台预热"竞态（预热线程还在加载时
+        # model 仍是 None，两次调用结果不一致 —— 单元测试就是这么暴露出来的）。
+        if self.detect_model is None:
+            return []
+
+        try:
+            # 既接受路径/文件对象，也接受已打开的 PIL Image（调用方可能已经读过一次）
+            img = image_source if isinstance(image_source, Image.Image) else Image.open(image_source)
+            img = img.convert('RGB')
+        except Exception:  # noqa: BLE001
+            logger.warning('两段式：无法读取图像源', exc_info=True)
+            return []
+
+        limit = int(max_leaves or getattr(settings, 'DETECT_MAX_LEAVES', 8) or 8)
+        conf_thr = float(getattr(settings, 'DETECT_MODEL_CONF', 0.35) or 0.35)
+
+        try:
+            started = time.time()
+            results = self.detect_model(img, conf=conf_thr, verbose=False)
+            boxes = results[0].boxes if results else None
+        except Exception:  # noqa: BLE001
+            logger.exception('两段式：叶片检测失败')
+            return []
+        if boxes is None or len(boxes) == 0:
+            logger.info('两段式：未检测到叶片框（耗时 %.2fs）', time.time() - started)
+            return []
+
+        # 置信度高的先处理，超出上限的丢弃
+        rows = sorted(
+            zip(boxes.xyxy.tolist(), boxes.conf.tolist(), boxes.cls.tolist(), strict=False),
+            key=lambda row: float(row[1]), reverse=True,
+        )[:limit]
+
+        width, height = img.size
+        leaves = []
+        for xyxy, conf, cls_id in rows:
+            x1, y1, x2, y2 = (float(v) for v in xyxy)
+            pad_x, pad_y = (x2 - x1) * 0.06, (y2 - y1) * 0.06
+            left, top = max(0, int(x1 - pad_x)), max(0, int(y1 - pad_y))
+            right, bottom = min(width, int(x2 + pad_x)), min(height, int(y2 + pad_y))
+            if right - left < 24 or bottom - top < 24:
+                continue
+
+            crop = img.crop((left, top, right, bottom))
+            buffer = BytesIO()
+            crop.save(buffer, format='JPEG', quality=90)
+            buffer.seek(0)
+            buffer.name = 'leaf.jpg'
+
+            # 复用整图分类的同一套逻辑（名字映射、健康/无叶判定都在里面）
+            result = self.predict(buffer)
+            identifier = result.get('identifier', '')
+            # 分类模型只回 identifier，展示名在这里补（百科里查不到就留空）
+            display_name = ''
+            try:
+                from .pest_lookup import find_pest_info
+
+                pest, _ = find_pest_info(identifier) if identifier else (None, '')
+                display_name = pest.name if pest else ''
+            except Exception:  # noqa: BLE001 —— 查名字失败不影响结果
+                display_name = ''
+            leaves.append({
+                'bbox': [left, top, right, bottom],
+                'detector_confidence': round(float(conf), 4),
+                'detector_class': int(cls_id),
+                'identifier': identifier,
+                'disease': display_name,
+                'confidence': result.get('confidence'),
+                'status': result.get('status', ''),
+            })
+
+        logger.info('两段式：检出 %s 片叶（上限 %s），耗时 %.2fs',
+                    len(leaves), limit, time.time() - started)
+        return leaves
 
     def _extract_crop_type(self, image_file):
         """尝试从文件名或图像内容中提取作物类型"""

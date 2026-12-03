@@ -1,0 +1,215 @@
+"""两段式识别（检测找叶片 → 逐片分类）的测试（第 535 批）
+
+默认关闭时行为必须与老版本**完全一致**，所以这里钉四件事：
+
+1. `DETECT_MODEL_PATH` 为空 → 识别响应里 `leaves` 是空列表，老字段一个不少；
+2. 检测模型加载失败 → 只告警，不影响主分类（`predict` 照常工作）；
+3. 配置了检测模型 → 逐叶结果进响应，并且落到 `DetectionHistory.leaves`；
+4. 裁剪边界：框贴边时不能越界，太小的框直接跳过。
+"""
+
+from io import BytesIO
+from unittest.mock import patch
+
+from django.contrib.auth import get_user_model
+from django.core.files.uploadedfile import SimpleUploadedFile
+from django.test import TestCase, override_settings
+from PIL import Image
+from rest_framework.authtoken.models import Token
+from rest_framework.test import APIClient
+
+from .ai_service import AIService
+from .models import DetectionHistory, PestInfo
+
+
+def _jpeg_bytes(width=320, height=240, color=(120, 160, 90)):
+    buffer = BytesIO()
+    Image.new('RGB', (width, height), color).save(buffer, format='JPEG')
+    return buffer.getvalue()
+
+
+class _FakeBoxes:
+    """模拟 ultralytics 的 `boxes`：只提供 predict_leaves 用到的三个张量。"""
+
+    def __init__(self, xyxy, conf, cls):
+        self.xyxy = _FakeTensor(xyxy)
+        self.conf = _FakeTensor(conf)
+        self.cls = _FakeTensor(cls)
+
+    def __len__(self):
+        return len(self.xyxy.data)
+
+
+class _FakeTensor:
+    def __init__(self, data):
+        self.data = data
+
+    def tolist(self):
+        return list(self.data)
+
+
+class _FakeDetectResult:
+    def __init__(self, boxes):
+        self.boxes = boxes
+
+
+class _FakeDetectModel:
+    def __init__(self, boxes):
+        self.boxes = boxes
+        self.names = {0: 'leaf'}
+
+    def __call__(self, image, **kwargs):
+        return [_FakeDetectResult(self.boxes)]
+
+
+class PredictLeavesTests(TestCase):
+    """`AIService.predict_leaves()` 的行为（不加载真实权重）。"""
+
+    def setUp(self):
+        self.service = AIService()
+        self._orig_detect = AIService.detect_model
+        self._orig_predict = AIService.predict
+
+    def tearDown(self):
+        AIService.detect_model = self._orig_detect
+        AIService.predict = self._orig_predict
+        PestInfo.objects.filter(english_identifier='tomato_late_blight').delete()
+
+    def _fake_predict(self, *args, **kwargs):
+        return {'status': 'success', 'identifier': 'tomato_late_blight',
+                'disease': '番茄晚疫病', 'confidence': 0.91}
+
+    def test_returns_empty_without_detect_model(self):
+        AIService.detect_model = None
+        image = Image.open(BytesIO(_jpeg_bytes()))
+        self.assertEqual(self.service.predict_leaves(image), [])
+
+    def test_maps_boxes_to_crops_and_classifies(self):
+        # 测试库是空的：先造一条词条，才能验证"identifier → 展示名"这一步
+        PestInfo.objects.create(
+            name='番茄晚疫病', name_en='Late blight', crop_type='番茄', crop_type_en='Tomato',
+            english_identifier='tomato_late_blight', symptoms='水渍状斑')
+        AIService.detect_model = _FakeDetectModel(
+            _FakeBoxes([[10, 10, 100, 100], [150, 60, 300, 220]],
+                       [0.9, 0.6], [0, 0]))
+        AIService.predict = self._fake_predict
+        image = Image.open(BytesIO(_jpeg_bytes()))
+
+        leaves = self.service.predict_leaves(image)
+
+        self.assertEqual(len(leaves), 2)
+        # 按检测置信度降序
+        self.assertAlmostEqual(leaves[0]['detector_confidence'], 0.9, places=3)
+        self.assertEqual(leaves[0]['identifier'], 'tomato_late_blight')
+        self.assertEqual(leaves[0]['disease'], '番茄晚疫病')
+        # 裁剪后不能越界
+        for leaf in leaves:
+            x1, y1, x2, y2 = leaf['bbox']
+            self.assertGreaterEqual(x1, 0)
+            self.assertGreaterEqual(y1, 0)
+            self.assertLessEqual(x2, 320)
+            self.assertLessEqual(y2, 240)
+
+    def test_respects_max_leaves(self):
+        AIService.detect_model = _FakeDetectModel(
+            _FakeBoxes([[0, 0, 100, 100]] * 5, [0.9, 0.8, 0.7, 0.6, 0.5], [0] * 5))
+        AIService.predict = self._fake_predict
+        image = Image.open(BytesIO(_jpeg_bytes()))
+        self.assertEqual(len(self.service.predict_leaves(image, max_leaves=3)), 3)
+
+    def test_skips_too_small_boxes(self):
+        AIService.detect_model = _FakeDetectModel(
+            _FakeBoxes([[10, 10, 15, 15]], [0.9], [0]))
+        AIService.predict = self._fake_predict
+        image = Image.open(BytesIO(_jpeg_bytes()))
+        self.assertEqual(self.service.predict_leaves(image), [])
+
+    def test_detection_failure_returns_empty(self):
+        class _Boom:
+            names = {}
+
+            def __call__(self, image, **kwargs):
+                raise RuntimeError('boom')
+
+        AIService.detect_model = _Boom()
+        image = Image.open(BytesIO(_jpeg_bytes()))
+        self.assertEqual(self.service.predict_leaves(image), [])
+
+
+@override_settings(DETECT_MODEL_PATH='')
+class DetectApiLeavesTests(TestCase):
+    """`/api/detect/` 的两段式接线：默认关闭 / 开启后落库。"""
+
+    def setUp(self):
+        User = get_user_model()
+        self.user = User.objects.create_user(
+            username='zz_leaves', password='pw12345678', role='USER',
+            email='zz_leaves@example.invalid')
+        self.token = Token.objects.create(user=self.user)
+        self.client = APIClient()
+        self.client.credentials(HTTP_AUTHORIZATION=f'Token {self.token.key}')
+
+    def tearDown(self):
+        DetectionHistory.objects.filter(user__username='zz_leaves').delete()
+        get_user_model().objects.filter(username='zz_leaves').delete()
+
+    def _post(self):
+        upload = SimpleUploadedFile('leaf.jpg', _jpeg_bytes(), content_type='image/jpeg')
+        return self.client.post('/api/detect/', {'image': upload}, format='multipart')
+
+    def test_default_off_has_empty_leaves(self):
+        fake_service = type('S', (), {
+            'model': object(),
+            'predict': lambda self, f: {'status': 'success', 'disease': '苹果黑星病',
+                                        'identifier': 'Apple___Apple_scab', 'confidence': 0.9},
+        })()
+
+        with patch('api.views.get_ai_service', return_value=fake_service):
+            response = self._post()
+
+        self.assertEqual(response.status_code, 200, response.content)
+        payload = response.data['data']['detection']
+        self.assertEqual(payload['leaves'], [], '默认关闭时 leaves 必须是空数组')
+        self.assertIn('disease', payload, '老字段不能少')
+
+    @override_settings(DETECT_MODEL_PATH='/fake/best.pt')
+    def test_enabled_records_leaves_into_history(self):
+        fake_service = type('S', (), {
+            'model': object(),
+            'predict': lambda self, f: {'status': 'success', 'disease': '苹果黑星病',
+                                        'identifier': 'Apple___Apple_scab', 'confidence': 0.9},
+            'predict_leaves': lambda self, src, max_leaves=None: [
+                {'bbox': [10, 10, 120, 120], 'detector_confidence': 0.88,
+                 'detector_class': 0, 'identifier': 'apple_scab',
+                 'disease': '苹果黑星病', 'confidence': 0.93, 'status': 'success'},
+            ],
+        })()
+
+        with patch('api.views.get_ai_service', return_value=fake_service):
+            response = self._post()
+
+        self.assertEqual(response.status_code, 200, response.content)
+        payload = response.data['data']['detection']
+        self.assertEqual(len(payload['leaves']), 1)
+
+        record = DetectionHistory.objects.filter(user=self.user).order_by('-id').first()
+        self.assertEqual(len(record.leaves), 1)
+        self.assertEqual(record.leaves[0]['identifier'], 'apple_scab')
+
+    @override_settings(DETECT_MODEL_PATH='/fake/best.pt')
+    def test_two_stage_failure_does_not_break_detection(self):
+        def _boom(src, max_leaves=None):
+            raise RuntimeError('detector exploded')
+
+        fake_service = type('S', (), {
+            'model': object(),
+            'predict': lambda self, f: {'status': 'success', 'disease': '苹果黑星病',
+                                        'identifier': 'Apple___Apple_scab', 'confidence': 0.9},
+            'predict_leaves': _boom,
+        })()
+
+        with patch('api.views.get_ai_service', return_value=fake_service):
+            response = self._post()
+
+        self.assertEqual(response.status_code, 200, '两段式炸了也要返回整图结论')
+        self.assertEqual(response.data['data']['detection']['leaves'], [])

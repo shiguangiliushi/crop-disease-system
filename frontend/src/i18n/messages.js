@@ -2596,6 +2596,7 @@ export const zhCN = {
     loadFailed: '加载统计数据失败，请稍后重试',
   },
   history: {
+    leafCount: '检测到 {count} 片叶',
     titleMine: '识别历史记录',
     // 第 77 批：错误/加载态的文案（原来直接写在组件里，英文界面会露出中文）
     initFailed: '初始化数据失败，请刷新页面重试',
@@ -6254,6 +6255,7 @@ export const en = {
     loadFailed: 'Could not load statistics, please try again later',
   },
   history: {
+    leafCount: '{count} leaves detected',
     titleMine: 'Diagnosis history',
     // 第 77 批：错误/加载态文案
     initFailed: 'Could not initialise the data — please refresh the page',

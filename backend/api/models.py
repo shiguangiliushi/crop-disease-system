@@ -646,6 +646,9 @@ class DetectionHistory(models.Model):
         'api.ModelVersion', on_delete=models.SET_NULL, null=True, blank=True,
         related_name='detections', verbose_name='识别模型版本',
     )
+    # 第 535 批：两段式识别的逐叶结果（每项含 bbox / 病害 / 置信度）。
+    # 空列表 = 这次走的是老路径（整图单结论）。
+    leaves = models.JSONField('逐叶结果', default=list, blank=True)
 
     def __str__(self):
         return f"{self.user.username} - {self.detection_result} at {self.timestamp}"

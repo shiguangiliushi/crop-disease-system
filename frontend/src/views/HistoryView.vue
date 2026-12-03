@@ -274,6 +274,10 @@
           <span v-if="item.model_version_name" class="model-version">
             <i class="fas fa-microchip"></i> {{ item.model_version_name }}
           </span>
+          <!-- 535 批：两段式识别时记录里会带逐叶结果 -->
+          <span v-if="item.leaves && item.leaves.length" class="leaf-count">
+            <i class="fas fa-leaf"></i> {{ t('history.leafCount', { count: item.leaves.length }) }}
+          </span>
                     </div>
                   </template>
                   <template v-else>
