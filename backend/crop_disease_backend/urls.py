@@ -201,6 +201,9 @@ PestOfflinePackView = import_view('api.views_offline', 'PestOfflinePackView')
 RosDetectionView = import_view('api.views_ros', 'RosDetectionView')
 PublicModelVersionView = import_view('api.views_ros', 'PublicModelVersionView')
 MetricsView = import_view('api.views_metrics', 'MetricsView')
+AdminModelVersionListView = import_view('api.views_model_version', 'AdminModelVersionListView')
+AdminModelVersionActivateView = import_view(
+    'api.views_model_version', 'AdminModelVersionActivateView')
 RosPestListView = import_view('api.views_ros', 'RosPestListView')
 PasswordResetRequestView = import_view('api.views_user', 'PasswordResetRequestView')
 PasswordResetConfirmView = import_view('api.views_user', 'PasswordResetConfirmView')
@@ -369,6 +372,11 @@ path('feedback/export-csv/', FeedbackView.as_view({'get': 'export_csv'}),
     # 注意顺序：放在 pests/<str:english_identifier>/ 之前，且与 pests/ 无前缀冲突
     # 第 528 批：当前线上模型版本（公开只读）
     path('model-version/', PublicModelVersionView.as_view(), name='model-version'),
+    # 第 532 批：模型版本管理（列表 / 切换线上版本）
+    path('admin/model-versions/', AdminModelVersionListView.as_view(),
+         name='admin-model-version-list'),
+    path('admin/model-versions/<int:pk>/activate/', AdminModelVersionActivateView.as_view(),
+         name='admin-model-version-activate'),
     # 第 529 批：Prometheus 指标（轻量可观测性，默认匿名可读）
     path('metrics', MetricsView.as_view(), name='metrics'),
     path('ros/detection/', RosDetectionView.as_view(), name='ros-detection'),

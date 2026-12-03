@@ -14,6 +14,10 @@
 #   frontend —— eslint / i18n 三查 / 组件注册 / 文档标题 / vitest / 构建
 #   docs     —— 行尾必须 LF + 相对链接必须存在
 #
+# 依赖漏洞扫描（第 532 批）挂在前两个 job 里：python 用 pip-audit 扫已装环境，
+# node 用 npm audit 只扫**生产依赖**（devDependencies 的漏洞不影响线上，但会淹没有效信息）。
+# 高危会直接让 CI 红 —— 这是"安全实践"里唯一能被自动验证的一条。
+#
 # ## 两个刻意的取舍
 #
 # 1. **torch 用 CPU 轮子单独装**：`requirements.txt` 里的 torch 默认会拉 CUDA 版，
@@ -70,6 +74,14 @@ jobs:
           pip install -r backend/requirements.txt
           pip install -r backend/requirements-dev.txt
 
+      - name: 依赖漏洞扫描（Python）
+        working-directory: backend
+        run: |
+          # pip 自身也要升（旧 pip 会被扫出 CVE，但那不是我们的依赖问题）
+          python -m pip install --upgrade pip pip-audit
+          # torch/torchvision 是 +cpu 构建，不在 PyPI 索引里，pip-audit 会自动跳过
+          pip-audit --local --progress-spinner off
+
       - name: Django 系统检查
         working-directory: backend
         run: python manage.py check
@@ -118,6 +130,12 @@ jobs:
       - name: 安装依赖
         working-directory: frontend
         run: npm ci
+
+      - name: 依赖漏洞扫描（Node，仅生产依赖）
+        working-directory: frontend
+        run: |
+          # 显式指定官方 registry：国内镜像（npmmirror）不实现 /-/npm/v1/security/*
+          npm audit --omit=dev --audit-level=high --registry=https://registry.npmjs.org
 
       - name: 规范 / i18n / 组件注册 / 文档标题
         working-directory: frontend

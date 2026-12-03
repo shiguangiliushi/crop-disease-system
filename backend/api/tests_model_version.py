@@ -179,3 +179,78 @@ class ModelVersionTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertFalse(response.data['registered'])
         self.assertIsNone(response.data['version'])
+
+
+class AdminModelVersionApiTests(TestCase):
+    """管理端模型版本接口（第 532 批）
+
+    · 非管理员一律 403（换模型影响全站识别结果）
+    · 列表返回全部版本、标出 active
+    · 切换会把其它版本取消激活，并写一条管理审计日志
+    """
+
+    def setUp(self):
+        from django.contrib.auth import get_user_model
+        from .models_audit import AdminAuditLog
+
+        self.audit_model = AdminAuditLog
+        ModelVersion.objects.all().delete()
+
+        User = get_user_model()
+        self.admin = User.objects.create_user(
+            username='zz_mvadmin', password='pw12345678', role='ADMIN',
+            email='zz_mvadmin@example.invalid', is_staff=True)
+        self.normal = User.objects.create_user(
+            username='zz_mvnormal', password='pw12345678', role='USER',
+            email='zz_mvnormal@example.invalid')
+
+        self.v1 = ModelVersion.objects.create(name='v1-admin', classes={'0': 'a'}, is_active=True)
+        self.v2 = ModelVersion.objects.create(name='v2-admin', classes={'0': 'a'},
+                                              metrics={'mAP50': 0.93})
+
+    def tearDown(self):
+        ModelVersion.objects.all().delete()
+        from django.contrib.auth import get_user_model
+        get_user_model().objects.filter(username__startswith='zz_mv').delete()
+
+    def test_requires_admin(self):
+        from rest_framework.test import APIClient
+        client = APIClient()
+        client.force_authenticate(user=self.normal)
+        self.assertEqual(client.get('/api/admin/model-versions/').status_code, 403)
+        self.assertEqual(
+            client.post(f'/api/admin/model-versions/{self.v2.id}/activate/').status_code, 403)
+
+    def test_list_returns_versions_and_active(self):
+        from rest_framework.test import APIClient
+        client = APIClient()
+        client.force_authenticate(user=self.admin)
+        response = client.get('/api/admin/model-versions/')
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data['count'], 2)
+        self.assertEqual(response.data['active']['name'], 'v1-admin')
+        names = [row['name'] for row in response.data['results']]
+        self.assertIn('v2-admin', names)
+
+    def test_activate_switches_and_logs(self):
+        from rest_framework.test import APIClient
+        before = self.audit_model.objects.count()
+        client = APIClient()
+        client.force_authenticate(user=self.admin)
+        response = client.post(f'/api/admin/model-versions/{self.v2.id}/activate/')
+        self.assertEqual(response.status_code, 200, response.content)
+        self.assertEqual(response.data['previous'], 'v1-admin')
+
+        self.v1.refresh_from_db()
+        self.v2.refresh_from_db()
+        self.assertFalse(self.v1.is_active)
+        self.assertTrue(self.v2.is_active)
+        self.assertEqual(ModelVersion.active().name, 'v2-admin')
+        self.assertEqual(self.audit_model.objects.count(), before + 1)
+
+    def test_activate_missing_returns_404(self):
+        from rest_framework.test import APIClient
+        client = APIClient()
+        client.force_authenticate(user=self.admin)
+        self.assertEqual(
+            client.post('/api/admin/model-versions/999999/activate/').status_code, 404)

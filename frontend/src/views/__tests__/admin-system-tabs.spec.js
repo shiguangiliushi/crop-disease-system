@@ -38,6 +38,7 @@ import {
   TAB_AUDIT,
   TAB_AUTH,
   TAB_BOARDS,
+  TAB_MODELS,
   TAB_HEALTH,
   adminSystemTabs,
 } from '@/views/adminSystemTabs';
@@ -50,13 +51,13 @@ describe('「系统」页页签按权限显示（第 186 批）', () => {
 
   it('全权管理员 → 五个页签都有（系统健康 → 操作日志 → 认证事件 → 系统助手 → 版块管理）', () => {
     expect(adminSystemTabs({ isAdmin: true, hasBroadcast: true }))
-      .toEqual([TAB_HEALTH, TAB_AUDIT, TAB_AUTH, TAB_ASSISTANT, TAB_BOARDS]);
+      .toEqual([TAB_HEALTH, TAB_AUDIT, TAB_AUTH, TAB_MODELS, TAB_ASSISTANT, TAB_BOARDS]);
   });
 
   it('全权管理员即使能力字段没下发（hasBroadcast=false）也仍看到五个页签', () => {
     // 组信息缺失时的兜底：`isAdmin` 一项就够（与"全权管理员三能力全给"同口径）
     expect(adminSystemTabs({ isAdmin: true, hasBroadcast: false }))
-      .toEqual([TAB_HEALTH, TAB_AUDIT, TAB_AUTH, TAB_ASSISTANT, TAB_BOARDS]);
+      .toEqual([TAB_HEALTH, TAB_AUDIT, TAB_AUTH, TAB_MODELS, TAB_ASSISTANT, TAB_BOARDS]);
   });
 
   it('什么相关权限都没有 → 空清单（页面渲染「无权限」空状态，而不是白屏）', () => {
@@ -86,6 +87,7 @@ describe('「系统」页页签按权限显示（第 186 批）', () => {
       [TAB_HEALTH, 'tabHealth'],
       [TAB_AUDIT, 'tabAudit'],
       [TAB_AUTH, 'tabAuth'],
+  [TAB_MODELS, 'tabModels'],
       [TAB_ASSISTANT, 'tabAssistant'],
       [TAB_BOARDS, 'tabBoards'],
     ]) {

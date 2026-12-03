@@ -73,12 +73,13 @@ import { useAuthStore } from '@/stores/auth';
 import AdminHealthView from '@/views/AdminHealthView.vue';
 import AdminAuditLogView from '@/views/AdminAuditLogView.vue';
 import AdminAuthEventsView from '@/views/AdminAuthEventsView.vue';
+import AdminModelVersionsView from '@/views/AdminModelVersionsView.vue';
 import AdminOpsAssistantView from '@/views/AdminOpsAssistantView.vue';
 import AdminBoardsView from '@/views/AdminBoardsView.vue';
 import { useI18n } from '@/i18n';
 // 页签**按权限怎么算**这一段刻意放在这个纯函数里（可单测，理由见该文件注释：
 // "BROADCAST-only"这个档位在浏览器里双重不可达 —— 后端造不出账号、守卫也不放行）
-import { TAB_ASSISTANT, TAB_AUDIT, TAB_AUTH, TAB_BOARDS, TAB_HEALTH, adminSystemTabs } from '@/views/adminSystemTabs';
+import { TAB_ASSISTANT, TAB_AUDIT, TAB_AUTH, TAB_BOARDS, TAB_HEALTH, TAB_MODELS, adminSystemTabs } from '@/views/adminSystemTabs';
 
 export default {
   name: 'AdminSystemHubView',
@@ -94,6 +95,7 @@ export default {
       [TAB_HEALTH]: { labelKey: 'systemHub.tabHealth', icon: 'fas fa-heart-pulse', panel: AdminHealthView },
       [TAB_AUDIT]: { labelKey: 'systemHub.tabAudit', icon: 'fas fa-clipboard-list', panel: AdminAuditLogView },
       [TAB_AUTH]: { labelKey: 'systemHub.tabAuth', icon: 'fas fa-user-shield', panel: AdminAuthEventsView },
+  [TAB_MODELS]: { labelKey: 'systemHub.tabModels', icon: 'fas fa-microchip', panel: AdminModelVersionsView },
       [TAB_ASSISTANT]: { labelKey: 'systemHub.tabAssistant', icon: 'fas fa-comments', panel: AdminOpsAssistantView },
       [TAB_BOARDS]: { labelKey: 'systemHub.tabBoards', icon: 'fas fa-table-columns', panel: AdminBoardsView },
     };

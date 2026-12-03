@@ -20733,3 +20733,65 @@ class OpsAssistantStatsTests(APITestCase):
         self.assertIsNone(data['totals']['unverified_rate'])
         self.assertEqual(data['by_reason'], [])
 
+
+class FeedbackReplyEmailTests(TestCase):
+    """反馈回复邮件通知（第 532 批）
+
+    站内通知一直有，但用户不登录看不到；邮件补的是"离开站点也能知道"。
+    这里钉住：正常发、关掉开关不发、匿名反馈不发、没邮箱不发。
+    """
+
+    def setUp(self):
+        from django.contrib.auth import get_user_model
+        from django.core import mail
+
+        self.mail = mail
+        self.mail.outbox = []
+        User = get_user_model()
+        self.user = User.objects.create_user(
+            username='zz_reply_user', password='pw12345678', role='USER',
+            email='zz_reply_user@example.invalid')
+        self.admin = User.objects.create_user(
+            username='zz_reply_admin', password='pw12345678', role='ADMIN',
+            email='zz_reply_admin@example.invalid', is_staff=True)
+        from .models import Feedback
+        self.feedback = Feedback.objects.create(
+            user=self.user, category='suggestion', suggestion='测试反馈',
+            status='resolved', admin_reply='已修复，请升级')
+
+    def tearDown(self):
+        from django.contrib.auth import get_user_model
+        from .models import Feedback
+        Feedback.objects.filter(user__username__startswith='zz_reply_').delete()
+        get_user_model().objects.filter(username__startswith='zz_reply_').delete()
+
+    def _notify(self):
+        from .services_feedback import notify_replied
+        notify_replied(self.feedback, self.admin)
+
+    def test_reply_sends_email_to_submitter(self):
+        self._notify()
+        self.assertEqual(len(self.mail.outbox), 1, '应当给提交人发一封邮件')
+        self.assertIn(self.user.email, self.mail.outbox[0].to)
+        self.assertIn('已修复', self.mail.outbox[0].body)
+
+    def test_switch_off_sends_nothing(self):
+        with self.settings(FEEDBACK_REPLY_EMAIL=False):
+            self._notify()
+        self.assertEqual(len(self.mail.outbox), 0)
+
+    def test_anonymous_feedback_sends_nothing(self):
+        from .models import Feedback
+        anonymous = Feedback.objects.create(
+            user=None, category='suggestion', suggestion='匿名反馈',
+            status='resolved', admin_reply='已处理')
+        from .services_feedback import notify_replied
+        notify_replied(anonymous, self.admin)
+        self.assertEqual(len(self.mail.outbox), 0)
+        anonymous.delete()
+
+    def test_user_without_email_sends_nothing(self):
+        self.user.email = ''
+        self.user.save(update_fields=['email'])
+        self._notify()
+        self.assertEqual(len(self.mail.outbox), 0, '没有邮箱就不该尝试发信')

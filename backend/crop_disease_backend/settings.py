@@ -949,6 +949,11 @@ DEFAULT_FROM_EMAIL = os.environ.get('DJANGO_DEFAULT_FROM_EMAIL', 'no-reply@cropc
 #     DJANGO_ALERT_EMAIL=2053588053@qq.com
 ALERT_EMAIL = os.environ.get('DJANGO_ALERT_EMAIL', '').strip()
 
+# 管理员回复反馈时，是否**同时发邮件**通知提交人（第 532 批）。
+# 站内通知一直有（services_feedback.notify_replied），但用户不登录就看不到；
+# 邮件补的是"离开站点也能知道"这一环。默认开，可用环境变量关掉。
+FEEDBACK_REPLY_EMAIL = os.environ.get('DJANGO_FEEDBACK_REPLY_EMAIL', 'true').lower() == 'true'
+
 #: 前端地址 —— 重置邮件里的链接要指回前端页面
 FRONTEND_BASE_URL = os.environ.get('FRONTEND_BASE_URL', 'http://127.0.0.1:5173')
 #: 重置链接有效期（秒）；Django 默认 3 天，这里收窄到 1 小时

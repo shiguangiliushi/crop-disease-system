@@ -57,6 +57,14 @@ export const TAB_ASSISTANT = 'assistant';
 export const TAB_BOARDS = 'boards';
 
 /**
+ * 模型版本（仅全权管理员）
+ *
+ * 第 532 批：能看历史版本、切换线上版本。与后端 `/api/admin/model-versions/`
+ * 同口径（`IsUserAdmin`）。换模型会影响全站识别结果，所以只给最高权限。
+ */
+export const TAB_MODELS = 'models';
+
+/**
  * 按权限算出可见的页签名字（顺序即默认落点）
  *
  * @param {{ isAdmin?: boolean, hasBroadcast?: boolean }} auth
@@ -70,7 +78,7 @@ export const TAB_BOARDS = 'boards';
  */
 export function adminSystemTabs({ isAdmin = false, hasBroadcast = false } = {}) {
   const tabs = [];
-  if (isAdmin) tabs.push(TAB_HEALTH, TAB_AUDIT, TAB_AUTH, TAB_ASSISTANT);
+  if (isAdmin) tabs.push(TAB_HEALTH, TAB_AUDIT, TAB_AUTH, TAB_MODELS, TAB_ASSISTANT);
   if (isAdmin || hasBroadcast) tabs.push(TAB_BOARDS);
   return tabs;
 }

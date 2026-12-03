@@ -165,3 +165,55 @@ def notify_replied(feedback: Feedback, actor) -> None:
         )
     except Exception:  # noqa: BLE001 —— 通知失败绝不能影响管理员处理反馈
         logger.exception('反馈回复通知投递失败 feedback=%s', feedback.id)
+
+    _send_reply_email(feedback, actor)
+
+
+def _send_reply_email(feedback: Feedback, actor) -> None:
+    """给提交人补一封邮件（第 532 批）。
+
+    为什么要有：站内通知只有**登录后**才看得到。用户提完反馈就走了，
+    等他下次登录可能是一周后 —— 那时早就忘了自己提过什么。
+
+    三条刻意的约束：
+      · 开关 `settings.FEEDBACK_REPLY_EMAIL`，默认开、可一键关掉（怕打扰）；
+      · 只发给**注册用户且邮箱非空**的提交人；匿名反馈（`user_id` 为空）不发；
+      · 全程 try/except —— 邮件失败绝不能影响管理员保存回复。
+    """
+    if not getattr(settings, 'FEEDBACK_REPLY_EMAIL', False):
+        return
+    if feedback.user_id is None:
+        return
+
+    recipient = (getattr(feedback.user, 'email', '') or '').strip()
+    if not recipient or '@' not in recipient:
+        return
+
+    reply = (feedback.admin_reply or '').strip()
+    if not reply and feedback.status != 'resolved':
+        return
+
+    try:
+        from django.core.mail import send_mail
+
+        who = getattr(actor, 'username', '') or '管理员'
+        snippet = reply if reply else '（已标记为已处理）'
+        if len(snippet) > 500:
+            snippet = snippet[:500] + '…'
+        subject = '你的反馈已有回复'
+        body = (
+            f'{who} 回复了你在「智能农作物叶片病虫害识别系统」提交的反馈：\n\n'
+            f'{snippet}\n\n'
+            '— 该邮件由系统自动发送，请勿直接回复。\n'
+            '如需继续沟通，请登录后到「意见反馈」页查看。'
+        )
+        send_mail(
+            subject=subject,
+            message=body,
+            from_email=getattr(settings, 'DEFAULT_FROM_EMAIL', None),
+            recipient_list=[recipient],
+            fail_silently=False,
+        )
+        logger.info('反馈回复邮件已发送 feedback=%s to=%s', feedback.id, recipient)
+    except Exception:  # noqa: BLE001 —— 邮件失败不影响回复本身
+        logger.exception('反馈回复邮件发送失败 feedback=%s', feedback.id)
