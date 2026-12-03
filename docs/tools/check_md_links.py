@@ -24,6 +24,7 @@ import argparse
 import re
 import subprocess
 import sys
+import pathlib
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -45,10 +46,25 @@ SKIP_DIRS = {'node_modules', 'venv', '.git', 'dist', 'staticfiles', 'dsh-shots',
 
 
 def tracked_files():
-    """git 跟踪的文件集合（用来判断"这文件会不会真的传上 GitHub"）"""
-    out = subprocess.run(['git', 'ls-files'], cwd=ROOT, capture_output=True,
-                         text=True, encoding='utf-8', errors='replace')
-    return {line.strip().replace('/', '\\') for line in (out.stdout or '').splitlines() if line.strip()}
+    """git 跟踪的文件集合（用来判断"这文件会不会真的传上 GitHub"）
+
+    第 525 批修正（CI 暴露的跨平台 bug）：原来用 `git ls-files` 的**文本输出**并
+    把 `/` 换成 `\\`，两点都只在 Windows 成立 ——
+
+      · `core.quotepath` 默认开启时，中文文件名会被转义成 `"docs/\346..."`，
+        于是"明明提交了"的文档被判成未入库；
+      · POSIX 上反斜杠是**文件名字符**而不是分隔符，路径直接解析失败，
+        结果是 Linux 上**每一个**相对链接都报"文件不存在"。
+
+    现在统一用 `-z`（NUL 分隔，天然不转义）+ `core.quotepath=false`，
+    并统一成 POSIX 风格的相对路径做比较。
+    """
+    out = subprocess.run(
+        ['git', '-c', 'core.quotepath=false', 'ls-files', '-z'],
+        cwd=ROOT, capture_output=True,
+    )
+    names = (out.stdout or b'').decode('utf-8', 'replace').split('\0')
+    return {pathlib.PurePosixPath(name).as_posix().lower() for name in names if name.strip()}
 
 
 def iter_markdown():
@@ -92,7 +108,8 @@ def main():
                 continue
             checked += 1
             # 相对当前 md 所在目录解析
-            resolved = (md.parent / target.replace('/', '\\')).resolve()
+            # target 里的 `/` 在 Windows 与 POSIX 上都能被 Path 正确解析，不必替换
+            resolved = (md.parent / target).resolve()
             rel = md.relative_to(ROOT)
             if not resolved.exists():
                 problems.append((str(rel), raw, kind, '文件不存在'))
@@ -102,7 +119,7 @@ def main():
                 rel_to_root = resolved.relative_to(ROOT)
             except ValueError:
                 continue
-            if str(rel_to_root).lower() not in tracked:
+            if rel_to_root.as_posix().lower() not in tracked:
                 problems.append((str(rel), raw, kind, '文件存在但**未入库**（GitHub 上会 404）'))
 
     print(f'检查了 {checked} 个相对链接/图片（跳过外部与锚点 {skipped} 个）')
