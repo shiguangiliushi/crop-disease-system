@@ -58,14 +58,34 @@ if ! tail -c 8388608 "$SOURCE_LOG" > "$COPY_LOG"; then
     exit 2
 fi
 
+# ── docker 权限：自动判断要不要 sudo ────────────────────────────────────────
+# 第 530 批修正：第一版写死 `docker compose`，而本机 ubuntu 用户不在 docker 组，
+# `docker` 直接报 permission denied —— 又被 2>/dev/null 吞掉，看起来像"容器没运行"。
+# 现在：能直连就直连，否则走 sudo；都失败就把**真实报错**打出来（别静默）。
+DOCKER_CMD="${DOCKER_CMD:-}"
+if [ -z "$DOCKER_CMD" ]; then
+    if docker info >/dev/null 2>&1; then
+        DOCKER_CMD="docker"
+    elif sudo -n docker info >/dev/null 2>&1; then
+        DOCKER_CMD="sudo -n docker"
+    else
+        echo "[$(stamp)] 无法访问 Docker（当前用户不在 docker 组，且 sudo 需要密码）" >&2
+        echo "  修法一：sudo usermod -aG docker \$USER && newgrp docker" >&2
+        echo "  修法二：给 cron 配 NOPASSWD，或用 DOCKER_CMD='sudo docker' 覆盖" >&2
+        exit 2
+    fi
+fi
+
 # `-T` 是 cron 里必须的（没有 TTY）
-if ! docker compose ps --status running --services 2>/dev/null | grep -qx 'backend'; then
+ps_output="$($DOCKER_CMD compose ps --status running --services 2>&1)"
+if ! printf '%s\n' "$ps_output" | grep -qx 'backend'; then
     echo "[$(stamp)] 跳过：backend 容器没有运行" >&2
+    echo "  docker compose ps 输出：$ps_output" >&2
     exit 2
 fi
 
-echo "[$(stamp)] 开始检查（日志 $(wc -l < "$COPY_LOG" 2>/dev/null || echo '?') 行）"
-docker compose exec -T backend python manage.py check_alerts \
+echo "[$(stamp)] 开始检查（日志 $(wc -l < "$COPY_LOG" 2>/dev/null || echo '?') 行，docker=$DOCKER_CMD）"
+$DOCKER_CMD compose exec -T backend python manage.py check_alerts \
     --access-log "$CONTAINER_LOG" "$@"
 code=$?
 
