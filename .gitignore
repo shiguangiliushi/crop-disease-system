@@ -137,3 +137,8 @@ deploy/nginx.conf.broken*
 .v*.mjs
 patch_*.py
 ci-*.log
+
+# 压测临时产物（第 529 批）：tokens 是凭证，结果 JSON 是本机数据
+loadtokens.txt
+tokens.txt
+baseline-*.json

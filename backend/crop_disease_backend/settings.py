@@ -188,6 +188,8 @@ MIDDLEWARE = [  # 中间件列表
     'django.middleware.locale.LocaleMiddleware',  # 本地化中间件
     'django.middleware.http.ConditionalGetMiddleware',  # 条件GET中间件
     'django.middleware.gzip.GZipMiddleware',  # GZip压缩中间件
+    # 第 529 批：请求计数/耗时统计。放最后 = 测到包含前面所有中间件的真实耗时
+    'api.metrics.MetricsMiddleware',
 ]
 
 # 静态文件托管（第 94 批）：装了 whitenoise 且开启时插在 SecurityMiddleware 之后。

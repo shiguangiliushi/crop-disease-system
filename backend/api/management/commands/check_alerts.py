@@ -1,0 +1,200 @@
+"""告警自检（第 529 批）
+
+    # 手动跑一次（不发邮件，只看会不会触发）
+    python manage.py check_alerts --dry-run
+
+    # cron：每 10 分钟
+    */10 * * * * cd /app && python manage.py check_alerts --access-log /var/log/nginx/access.log
+
+## 为什么这个命令**不读** `/api/metrics` 的内存计数
+
+`api/metrics.py` 里的计数器在**每个 gunicorn worker 的进程内存**里。
+`manage.py` 是另一个进程，读到的永远是 0（这是个很容易踩的坑：
+本地看着能报警，线上永远静默）。
+
+所以这里从**真实数据源**取信号：
+
+| 信号 | 来源 | 默认阈值 |
+|---|---|---|
+| 5xx 比例 | nginx access log 尾部 N 行 | > 5% |
+| 磁盘占用 | 媒体目录所在分区 | > 85% |
+| 登录失败 | `AuthEvent` 最近 10 分钟 | > 20 次 |
+| 待处理反馈积压 | `Feedback` status=pending | > 50 条 |
+| 数据目录大小 | SQLite 文件 | > 2 GB（提示该做归档） |
+
+全部达标才发一封邮件（**不逐条轰炸**），并打印明细；触发时退出码为 1，便于 cron
+用 `|| logger` 之类的组合再兜一层。
+"""
+
+import os
+import re
+from datetime import timedelta
+
+from django.conf import settings
+from django.core.management.base import BaseCommand
+from django.utils import timezone
+
+#: nginx 默认 combined 格式里的状态码字段：`"GET /x HTTP/1.1" 200 1234`
+STATUS_RE = re.compile(r'"\s+(\d{3})\s+\d+')
+
+
+class Command(BaseCommand):
+    help = '检查错误率/磁盘/登录失败等阈值，超限时发邮件告警'
+
+    def add_arguments(self, parser):
+        parser.add_argument('--dry-run', action='store_true', help='只打印，不发邮件、不设退出码')
+        parser.add_argument('--access-log', default='', help='nginx access log 路径（不传则跳过错误率检查）')
+        parser.add_argument('--tail-lines', type=int, default=5000, help='只分析日志尾部 N 行（默认 5000）')
+        parser.add_argument('--error-rate', type=float, default=0.05, help='5xx 比例阈值（默认 0.05）')
+        parser.add_argument('--disk-ratio', type=float, default=0.85, help='磁盘占用阈值（默认 0.85）')
+        parser.add_argument('--login-failures', type=int, default=20, help='10 分钟内登录失败阈值（默认 20）')
+        parser.add_argument('--pending-feedback', type=int, default=50, help='待处理反馈阈值（默认 50）')
+        parser.add_argument('--db-gb', type=float, default=2.0, help='数据库大小阈值（GB，默认 2）')
+        parser.add_argument('--email', default='', help='收件人；不传则用 settings.ALERT_EMAIL')
+
+    # ── 各信号的采集 ──────────────────────────────────────────────────────
+    def _error_rate(self, path, tail_lines):
+        if not path:
+            return None
+        if not os.path.exists(path):
+            return {'error': f'日志不存在：{path}'}
+        total = errors = 0
+        try:
+            # 尾部 N 行：文件可能很大，读全量不现实
+            with open(path, 'rb') as fh:
+                fh.seek(0, os.SEEK_END)
+                size = fh.tell()
+                chunk = min(size, 4 * 1024 * 1024)  # 最多读尾部 4MB
+                fh.seek(-chunk, os.SEEK_END)
+                lines = fh.read().decode('utf-8', 'ignore').splitlines()[-tail_lines:]
+        except OSError as exc:
+            return {'error': f'读日志失败：{exc}'}
+
+        for line in lines:
+            match = STATUS_RE.search(line)
+            if not match:
+                continue
+            total += 1
+            if match.group(1).startswith('5'):
+                errors += 1
+        if total == 0:
+            return {'error': '日志里没解析到请求行（格式不对？）'}
+        return {'total': total, 'errors': errors, 'rate': errors / total}
+
+    def _disk(self):
+        media = str(getattr(settings, 'MEDIA_ROOT', '') or '.')
+        try:
+            if hasattr(os, 'statvfs'):
+                usage = os.statvfs(media)
+                total = usage.f_blocks * usage.f_frsize
+                free = usage.f_bavail * usage.f_frsize
+            else:  # Windows 开发机
+                import shutil
+
+                usage = shutil.disk_usage(media)
+                total, free = usage.total, usage.free
+        except OSError as exc:
+            return {'error': str(exc)}
+        return {'ratio': (total - free) / total if total else 0.0,
+                'free_gb': free / (1024 ** 3)}
+
+    def _login_failures(self):
+        from api.models_auth_event import AuthEvent
+
+        cutoff = timezone.now() - timedelta(minutes=10)
+        return AuthEvent.objects.filter(event='login_fail', created_at__gte=cutoff).count()
+
+    def _pending_feedback(self):
+        from api.models import Feedback
+
+        return Feedback.objects.filter(status='pending').count()
+
+    def _db_size_gb(self):
+        db = settings.DATABASES.get('default', {})
+        if 'sqlite3' not in str(db.get('ENGINE', '')):
+            return None
+        path = str(db.get('NAME') or '')
+        if path and os.path.exists(path):
+            return os.path.getsize(path) / (1024 ** 3)
+        return None
+
+    # ── 主流程 ────────────────────────────────────────────────────────────
+    def handle(self, *args, **options):
+        dry_run = options['dry_run']
+        alerts = []
+        lines = []
+
+        error_stats = self._error_rate(options['access_log'], options['tail_lines'])
+        if error_stats:
+            if 'error' in error_stats:
+                lines.append(f'5xx 比例：跳过（{error_stats["error"]}）')
+            else:
+                rate = error_stats["rate"]
+                lines.append(
+                    f'5xx 比例：{rate:.2%}（{error_stats["errors"]}/{error_stats["total"]} 行，'
+                    f'阈值 {options["error_rate"]:.0%}）')
+                if rate > options['error_rate']:
+                    alerts.append(f'5xx 比例 {rate:.2%} 超过阈值 {options["error_rate"]:.0%}')
+
+        disk = self._disk()
+        if 'error' in disk:
+            lines.append(f'磁盘：检查失败（{disk["error"]}）')
+        else:
+            lines.append(f'磁盘占用：{disk["ratio"]:.1%}（剩余 {disk["free_gb"]:.1f} GB，'
+                         f'阈值 {options["disk_ratio"]:.0%}）')
+            if disk['ratio'] > options['disk_ratio']:
+                alerts.append(f'磁盘占用 {disk["ratio"]:.1%} 超过阈值 {options["disk_ratio"]:.0%}')
+
+        failures = self._login_failures()
+        lines.append(f'登录失败（10 分钟）：{failures} 次（阈值 {options["login_failures"]}）')
+        if failures > options['login_failures']:
+            alerts.append(f'10 分钟内登录失败 {failures} 次（可能是暴力破解）')
+
+        pending = self._pending_feedback()
+        lines.append(f'待处理反馈：{pending} 条（阈值 {options["pending_feedback"]}）')
+        if pending > options['pending_feedback']:
+            alerts.append(f'待处理反馈积压 {pending} 条')
+
+        db_gb = self._db_size_gb()
+        if db_gb is not None:
+            lines.append(f'数据库大小：{db_gb:.2f} GB（阈值 {options["db_gb"]:.1f} GB）')
+            if db_gb > options['db_gb']:
+                alerts.append(f'数据库 {db_gb:.2f} GB 超过阈值，考虑归档历史记录')
+
+        self.stdout.write('\n'.join(lines))
+
+        if not alerts:
+            self.stdout.write(self.style.SUCCESS('✅ 所有指标在阈值内'))
+            return
+
+        self.stdout.write(self.style.WARNING('⚠️ 触发告警：'))
+        for item in alerts:
+            self.stdout.write(f'  · {item}')
+
+        if dry_run:
+            self.stdout.write('（--dry-run：未发送邮件）')
+            return
+
+        recipient = options['email'] or getattr(settings, 'ALERT_EMAIL', '')
+        if not recipient:
+            self.stdout.write(self.style.WARNING('没有配置收件人（--email 或 settings.ALERT_EMAIL），只写日志'))
+            return
+
+        from django.core.mail import send_mail
+
+        try:
+            send_mail(
+                subject='[作物病害系统] 告警：' + alerts[0][:40],
+                message='检查时间：' + timezone.localtime().strftime('%Y-%m-%d %H:%M:%S') + '\n\n'
+                        + '\n'.join(f'· {item}' for item in alerts)
+                        + '\n\n明细：\n' + '\n'.join(lines),
+                from_email=getattr(settings, 'DEFAULT_FROM_EMAIL', None),
+                recipient_list=[recipient],
+                fail_silently=False,
+            )
+            self.stdout.write(self.style.SUCCESS(f'已发送告警邮件到 {recipient}'))
+        except Exception as exc:  # noqa: BLE001 - 发信失败要能被 cron 看到
+            self.stderr.write(self.style.ERROR(f'告警邮件发送失败：{exc}'))
+            raise SystemExit(2) from exc
+
+        raise SystemExit(1)
