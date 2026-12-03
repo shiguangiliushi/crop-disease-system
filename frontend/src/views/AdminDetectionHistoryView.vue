@@ -163,6 +163,15 @@
         </template>
       </el-table-column>
 
+      <el-table-column :label="t('detections.colModel')" width="150">
+        <template #default="{ row }">
+          <el-tag v-if="row.model_version_name" size="small" effect="plain">
+            {{ row.model_version_name }}
+          </el-tag>
+          <span v-else class="muted">—</span>
+        </template>
+      </el-table-column>
+
       <el-table-column :label="t('detections.colTime')" width="170">
         <template #default="{ row }">
           <span class="muted">{{ formatTime(row.timestamp) }}</span>

@@ -51,6 +51,11 @@ class Command(BaseCommand):
         parser.add_argument('--pending-feedback', type=int, default=50, help='待处理反馈阈值（默认 50）')
         parser.add_argument('--db-gb', type=float, default=2.0, help='数据库大小阈值（GB，默认 2）')
         parser.add_argument('--email', default='', help='收件人；不传则用 settings.ALERT_EMAIL')
+        parser.add_argument('--cert-not-after', default='',
+                            help='TLS 证书到期时间（ISO 8601）。宿主机用 openssl 读出后传进来 —— '
+                                 'backend 容器里没有证书文件，所以不在这里读')
+        parser.add_argument('--cert-days', type=float, default=30.0,
+                            help='证书剩余天数阈值（默认 30 天）')
 
     # ── 各信号的采集 ──────────────────────────────────────────────────────
     def _error_rate(self, path, tail_lines):
@@ -154,6 +159,27 @@ class Command(BaseCommand):
         lines.append(f'待处理反馈：{pending} 条（阈值 {options["pending_feedback"]}）')
         if pending > options['pending_feedback']:
             alerts.append(f'待处理反馈积压 {pending} 条')
+
+        # ── 证书到期（第 531 批）──────────────────────────────────────
+        # 为什么由宿主机传进来：证书在 `deploy/certs/`，backend 容器没挂载；
+        # `run_alerts.sh` 用 openssl 读 notAfter 后通过参数传入，判断逻辑仍留在一处。
+        cert_raw = (options.get('cert_not_after') or '').strip()
+        if cert_raw:
+            from django.utils.dateparse import parse_datetime
+
+            not_after = parse_datetime(cert_raw)
+            if not_after is None:
+                lines.append(f'证书到期：参数无法解析（{cert_raw}）')
+            else:
+                if timezone.is_naive(not_after):
+                    not_after = timezone.make_aware(not_after, timezone.utc)
+                days_left = (not_after - timezone.now()).total_seconds() / 86400
+                lines.append(
+                    f'TLS 证书剩余：{days_left:.1f} 天（到期 {not_after:%Y-%m-%d}，'
+                    f'阈值 {options["cert_days"]:.0f} 天）')
+                if days_left < options['cert_days']:
+                    alerts.append(
+                        f'TLS 证书将在 {days_left:.0f} 天后到期（{not_after:%Y-%m-%d}），请尽快续期')
 
         db_gb = self._db_size_gb()
         if db_gb is not None:

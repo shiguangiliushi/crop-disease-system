@@ -693,6 +693,9 @@ class DetectionHistorySerializer(serializers.ModelSerializer):
     suggestion = serializers.SerializerMethodField()
     annotated_image_url = serializers.SerializerMethodField()
     timestamp_formatted = serializers.SerializerMethodField()
+    #: 第 531 批：这条记录是哪一版权重判的（未登记过的老记录为 None）
+    model_version_name = serializers.CharField(
+        source='model_version.name', read_only=True, default=None)
 
     def get_user(self, obj):
         if obj.user:
@@ -782,7 +785,7 @@ class DetectionHistorySerializer(serializers.ModelSerializer):
         fields = [
             'id', 'user', 'image', 'detection_result', 'pest_info',
             'timestamp', 'timestamp_formatted', 'confidence', 'disease_name', 'symptoms',
-            'suggestion', 'annotated_image_url'
+            'suggestion', 'annotated_image_url', 'model_version_name'
         ]
         
     def get_timestamp_formatted(self, obj):

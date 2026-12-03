@@ -44,17 +44,31 @@ CONTAINER_LOG="/app/logs/nginx-access.log"
 
 stamp() { date '+%Y-%m-%d %H:%M:%S'; }
 
+# ── 日志（自带，不靠 cron 的重定向）────────────────────────────────────────
+# 第 531 批：以前靠 crontab 里的 `>> alerts.log`，于是脚本自己没法轮转
+# （重定向的 fd 指向旧 inode，mv 之后写入会落到"已删除"的文件里）。
+# 现在由脚本自己写日志并在超过 5MB 时轮转，cron 里不需要再写 `>>`。
+ALERT_LOG="${ALERT_LOG:-$APP_DIR/logs/alerts.log}"
+mkdir -p "$(dirname "$ALERT_LOG")" 2>/dev/null || true
+if [ -f "$ALERT_LOG" ]; then
+    size=$(stat -c%s "$ALERT_LOG" 2>/dev/null || echo 0)
+    if [ "$size" -gt 5242880 ]; then
+        mv -f "$ALERT_LOG" "$ALERT_LOG.1"
+    fi
+fi
+log() { printf '%s\n' "$*" | tee -a "$ALERT_LOG"; }
+
 if [ ! -f "$SOURCE_LOG" ]; then
-    echo "[$(stamp)] 跳过：找不到 nginx 日志 $SOURCE_LOG" >&2
+    log "[$(stamp)] 跳过：找不到 nginx 日志 $SOURCE_LOG"
     # 日志还没有（刚部署/还没流量）不算故障，但要让 cron 日志里留痕
     exit 0
 fi
 
-mkdir -p "$COPY_DIR" || { echo "[$(stamp)] 无法创建 $COPY_DIR" >&2; exit 2; }
+mkdir -p "$COPY_DIR" || { log "[$(stamp)] 无法创建 $COPY_DIR"; exit 2; }
 
 # 只拷尾部 8MB：告警只关心"最近发生了什么"，整份拷贝在日志变大后是浪费
 if ! tail -c 8388608 "$SOURCE_LOG" > "$COPY_LOG"; then
-    echo "[$(stamp)] 复制日志失败：$SOURCE_LOG → $COPY_LOG" >&2
+    log "[$(stamp)] 复制日志失败：$SOURCE_LOG → $COPY_LOG"
     exit 2
 fi
 
@@ -79,15 +93,37 @@ fi
 # `-T` 是 cron 里必须的（没有 TTY）
 ps_output="$($DOCKER_CMD compose ps --status running --services 2>&1)"
 if ! printf '%s\n' "$ps_output" | grep -qx 'backend'; then
-    echo "[$(stamp)] 跳过：backend 容器没有运行" >&2
-    echo "  docker compose ps 输出：$ps_output" >&2
+    log "[$(stamp)] 跳过：backend 容器没有运行"
+    log "  docker compose ps 输出：$ps_output"
     exit 2
 fi
 
-echo "[$(stamp)] 开始检查（日志 $(wc -l < "$COPY_LOG" 2>/dev/null || echo '?') 行，docker=$DOCKER_CMD）"
+log "[$(stamp)] 开始检查（日志 $(wc -l < "$COPY_LOG" 2>/dev/null || echo '?') 行，docker=$DOCKER_CMD）"
+
+# ── 证书到期（第 531 批）──────────────────────────────────────────────────
+# backend 容器里没有证书文件，所以在宿主机用 openssl 读 notAfter 再传进去。
+CERT_ARGS=""
+CERT_FILE="${TLS_CERT_PATH:-}"
+if [ -z "$CERT_FILE" ]; then
+    # 常见位置：deploy/certs/<域名>_nginx/fullchain.pem（宝塔导出的命名）
+    CERT_FILE="$(find "$APP_DIR/deploy/certs" -maxdepth 2 -name 'fullchain.pem' -o -maxdepth 2 -name '*.pem' 2>/dev/null | head -1)"
+fi
+if [ -n "$CERT_FILE" ] && [ -f "$CERT_FILE" ] && command -v openssl >/dev/null 2>&1; then
+    raw_end="$(openssl x509 -enddate -noout -in "$CERT_FILE" 2>/dev/null | cut -d= -f2)"
+    if [ -n "$raw_end" ]; then
+        iso_end="$(date -d "$raw_end" '+%Y-%m-%dT%H:%M:%S%z' 2>/dev/null || true)"
+        if [ -n "$iso_end" ]; then
+            CERT_ARGS="--cert-not-after $iso_end"
+            log "[$(stamp)] 证书：$(basename "$CERT_FILE") 到期 $(date -d "$raw_end" '+%Y-%m-%d')"
+        fi
+    fi
+else
+    log "[$(stamp)] 证书：未找到证书文件或 openssl，跳过到期检查"
+fi
+
 $DOCKER_CMD compose exec -T backend python manage.py check_alerts \
-    --access-log "$CONTAINER_LOG" "$@"
+    --access-log "$CONTAINER_LOG" $CERT_ARGS "$@"
 code=$?
 
-echo "[$(stamp)] 退出码 $code"
+log "[$(stamp)] 退出码 $code"
 exit $code

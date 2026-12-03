@@ -943,6 +943,12 @@ EMAIL_HOST_PASSWORD = os.environ.get('DJANGO_EMAIL_HOST_PASSWORD', '')
 EMAIL_USE_TLS = _env_bool('DJANGO_EMAIL_USE_TLS', False)
 DEFAULT_FROM_EMAIL = os.environ.get('DJANGO_DEFAULT_FROM_EMAIL', 'no-reply@cropcare.com')
 
+# 告警收件人（第 531 批）。
+# ⚠️ 这一项为空时，`manage.py check_alerts` 只会写日志、**不会发信** ——
+# 告警体系等于摆设。部署时务必在 backend/.env 里配上：
+#     DJANGO_ALERT_EMAIL=2053588053@qq.com
+ALERT_EMAIL = os.environ.get('DJANGO_ALERT_EMAIL', '').strip()
+
 #: 前端地址 —— 重置邮件里的链接要指回前端页面
 FRONTEND_BASE_URL = os.environ.get('FRONTEND_BASE_URL', 'http://127.0.0.1:5173')
 #: 重置链接有效期（秒）；Django 默认 3 天，这里收窄到 1 小时

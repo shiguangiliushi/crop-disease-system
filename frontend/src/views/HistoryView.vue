@@ -270,6 +270,10 @@
                     <div class="item-meta">
                       <span><i class="fas fa-leaf"></i> {{ localizedField(item.pest_info, 'crop_type') || t('history.noCrop') }}</span>
                       <span><i class="fas fa-percent"></i> {{ item.confidence ? (item.confidence * 100).toFixed(1) + '%' : 'N/A' }}</span>
+          <!-- 531 批：这条是哪一版权重判的（未登记过的老记录没有这个字段） -->
+          <span v-if="item.model_version_name" class="model-version">
+            <i class="fas fa-microchip"></i> {{ item.model_version_name }}
+          </span>
                     </div>
                   </template>
                   <template v-else>

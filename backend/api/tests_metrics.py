@@ -131,6 +131,35 @@ class CheckAlertsCommandTests(TestCase):
             self.assertIn('--dry-run', out.getvalue())
             self.assertEqual(len(mail.outbox), 0)
 
+    def test_cert_expiry_triggers_when_close(self):
+        """证书 10 天后到期、阈值 30 天 → 应当告警（第 531 批）"""
+        from datetime import timedelta
+        from io import StringIO
+
+        not_after = (timezone.now() + timedelta(days=10)).isoformat()
+        out = StringIO()
+        with self.assertRaises(SystemExit):
+            call_command('check_alerts', '--cert-not-after', not_after,
+                         '--cert-days', '30', '--email', 'ops@example.invalid',
+                         '--disk-ratio', '0.999', '--login-failures', '9999',
+                         '--pending-feedback', '999999', '--db-gb', '9999',
+                         stdout=out)
+        self.assertIn('TLS 证书将在', out.getvalue())
+        self.assertIn('续期', out.getvalue())
+
+    def test_cert_expiry_quiet_when_far(self):
+        from datetime import timedelta
+        from io import StringIO
+
+        not_after = (timezone.now() + timedelta(days=200)).isoformat()
+        out = StringIO()
+        call_command('check_alerts', '--cert-not-after', not_after, '--cert-days', '30',
+                     '--disk-ratio', '0.999', '--login-failures', '9999',
+                     '--pending-feedback', '999999', '--db-gb', '9999',
+                     '--dry-run', stdout=out)
+        self.assertIn('TLS 证书剩余', out.getvalue())
+        self.assertIn('所有指标在阈值内', out.getvalue())
+
     def test_login_failure_spike_triggers(self):
         from io import StringIO
 

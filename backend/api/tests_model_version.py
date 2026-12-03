@@ -120,6 +120,49 @@ class ModelVersionTests(TestCase):
         pest.delete()
         user.delete()
 
+    def test_api_exposes_model_version_name(self):
+        """531 批：识别记录接口要把版本名带出来（否则界面显示不了）"""
+        from django.contrib.auth import get_user_model as gum
+        from rest_framework.authtoken.models import Token as Tok
+        from rest_framework.test import APIClient as Client
+
+        user = gum().objects.create_user(
+            username='zz_mv_api', password='pw12345678', role='USER',
+            email='zz_mv_api@example.invalid')
+        token = Tok.objects.create(user=user)
+        self._register('v9.9-test', classes={'0': 'a'}, activate=True)
+
+        from .models import DetectionHistory
+        record = DetectionHistory.objects.create(
+            user=user, detection_result='测试', confidence=0.5,
+            model_version=ModelVersion.active())
+
+        client = Client()
+        client.credentials(HTTP_AUTHORIZATION=f'Token {token.key}')
+        response = client.get('/api/detection-history/')
+        self.assertEqual(response.status_code, 200, response.content)
+
+        # 该接口的实际结构是 {'code':200,'msg':'success','data':{'items':[...]}}；
+        # 用例尽量兼容几种常见包装，避免以后改结构就红
+        data = response.data
+        items = data
+        while isinstance(items, dict):
+            for key in ('results', 'items', 'data'):
+                if isinstance(items.get(key), (list, dict)):
+                    items = items[key]
+                    break
+            else:
+                items = []
+                break
+        rows = [row for row in items if isinstance(row, dict)]
+        self.assertTrue(rows, f'响应结构异常：{type(data)} {str(data)[:200]}')
+
+        target = next(row for row in rows if row['id'] == record.id)
+        self.assertEqual(target['model_version_name'], 'v9.9-test')
+
+        record.delete()
+        user.delete()
+
     # ── 公开接口 ────────────────────────────────────────────────────────
     def test_public_endpoint_reports_active_version(self):
         self._register('v1.3', classes={'0': 'a', '1': 'b'},
