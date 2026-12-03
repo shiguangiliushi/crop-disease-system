@@ -77,14 +77,16 @@ jobs:
       - name: 依赖漏洞扫描（Python）
         working-directory: backend
         run: |
-          # pip 自身也要升（旧 pip 会被扫出 CVE，但那不是我们的依赖问题）
           python -m pip install --upgrade pip pip-audit
           # ⚠️ torch 的 CVE 被显式忽略，理由见 docs/可观测性.md「依赖漏洞扫描」一节：
           #   torch 2.7.1 自带 11 个告警，修复版本在 2.8~2.13，而 ultralytics 还没
           #   验证过新版本；且这些 CVE 的攻击面是"加载**他人**提供的模型文件"，
           #   本项目只加载自己训练的权重，风险可控。
           #   **新出现的 torch CVE 会让这里失败** —— 那是有意的：需要人工复核一次。
-          pip-audit --local --progress-spinner off \
+          # ⚠️ 用 `-r requirements.txt`（决议模式）而不是 `--local`：
+          #    `--local` 会把**基础镜像自带的** pip/setuptools/setuptools 也扫进来，
+          #    报的是"这个 runner 镜像旧"，不是"我们的依赖有问题" —— 第一版就是这么红的。
+          pip-audit -r requirements.txt --progress-spinner off \
             --ignore-vuln PYSEC-2025-193 \
             --ignore-vuln PYSEC-2025-194 \
             --ignore-vuln PYSEC-2025-195 \
