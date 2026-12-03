@@ -15,7 +15,7 @@
 from __future__ import annotations
 from django.test import TestCase, override_settings
 
-from django.test import SimpleTestCase, override_settings
+from django.test import SimpleTestCase
 
 from .media_sign import private_prefixes
 from .storage_private import signed_media_storage

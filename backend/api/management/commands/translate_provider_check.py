@@ -79,10 +79,10 @@ class Command(BaseCommand):
             result = services_translate.translate_text(text, provider=provider)
         except services_translate.TranslateError as exc:
             self.stdout.write(self.style.ERROR(f'✗ 失败：{exc}'))
-            raise SystemExit(1)
+            raise SystemExit(1) from exc
         except Exception as exc:  # noqa: BLE001 —— 自检命令要把任何异常都摊开给人看
             self.stdout.write(self.style.ERROR(f'✗ 异常：{type(exc).__name__}: {exc}'))
-            raise SystemExit(1)
+            raise SystemExit(1) from exc
 
         self.stdout.write(self.style.SUCCESS(f'✓ 译文：{result}'))
         self.stdout.write('\n配置生效。可以用下面这条命令把已有内容按新 provider 重刷：')

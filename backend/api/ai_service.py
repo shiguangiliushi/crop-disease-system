@@ -498,13 +498,6 @@ class AIService:
                             img.save(buffered, format="JPEG")
                             img_base64 = f"data:image/jpeg;base64,{base64.b64encode(buffered.getvalue()).decode('utf-8')}"
                         
-                        except Exception as plot_error:
-                            logger.error(f"渲染标注图像时出错: {str(plot_error)}", exc_info=True)
-                            # 出错时回退到原始图片
-                            buffered = BytesIO()
-                            img.save(buffered, format="JPEG")
-                            img_base64 = f"data:image/jpeg;base64,{base64.b64encode(buffered.getvalue()).decode('utf-8')}"
-                            
                 except Exception as e:
                     logger.error(f"渲染标注图像时出错: {str(e)}", exc_info=True)
                     img_base64 = None

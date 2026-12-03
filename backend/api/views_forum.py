@@ -1314,7 +1314,7 @@ class CommentViewSet(viewsets.ModelViewSet):  # 定义评论视图集
                 raise serializers.ValidationError({
                     'detail': '回复的评论不存在',
                     'code': 'parent_comment_not_found'
-                })
+                }) from None
 
         # 第 38 批：评论内容过敏感词
         from .sensitive import check_text

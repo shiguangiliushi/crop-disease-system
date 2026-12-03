@@ -114,7 +114,7 @@ class Command(BaseCommand):
         self.stdout.write(f'  备份      ：{target}')
         self.stdout.write(f'  创建时间  ：{str(manifest.get("created_at"))[:19]}'
                           f'（{self._age_text(manifest)}）')
-        self.stdout.write(f'  备份条数  ：' + '、'.join(f'{k}={v}' for k, v in counts.items()))
+        self.stdout.write('  备份条数  ：' + '、'.join(f'{k}={v}' for k, v in counts.items()))
         if do_db:
             self.stdout.write(f'  数据库    ：{db_path}  ←  {mode}')
         if do_media:

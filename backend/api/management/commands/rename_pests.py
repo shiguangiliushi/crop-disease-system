@@ -112,7 +112,7 @@ class Command(BaseCommand):
             raise CommandError(f'有 {len(problems)} 个问题，未做任何修改')
 
         self.stdout.write(self.style.MIGRATE_HEADING('改名计划（dry-run 也会列出来）'))
-        for old, new, pest, record, db_done, json_done in plan:
+        for old, new, pest, _record, db_done, json_done in plan:
             db_tag = '库已是新名' if db_done else f'#{pest.pk}'
             json_tag = '，语料已是新名' if json_done else ''
             self.stdout.write(f'  {db_tag:<10} {old}  →  {new}{json_tag}')
@@ -124,7 +124,7 @@ class Command(BaseCommand):
         note = (options['note'] or DEFAULT_NOTE).strip()
         changed_db = changed_json = 0
         with transaction.atomic():
-            for old, new, pest, record, db_done, json_done in plan:
+            for old, new, pest, record, _db_done, _json_done in plan:
                 if pest is not None:
                     pest.name = new
                     pest.save(update_fields=['name'])

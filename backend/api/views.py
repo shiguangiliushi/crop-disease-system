@@ -1860,7 +1860,6 @@ class FeedbackView(viewsets.ModelViewSet):
         """
         import io
         import os
-        import tempfile
         import zipfile
         from datetime import datetime
 

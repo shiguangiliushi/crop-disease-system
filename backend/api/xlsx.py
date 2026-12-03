@@ -108,7 +108,7 @@ def _sheet_xml(headers, rows, column_widths=None):
             parts.append(f'<col min="{index + 1}" max="{index + 1}" width="{width}" customWidth="1"/>')
         parts.append('</cols>')
 
-    parts.append(f'<sheetData>')
+    parts.append('<sheetData>')
 
     # 表头
     parts.append('<row r="1">')

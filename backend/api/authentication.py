@@ -64,7 +64,7 @@ class DeviceTokenAuthentication(authentication.BaseAuthentication):
             token_key = auth[1].decode()
         except UnicodeError:
             raise exceptions.AuthenticationFailed(
-                'Invalid token header. Token string should not contain invalid characters.')
+                'Invalid token header. Token string should not contain invalid characters.') from None
 
         token = (
             DeviceToken.objects.select_related('user').filter(key=token_key).first()

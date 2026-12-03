@@ -159,7 +159,7 @@ class Command(BaseCommand):  # 定义自定义管理命令类
         comments_created = 0  # 初始化评论计数
         all_comments = []  # 存储所有评论，用于回复
 
-        for i in range(options['comments']):  # 循环创建指定数量的评论
+        for _ in range(options['comments']):  # 循环创建指定数量的评论
             post = random.choice(posts)  # 随机选择帖子
             author = random.choice(test_users)  # 随机选择作者
 

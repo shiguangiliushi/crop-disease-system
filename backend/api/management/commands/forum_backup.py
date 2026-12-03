@@ -246,7 +246,7 @@ class Command(BaseCommand):
                 with open(input_file, 'r', encoding='utf-8') as f:
                     data = json.load(f)
         except Exception as e:
-            raise CommandError(f'Failed to parse backup file: {e}')
+            raise CommandError(f'Failed to parse backup file: {e}') from e
         
         self.stdout.write(f"Backup info: {data.get('metadata', {}).get('backup_time', 'Unknown')}")
         

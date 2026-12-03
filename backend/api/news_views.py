@@ -466,7 +466,7 @@ class NewsViewSet(viewsets.ModelViewSet):
             try:
                 pest_id = int(raw_pest)
             except (TypeError, ValueError):
-                raise InvalidQueryParam(PEST_PARAM_ERROR)
+                raise InvalidQueryParam(PEST_PARAM_ERROR) from None
             if pest_id <= 0 or pest_id > 2147483647:
                 raise InvalidQueryParam(PEST_PARAM_ERROR)
             # M2M 过滤会按"命中的关联行"给出重复新闻，必须 distinct
