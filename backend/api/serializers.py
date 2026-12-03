@@ -693,6 +693,8 @@ class DetectionHistorySerializer(serializers.ModelSerializer):
     suggestion = serializers.SerializerMethodField()
     annotated_image_url = serializers.SerializerMethodField()
     timestamp_formatted = serializers.SerializerMethodField()
+    #: 第 552 批：逐叶汇总（从 leaves 现算，不入库、不新增迁移）
+    leaves_summary = serializers.SerializerMethodField()
     #: 第 531 批：这条记录是哪一版权重判的（未登记过的老记录为 None）
     model_version_name = serializers.CharField(
         source='model_version.name', read_only=True, default=None)
@@ -785,9 +787,15 @@ class DetectionHistorySerializer(serializers.ModelSerializer):
         fields = [
             'id', 'user', 'image', 'detection_result', 'pest_info',
             'timestamp', 'timestamp_formatted', 'confidence', 'disease_name', 'symptoms',
-            'suggestion', 'annotated_image_url', 'model_version_name', 'leaves'
+            'suggestion', 'annotated_image_url', 'model_version_name', 'leaves',
+            'leaves_summary'
         ]
         
+    def get_leaves_summary(self, obj):
+        from .leaves import summarize_leaves
+
+        return summarize_leaves(getattr(obj, 'leaves', None) or [])
+
     def get_timestamp_formatted(self, obj):
         """Format the timestamp in the user's local timezone"""
         if not obj.timestamp:

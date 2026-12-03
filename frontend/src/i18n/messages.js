@@ -2758,6 +2758,8 @@ export const zhCN = {
     shootFailed: '拍照失败，请重试',
   },
   detect: {
+    leavesConclusion: '逐叶结论：{disease} × {count} 片（平均置信度 {conf}%）',
+    wholeImageRef: '整图参考',
     leavesTitle: '检测到 {count} 片叶',
     leavesHint: '逐叶结论以检测模型为准（它在本批叶片上训练）；分类模型在整图上训练，对裁出来的叶片特写仅供参考。',
     leafClassifierSays: '分类器判定：',
@@ -6419,6 +6421,8 @@ export const en = {
     shootFailed: 'Capture failed, please retry',
   },
   detect: {
+    leavesConclusion: 'Per-leaf result: {disease} × {count} leaves (avg confidence {conf}%)',
+    wholeImageRef: 'whole-image reference',
     leavesTitle: '{count} leaves detected',
     leavesHint: 'The per-leaf label comes from the detector (trained on leaf crops); the classifier was trained on whole images, so treat its label as a hint only.',
     leafClassifierSays: 'Classifier says:',
