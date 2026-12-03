@@ -198,6 +198,8 @@ OpsAssistantPendingView = import_view('api.views_assistant_ops', 'OpsAssistantPe
 
 # 第 50 批：离线资料包
 PestOfflinePackView = import_view('api.views_offline', 'PestOfflinePackView')
+RosDetectionView = import_view('api.views_ros', 'RosDetectionView')
+RosPestListView = import_view('api.views_ros', 'RosPestListView')
 PasswordResetRequestView = import_view('api.views_user', 'PasswordResetRequestView')
 PasswordResetConfirmView = import_view('api.views_user', 'PasswordResetConfirmView')
 # 第 37 批：通知与公告
@@ -361,6 +363,10 @@ path('feedback/export-csv/', FeedbackView.as_view({'get': 'export_csv'}),
     }), name='announcement-detail'),
 
     # 病害百科
+    # 第 527 批：ROS 2（机器人）接入 —— 识别结果回传入库 + 词条表拉取
+    # 注意顺序：放在 pests/<str:english_identifier>/ 之前，且与 pests/ 无前缀冲突
+    path('ros/detection/', RosDetectionView.as_view(), name='ros-detection'),
+    path('ros/pests/', RosPestListView.as_view(), name='ros-pests'),
     path('pests/', PestEncyclopediaViewSet.as_view({'get': 'list', 'post': 'create'}), name='pest-list'),
     # 最近添加的病害：必须放在 pests/<str:english_identifier>/ 之前，否则会被当作标识符匹配
     # 热门病害排行（第 515 批）：按全站识别记录实时统计，必须排在
