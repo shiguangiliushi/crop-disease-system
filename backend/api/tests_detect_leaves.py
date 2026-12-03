@@ -8,6 +8,7 @@
 4. 裁剪边界：框贴边时不能越界，太小的框直接跳过。
 """
 
+import os
 import pathlib
 import tempfile
 from io import BytesIO
@@ -198,6 +199,36 @@ class DetectApiLeavesTests(TestCase):
         record = DetectionHistory.objects.filter(user=self.user).order_by('-id').first()
         self.assertEqual(len(record.leaves), 1)
         self.assertEqual(record.leaves[0]['identifier'], 'apple_scab')
+
+    @override_settings(DETECT_MODEL_PATH='/fake/best.pt')
+    def test_passes_absolute_existing_path(self):
+        """回归：`DetectView` 必须把**绝对路径**交给 predict_leaves。
+
+        第 537 批实战踩到：传的是相对 MEDIA_ROOT 的 `detection_uploads/xxx.jpg`，
+        PIL 按进程 CWD（容器里是 /app）解析 → 读不到 → 静默返回空列表，
+        而健康检查显示检测模型已加载，很容易误判成"模型没装"。
+        """
+        captured = {}
+
+        def _capture(service_self, src, max_leaves=None):
+            # 注意签名：挂到类上后按方法绑定，第一个参数是 service 自身
+            captured['src'] = src
+            return []
+
+        fake_service = type('S', (), {
+            'model': object(),
+            'predict': lambda self, f: {'status': 'success', 'disease': '苹果黑星病',
+                                        'identifier': 'Apple___Apple_scab', 'confidence': 0.9},
+            'predict_leaves': _capture,
+        })()
+
+        with patch('api.views.get_ai_service', return_value=fake_service):
+            response = self._post()
+
+        self.assertEqual(response.status_code, 200, response.content)
+        self.assertIn('src', captured, 'predict_leaves 必须被调用')
+        self.assertTrue(os.path.isabs(captured['src']), f'必须是绝对路径，实际 {captured["src"]!r}')
+        self.assertTrue(os.path.exists(captured['src']), '传进去的文件必须真实存在')
 
     @override_settings(DETECT_MODEL_PATH='/fake/best.pt')
     def test_two_stage_failure_does_not_break_detection(self):

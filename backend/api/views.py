@@ -1176,7 +1176,12 @@ class DetectView(APIView):
                     leaves = []
                     if getattr(settings, 'DETECT_MODEL_PATH', ''):
                         try:
-                            leaves = ai_service.predict_leaves(file_path)
+                            # ⚠️ 必须传**绝对路径**：`file_path` 是相对 MEDIA_ROOT 的
+                            # （`detection_uploads/xxx.jpg`），交给 PIL 会按进程 CWD 解析
+                            # —— 容器里 CWD 是 /app，于是永远读不到，`predict_leaves`
+                            # 静默返回空列表（第 537 批实战踩到：健康检查显示检测模型
+                            # 已加载 17 类，但 leaves 一直是 0）。
+                            leaves = ai_service.predict_leaves(full_path)
                         except Exception:  # noqa: BLE001 —— 两段式失败不能影响主结果
                             logger.exception('两段式识别失败，仅返回整图结论')
                             leaves = []

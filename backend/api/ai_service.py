@@ -282,12 +282,19 @@ class AIService:
         if self.detect_model is None:
             return []
 
+        # 兜底：相对路径按 MEDIA_ROOT 解析（调用方传错时也能读到，而不是静默返回空）
+        source = image_source
+        if isinstance(source, (str, os.PathLike)) and not os.path.isabs(source):
+            candidate = os.path.join(str(settings.MEDIA_ROOT), str(source))
+            if os.path.exists(candidate):
+                source = candidate
+
         try:
             # 既接受路径/文件对象，也接受已打开的 PIL Image（调用方可能已经读过一次）
-            img = image_source if isinstance(image_source, Image.Image) else Image.open(image_source)
+            img = source if isinstance(source, Image.Image) else Image.open(source)
             img = img.convert('RGB')
         except Exception:  # noqa: BLE001
-            logger.warning('两段式：无法读取图像源', exc_info=True)
+            logger.warning('两段式：无法读取图像源 %r', source, exc_info=True)
             return []
 
         limit = int(max_leaves or getattr(settings, 'DETECT_MAX_LEAVES', 8) or 8)
