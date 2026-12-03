@@ -105,6 +105,9 @@ class PredictLeavesTests(TestCase):
         # 按检测置信度降序
         self.assertAlmostEqual(leaves[0]['detector_confidence'], 0.9, places=3)
         self.assertEqual(leaves[0]['identifier'], 'tomato_late_blight')
+        # 539 批：检测器自己的类别（逐叶主标签），来自模型的 names
+        self.assertEqual(leaves[0]['detector_identifier'], 'leaf')
+        self.assertEqual(leaves[0]['detector_disease'], '')
         self.assertEqual(leaves[0]['disease'], '番茄晚疫病')
         # 裁剪后不能越界
         for leaf in leaves:

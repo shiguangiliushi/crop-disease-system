@@ -276,6 +276,36 @@
         </div>
       </div>
 
+      <!-- 539 批：逐叶结果（两段式）。主标签用检测器判定 —— 它在同分布样本上训练；
+           分类器判定降为参考，并注明两者不一致时的取舍理由。 -->
+      <div v-if="detectionResult.leaves && detectionResult.leaves.length" class="card mb-4 leaves-card">
+        <div class="card-header">
+          <h5 class="mb-0">
+            <i class="bi bi-grid-3x3-gap me-2"></i>
+            {{ t('detect.leavesTitle', { count: detectionResult.leaves.length }) }}
+          </h5>
+        </div>
+        <div class="card-body">
+          <p class="leaves-hint">
+            <i class="bi bi-info-circle"></i> {{ t('detect.leavesHint') }}
+          </p>
+          <ul class="leaves-list">
+            <li v-for="(leaf, index) in detectionResult.leaves" :key="index" class="leaf-row">
+              <span class="leaf-index">#{{ index + 1 }}</span>
+              <span class="leaf-main">
+                {{ leaf.detector_disease || leaf.detector_identifier || t('detect.leafUnknown') }}
+                <em>({{ Math.round((leaf.detector_confidence || 0) * 100) }}%)</em>
+              </span>
+              <span class="leaf-sub">
+                {{ t('detect.leafClassifierSays') }}
+                <strong>{{ leaf.disease || leaf.identifier || '-' }}</strong>
+                <em>({{ Math.round((leaf.confidence || 0) * 100) }}%)</em>
+              </span>
+            </li>
+          </ul>
+        </div>
+      </div>
+
       <!-- 下部分：病害信息 -->
       <div class="card mb-4 result-detail-card">
         <div class="card-header">
@@ -1091,6 +1121,8 @@ const detectDisease = async () => {
       }],
       originalImage: getFullUrl(detectionData.original_image || detectionData.image_url || ''),
       annotatedImage: getFullUrl(detectionData.annotated_image || detectionData.annotated_image_url || ''),
+      // 539 批：两段式的逐叶结果（无检测模型时为空数组）
+      leaves: Array.isArray(detectionData.leaves) ? detectionData.leaves : [],
       historyId: responseData.history_id,
       // 报告里的"检测时间"要用识别发生的时刻，不能用导出时刻
       timestamp: detectionData.timestamp || responseData.timestamp || new Date().toISOString(),
@@ -1490,6 +1522,41 @@ onMounted(() => {
 </script>
 
 <style scoped>
+/* 539 批：逐叶结果列表 */
+.leaves-card .leaves-hint {
+  font-size: 0.85rem;
+  color: #6c757d;
+  margin-bottom: 0.75rem;
+}
+.leaves-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+.leaf-row {
+  display: flex;
+  gap: 0.75rem;
+  align-items: baseline;
+  flex-wrap: wrap;
+  padding: 0.5rem 0;
+  border-bottom: 1px dashed #e5e7eb;
+}
+.leaf-row:last-child {
+  border-bottom: none;
+}
+.leaf-index {
+  font-weight: 600;
+  color: #2e7d32;
+  min-width: 2rem;
+}
+.leaf-main {
+  font-weight: 600;
+}
+.leaf-sub {
+  font-size: 0.85rem;
+  color: #6c757d;
+}
+
 /* 第 330 批：窄屏用「…」收次要操作 */
 .action-more { display: none; }
 

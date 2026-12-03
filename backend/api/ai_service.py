@@ -318,6 +318,7 @@ class AIService:
         )[:limit]
 
         width, height = img.size
+        names = getattr(self.detect_model, 'names', {}) or {}
         leaves = []
         for xyxy, conf, cls_id in rows:
             x1, y1, x2, y2 = (float(v) for v in xyxy)
@@ -345,10 +346,25 @@ class AIService:
                 display_name = pest.name if pest else ''
             except Exception:  # noqa: BLE001 —— 查名字失败不影响结果
                 display_name = ''
+            #: 检测器自己的类别（17 类）。**它才是逐叶结论的主标签**：
+            #: 分类器在 PlantVillage 整图上训练，喂它裁出来的叶片特写属于分布外，
+            #: 实测同一批 8 片叶分类器几乎全错、检测器全对（第 539 批）。
+            detector_name = (names or {}).get(int(cls_id), '') or ''
+            detector_disease = ''
+            try:
+                from .pest_lookup import find_pest_info
+
+                pest, _ = find_pest_info(detector_name) if detector_name else (None, '')
+                detector_disease = pest.name if pest else ''
+            except Exception:  # noqa: BLE001
+                detector_disease = ''
+
             leaves.append({
                 'bbox': [left, top, right, bottom],
                 'detector_confidence': round(float(conf), 4),
                 'detector_class': int(cls_id),
+                'detector_identifier': detector_name,
+                'detector_disease': detector_disease,
                 'identifier': identifier,
                 'disease': display_name,
                 'confidence': result.get('confidence'),

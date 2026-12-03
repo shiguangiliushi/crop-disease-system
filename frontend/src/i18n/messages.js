@@ -2758,6 +2758,10 @@ export const zhCN = {
     shootFailed: '拍照失败，请重试',
   },
   detect: {
+    leavesTitle: '检测到 {count} 片叶',
+    leavesHint: '逐叶结论以检测模型为准（它在本批叶片上训练）；分类模型在整图上训练，对裁出来的叶片特写仅供参考。',
+    leafClassifierSays: '分类器判定：',
+    leafUnknown: '未识别',
     analyzing: '识别中…',
     uploadTitle: '上传农作物图片进行识别',
     // 第 84 批：上传进度（进度浮层的标题/说明）
@@ -6415,6 +6419,10 @@ export const en = {
     shootFailed: 'Capture failed, please retry',
   },
   detect: {
+    leavesTitle: '{count} leaves detected',
+    leavesHint: 'The per-leaf label comes from the detector (trained on leaf crops); the classifier was trained on whole images, so treat its label as a hint only.',
+    leafClassifierSays: 'Classifier says:',
+    leafUnknown: 'Unrecognised',
     analyzing: 'Analyzing…',
     uploadTitle: 'Upload a crop image to diagnose',
     // 第 84 批
