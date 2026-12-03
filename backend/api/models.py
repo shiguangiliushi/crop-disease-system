@@ -639,6 +639,13 @@ class DetectionHistory(models.Model):
     pest_info = models.ForeignKey(PestInfo, on_delete=models.SET_NULL, null=True, blank=True,
                                   verbose_name="关联病害")
     confidence = models.FloatField(null=True, blank=True, verbose_name="置信度")
+    # 第 528 批：这条记录是哪一版权重判的。
+    # 老记录留空（无法追溯历史），新记录在识别时就写入当时的 active 版本；
+    # SET_NULL：删版本登记不该连带删识别记录（历史是事实）。
+    model_version = models.ForeignKey(
+        'api.ModelVersion', on_delete=models.SET_NULL, null=True, blank=True,
+        related_name='detections', verbose_name='识别模型版本',
+    )
 
     def __str__(self):
         return f"{self.user.username} - {self.detection_result} at {self.timestamp}"
@@ -927,7 +934,8 @@ class NewsSubscription(models.Model):
 # 这样任何 import 了 `api.models` 的进程都能拿到全部模型。
 # ============================================================================
 from . import models_audit  # noqa: E402,F401  第 146 批：管理操作日志
-from . import models_auth_event  # noqa: E402,F401  第 509 批：认证事件留存
+from . import models_auth_event
+from . import models_model_version  # noqa: F401,E402  第 528 批：模型版本登记  # noqa: E402,F401  第 509 批：认证事件留存
 from . import models_assistant  # noqa: E402,F401  第 193 批：智能回答助手（会话 / 消息）
 from . import models_assistant_ops  # noqa: E402,F401  系统助手（管理端运维侧）的观测表
 from . import models_health  # noqa: E402,F401  第 158 批：系统健康快照

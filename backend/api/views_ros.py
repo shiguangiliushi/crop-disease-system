@@ -179,7 +179,10 @@ class RosDetectionView(APIView):
                 )
 
         # ── 落库 ─────────────────────────────────────────────────────────
+        from .models_model_version import ModelVersion
+
         history = DetectionHistory(
+            model_version=ModelVersion.active(),
             user=request.user,
             detection_result=disease_name or identifier,
             confidence=confidence,
@@ -247,4 +250,38 @@ class RosPestListView(APIView):
             'status': 'success',
             'count': len(serializer.data),
             'results': serializer.data,
+        })
+
+
+class PublicModelVersionView(APIView):
+    """当前线上模型版本（`GET /api/model-version/`，匿名可读）
+
+    为什么公开：页面要显示"识别模型 v1.3（2026-11-20，mAP50 91.5%）"——
+    这属于系统透明度，不含任何敏感信息（权重文件本身当然不暴露）。
+    """
+
+    permission_classes = []
+    throttle_classes = []
+
+    def get(self, request):
+        from .models_model_version import ModelVersion
+
+        version = ModelVersion.active()
+        if version is None:
+            return Response({'status': 'success', 'registered': False, 'version': None})
+
+        metrics = version.metrics or {}
+        return Response({
+            'status': 'success',
+            'registered': True,
+            'version': {
+                'name': version.name,
+                'trained_at': version.trained_at.isoformat() if version.trained_at else None,
+                'class_count': len(version.classes or {}),
+                'metrics': {
+                    key: metrics.get(key)
+                    for key in ('mAP50', 'mAP50-95', 'P', 'R', 'precision', 'recall')
+                    if key in metrics
+                },
+            },
         })

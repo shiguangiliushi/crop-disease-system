@@ -1189,7 +1189,11 @@ class DetectView(APIView):
                 # 现在统一走 `pest_lookup.link_history` —— 同一个函数，不会再打架。
                 from .pest_lookup import link_history
 
+                # 第 528 批：记下这次是"哪一版权重"判的（没有登记过就是 None）
+                from .models_model_version import ModelVersion
+
                 history = DetectionHistory.objects.create(
+                    model_version=ModelVersion.active(),
                     user=request.user,
                     image=file_path,
                     # ⚠️ 第 106 批：**这个字段以前从来没被写入过**。

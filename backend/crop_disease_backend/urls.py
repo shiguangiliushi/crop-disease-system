@@ -199,6 +199,7 @@ OpsAssistantPendingView = import_view('api.views_assistant_ops', 'OpsAssistantPe
 # 第 50 批：离线资料包
 PestOfflinePackView = import_view('api.views_offline', 'PestOfflinePackView')
 RosDetectionView = import_view('api.views_ros', 'RosDetectionView')
+PublicModelVersionView = import_view('api.views_ros', 'PublicModelVersionView')
 RosPestListView = import_view('api.views_ros', 'RosPestListView')
 PasswordResetRequestView = import_view('api.views_user', 'PasswordResetRequestView')
 PasswordResetConfirmView = import_view('api.views_user', 'PasswordResetConfirmView')
@@ -365,6 +366,8 @@ path('feedback/export-csv/', FeedbackView.as_view({'get': 'export_csv'}),
     # 病害百科
     # 第 527 批：ROS 2（机器人）接入 —— 识别结果回传入库 + 词条表拉取
     # 注意顺序：放在 pests/<str:english_identifier>/ 之前，且与 pests/ 无前缀冲突
+    # 第 528 批：当前线上模型版本（公开只读）
+    path('model-version/', PublicModelVersionView.as_view(), name='model-version'),
     path('ros/detection/', RosDetectionView.as_view(), name='ros-detection'),
     path('ros/pests/', RosPestListView.as_view(), name='ros-pests'),
     path('pests/', PestEncyclopediaViewSet.as_view({'get': 'list', 'post': 'create'}), name='pest-list'),

@@ -94,6 +94,12 @@
           <p><strong>{{ t('about.versionUpdated') }}</strong> {{ t('about.versionUpdatedValue') }}</p>
           <p><strong>{{ t('about.versionPestTypes') }}</strong> {{ t('about.versionPestTypesValue') }}</p>
           <p><strong>{{ t('about.versionCrops') }}</strong> {{ t('about.versionCropsValue') }}</p>
+          <!-- 第 528 批：线上模型版本（来自 /api/model-version/，未登记时不显示） -->
+          <p v-if="modelVersion">
+            <strong>{{ t('about.versionModel') }}</strong>
+            {{ modelVersion.name }}<span v-if="modelVersion.trained_at">（{{ modelVersion.trained_at.slice(0, 10) }}）</span>
+            <span v-if="modelVersion.metrics?.mAP50"> · mAP50 {{ (modelVersion.metrics.mAP50 * 100).toFixed(1) }}%</span>
+          </p>
         </div>
       </section>
 
@@ -111,15 +117,31 @@
 <script setup>
 import ReferenceNote from '@/components/ReferenceNote.vue'
 import { FEATURE_FORUM } from '@/config/features'
-import { computed } from 'vue';
+import { computed, onMounted, ref } from 'vue';
 // 第 31 批：页面底部"接下来去哪儿"补充信息区
 import PageExtras from '@/components/PageExtras.vue';
 // 第 53 批：多语言（t 取文案、tl 取列表型文案）
 import { useI18n } from '@/i18n';
 import { ElMessage } from 'element-plus';
+import apiClient from '@/api';
 import { CONTACT_EMAIL, copyText } from '@/utils/contact';
 
 const { t, tl } = useI18n();
+
+/**
+ * 线上模型版本（第 528 批）
+ *
+ * 取不到就不显示 —— 这是"锦上添花"的信息，不能因为它 500 就让关于页报错。
+ */
+const modelVersion = ref(null);
+onMounted(async () => {
+  try {
+    const { data } = await apiClient.get('/model-version/');
+    modelVersion.value = data?.registered ? data.version : null;
+  } catch {
+    modelVersion.value = null;
+  }
+});
 
 /**
  * 点击邮箱 → 复制到剪贴板并提示（第 524 批）
