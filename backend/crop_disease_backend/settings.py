@@ -982,6 +982,10 @@ DETECT_MAX_LEAVES = int(os.environ.get('DJANGO_DETECT_MAX_LEAVES', '8'))
 # 叶片占满画面；裁图是几十像素的小块）。开着只会每片叶多花 0.4s 产出"自信的错答案"。
 # 等以后训练了"裁图分类器"再打开（届时把 DJANGO_LEAF_CLASSIFIER 设为 1）。
 LEAF_CLASSIFIER_ENABLED = os.environ.get('DJANGO_LEAF_CLASSIFIER', '0').lower() in ('1', 'true', 'yes')
+#: 逐叶分类器的权重路径（与整图分类器**不同**的一份）。
+#: 为空时沿用整图模型（第 545 批前的老行为，实测裁图 0/8，不建议开）。
+#: 用裁图训练出来的模型（crop-disease-training/docs/裁图分类器.md）填这里。
+LEAF_CLASSIFIER_PATH = os.environ.get('DJANGO_LEAF_CLASSIFIER_PATH', '').strip()
 
 #: 前端地址 —— 重置邮件里的链接要指回前端页面
 FRONTEND_BASE_URL = os.environ.get('FRONTEND_BASE_URL', 'http://127.0.0.1:5173')

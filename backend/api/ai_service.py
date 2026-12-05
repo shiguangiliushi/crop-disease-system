@@ -127,6 +127,10 @@ class AIService:
     model = None
     #: 第 535 批：可选的叶片检测模型（为空则只跑整图分类）
     detect_model = None
+    #: 第 564 批：可选的**逐叶分类器**（在裁图上训练的那一份）
+    leaf_model = None
+    #: 逐叶分类器加载失败标记（每进程只尝试一次，避免每次请求读盘）
+    _leaf_load_failed = False
 
     # ⚠️ 第 219 批：这份手写列表**只是兜底**，正常路径读的是权重里的 `names`。
     #
@@ -252,6 +256,34 @@ class AIService:
         return cls.detect_model
 
     @classmethod
+    def ensure_leaf_model(cls):
+        """按需加载逐叶分类器（与整图分类器分开的一份权重）。
+
+        为什么单独一份：整图模型训练于 PlantVillage 整图，喂它检测框裁出的小叶片
+        属于分布外（实测 top-3 命中 0/8）。裁图分类器是在同样的裁片上训练的，
+        两者不能共用权重。
+        """
+        if cls.leaf_model is not None or cls._leaf_load_failed:
+            return cls.leaf_model
+
+        path = (getattr(settings, 'LEAF_CLASSIFIER_PATH', '') or '').strip()
+        if not path:
+            return None  # 未配置 = 沿用老行为（predict() 用整图模型）
+        if not os.path.exists(path):
+            cls._leaf_load_failed = True
+            logger.warning('逐叶分类器权重不存在，退回整图模型：%s', path)
+            return None
+        try:
+            cls.leaf_model = YOLO(path)
+            logger.info('逐叶分类器已加载：%s（类别数 %s）',
+                        path, len(getattr(cls.leaf_model, 'names', {}) or {}))
+        except Exception:  # noqa: BLE001 —— 逐叶分类器坏了不该让识别整体不可用
+            cls._leaf_load_failed = True
+            cls.leaf_model = None
+            logger.exception('逐叶分类器加载失败，退回整图模型')
+        return cls.leaf_model
+
+    @classmethod
     def _load_detect_model(cls):
         """加载可选的叶片检测模型；失败只告警，不影响主分类链路。"""
         detect_path = (getattr(settings, 'DETECT_MODEL_PATH', '') or '').strip()
@@ -337,7 +369,12 @@ class AIService:
             # 第 545 批：默认不再对裁图跑 39 类分类器（实测 top-3 命中 0/8，
             # 且置信度很高）。检测器自己的类别才是可靠的逐叶标签。
             if getattr(settings, 'LEAF_CLASSIFIER_ENABLED', False):
-                result = self.predict(buffer)
+                leaf_model = self.ensure_leaf_model()
+                if leaf_model is not None:
+                    result = self._classify_leaf(leaf_model, crop)
+                else:
+                    # 没配独立权重就沿用整图模型（老行为，裁图上不可靠）
+                    result = self.predict(buffer)
             else:
                 result = {}
             identifier = result.get('identifier', '')
@@ -379,6 +416,24 @@ class AIService:
         logger.info('两段式：检出 %s 片叶（上限 %s），耗时 %.2fs',
                     len(leaves), limit, time.time() - started)
         return leaves
+
+    @staticmethod
+    def _classify_leaf(model, crop):
+        """对单张叶片裁图做 top-1，返回与 `predict()` 同形的字典。"""
+        try:
+            result = model(crop, verbose=False)[0]
+            probs = getattr(result, 'probs', None)
+            if probs is None:
+                return {'status': 'error', 'identifier': '', 'confidence': None}
+            identifier = result.names[int(probs.top1)] or ''
+            return {
+                'status': 'success',
+                'identifier': identifier,
+                'confidence': round(float(probs.top1conf), 4),
+            }
+        except Exception:  # noqa: BLE001
+            logger.exception('逐叶分类失败')
+            return {'status': 'error', 'identifier': '', 'confidence': None}
 
     def _extract_crop_type(self, image_file):
         """尝试从文件名或图像内容中提取作物类型"""

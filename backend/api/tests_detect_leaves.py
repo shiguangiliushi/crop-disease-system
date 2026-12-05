@@ -118,6 +118,44 @@ class PredictLeavesTests(TestCase):
             self.assertLessEqual(x2, 320)
             self.assertLessEqual(y2, 240)
 
+    @override_settings(LEAF_CLASSIFIER_ENABLED=True, LEAF_CLASSIFIER_PATH='/fake/leaf.pt')
+    def test_uses_independent_leaf_model(self):
+        """配了独立逐叶分类器时，用它而不是整图模型（第 564 批）。"""
+        called = {'leaf': 0, 'predict': 0}
+
+        class _Probs:
+            top1 = 3
+            top1conf = 0.88
+
+        class _LeafResult:
+            names = {3: 'Tomato___Early_blight'}
+            probs = _Probs()
+
+        class _LeafModel:
+            names = {3: 'Tomato___Early_blight'}
+
+            def __call__(self, image, **kwargs):
+                called['leaf'] += 1
+                return [_LeafResult()]
+
+        def _predict(*args, **kwargs):
+            called['predict'] += 1
+            return {'status': 'success', 'identifier': 'x', 'confidence': 0.5}
+
+        AIService.detect_model = _FakeDetectModel(
+            _FakeBoxes([[10, 10, 100, 100]], [0.9], [0]))
+        AIService.leaf_model = _LeafModel()
+        AIService._leaf_load_failed = False
+        AIService.predict = _predict
+        image = Image.open(BytesIO(_jpeg_bytes()))
+
+        leaves = self.service.predict_leaves(image)
+
+        self.assertEqual(len(leaves), 1)
+        self.assertEqual(called['leaf'], 1, '应当调用独立逐叶分类器')
+        self.assertEqual(called['predict'], 0, '不应再走整图模型')
+        self.assertEqual(leaves[0]['identifier'], 'Tomato___Early_blight')
+
     @override_settings(LEAF_CLASSIFIER_ENABLED=False)
     def test_classifier_skipped_by_default(self):
         """默认不跑 39 类分类器：实测它在裁图上 top-3 命中 0/8、置信度却到 0.95。"""
