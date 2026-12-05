@@ -53,3 +53,4 @@
 
 # ── 待办（第 559 批新增 check_tasks 后启用）────────────────────────────
 # 30 4 * * * cd /home/ubuntu/app && sudo -n docker compose exec -T backend python manage.py check_tasks >> /var/log/crop-disease/check_tasks.log 2>&1
+0 4 * * 0  cd /home/ubuntu/app && sudo -n docker compose exec -T backend python manage.py restore_rehearsal >> /var/log/crop-disease/drill.log 2>&1
