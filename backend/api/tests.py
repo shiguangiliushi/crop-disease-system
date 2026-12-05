@@ -16014,6 +16014,20 @@ class AdminConsistencyAndTaskStatusTests(TestCase):
         denied = self.client_plain.get('/api/admin/consistency/')
         self.assertEqual(denied.status_code, 403)
 
+    def test_ok_ignores_different_scope_checks(self):
+        """不同口径的项（总数 vs 待处理）不能把 ok 拖成 False（第 561 批）。
+
+        线上实况：反馈总数 26 / 待处理 23、新闻已发布 7 / 全部 8 —— 这些本来就不应相等，
+        却被算进 ok，于是面板永远是"数据不一致"，真正的异常反而被淹没。
+        """
+        data = self.client_admin.get('/api/admin/consistency/').data
+        loose = [c for c in data['checks'] if not c['strict']]
+        self.assertTrue(loose, '应当存在不同口径的检查项')
+        for item in loose:
+            self.assertIn('note', item)
+        strict_items = [c for c in data['checks'] if c['strict']]
+        self.assertEqual(data['ok'], all(c['consistent'] for c in strict_items))
+
     def test_consistency_lists_user_sources_with_guest_explanation(self):
         guest = User.objects.create_user(username='cons_guest')
         guest.is_guest = True

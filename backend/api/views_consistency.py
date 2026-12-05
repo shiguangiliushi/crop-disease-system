@@ -100,7 +100,11 @@ class AdminConsistencyView(APIView):
 
         checks = []
 
-        def add(key, label, values, note):
+        def add(key, label, values, note, strict=True):
+            """strict=True：这些来源**应当相等**，不等就是真问题；
+            strict=False：来源统计的本来就是不同口径（如"总数 vs 待处理"），
+            并排列出供对照，但**不算不一致** —— 否则 ok 永远是 false，
+            面板天天报"数据不一致"，真正的异常反而被淹掉（第 561 批）。"""
             """`values` 是 [(来源, 数值), ...]；空值不参与比较（老快照可能没这个键）。"""
             present = [(name, value) for name, value in values if value is not None]
             distinct = {value for _name, value in present}
@@ -109,6 +113,7 @@ class AdminConsistencyView(APIView):
                 'label': label,
                 'values': [{'source': name, 'value': value} for name, value in present],
                 'consistent': len(distinct) <= 1,
+                'strict': strict,
                 'note': note,
             })
 
@@ -132,7 +137,10 @@ class AdminConsistencyView(APIView):
                 ('识别历史（真实用户）', DetectionHistory.objects.real_users().count()),
                 ('健康快照', _value_or_none(snapshot_counts.get('detections'))),
             ],
-            '游客试用产生的识别不计入健康页与快照的统计。',
+            '游客试用产生的识别不计入健康页与快照的统计；'
+            '健康快照每天 03:40 生成，当天新增的识别不会立刻出现在快照里 —— '
+            '因此允许少量差异，不计入"不一致"。',
+            strict=False,
         )
 
         # ③ 反馈：全部 / 待处理（侧栏角标用的就是"待处理"）
@@ -143,7 +151,9 @@ class AdminConsistencyView(APIView):
                 ('待处理（侧栏角标）', Feedback.objects.filter(status='pending').count()),
             ],
             '角标统计的是「待处理」，而列表默认跟随当前筛选 —— '
-            '如果列表筛选成了"已处理"或带了关键字，就会看到 0 条而角标仍有数字。',
+            '如果列表筛选成了"已处理"或带了关键字，就会看到 0 条而角标仍有数字。'
+            '"总数"与"待处理"本来就是两个量，并排列出供对照，不算不一致。',
+            strict=False,
         )
 
         # ④ 新闻：已发布 vs 全部（列表默认可能只看已发布）
@@ -154,11 +164,15 @@ class AdminConsistencyView(APIView):
                 ('全部（含草稿）', News.objects.count()),
             ],
             '管理端列表默认展示全部（含草稿），前台只展示已发布 —— 不是同一种口径。',
+            strict=False,
         )
 
         return Response({
             'generated_at': timezone.now(),
-            'ok': all(item['consistent'] for item in checks),
+            # 只有 strict=True 的检查参与"是否一致"的判定；
+            # 不同口径项（反馈总数 vs 待处理、新闻已发布 vs 全部、识别 live vs 快照）
+            # 一直不相等是正常的，把它们算进 ok 会让面板永远红（第 561 批）。
+            'ok': all(item['consistent'] for item in checks if item['strict']),
             'checks': checks,
         })
 
