@@ -219,7 +219,12 @@ class AdminDashboardView(APIView):
 
         # 第 439 批：全站口径排除游客试用（试用数据在 prune_guests 时清掉）
         detections = DetectionHistory.objects.real_users()
-        users = User.objects.all()
+        # 第 557 批：用户数**排除已注销**。
+        # 之前 `User.objects.all()` 把已注销账号也算进"注册用户"，于是同一屏出现
+        # 看板 20 / 健康页 10 / 用户列表 9 / 用户页真实卡 7 四个数（豆包评估抓到的
+        # 现象之一）。已注销账号不是"用户"，只是留着历史记录的行。
+        # 游客**仍然计入**：他们确实是注册进来的试用账号，只是识别记录被排除。
+        users = User.objects.filter(is_deleted=False)
         # 第 91 批：帖子与评论都要排除软删除的（否则"内容概览"会把删掉的帖子算成内容量）
         posts = Post.active.all()
         comments = Comment.objects.filter(is_deleted=False)

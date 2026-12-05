@@ -4278,6 +4278,46 @@ class NewsAiAssistTests(TestCase):
 # ============================================================================
 # 第 39 批：管理员数据看板
 # ============================================================================
+class AdminDashboardUserScopeTests(TestCase):
+    """看板「注册用户」排除已注销账号（第 557 批）
+
+    ## 为什么单独立一个测试
+
+    线上同一屏曾同时出现四个用户数（看板 20 / 健康页 10 / 用户列表 9 / 用户页 7），
+    根因是每处各写各的口径。看板这条此前用 `User.objects.all()`，把**已注销**账号
+    也算成"注册用户"。这里的断言把这个口径钉住，避免以后再退回去。
+    """
+
+    def setUp(self):
+        cache.clear()
+        self.admin = User.objects.create_user(
+            username='scope_admin', password='pw123456', is_staff=True, is_superuser=True)
+        self.client = APIClient()
+        self.client.force_authenticate(user=self.admin)
+
+        self.normal = User.objects.create_user(username='scope_normal', password='pw123456')
+        self.guest = User.objects.create_user(
+            username='scope_guest', password='pw123456', is_guest=True)
+        self.deleted = User.objects.create_user(username='scope_deleted', password='pw123456')
+        self.deleted.soft_delete()
+
+    def test_users_counts_exclude_deleted_but_keep_guests(self):
+        response = self.client.get('/api/admin/dashboard/')
+        self.assertEqual(response.status_code, 200, response.content)
+        totals = response.data['totals']
+        # 3 个未注销（admin / normal / guest），已注销的 1 个不算
+        self.assertEqual(totals['users'], 3)
+
+    def test_soft_deleted_user_is_not_counted(self):
+        before = self.client.get('/api/admin/dashboard/').data['totals']['users']
+        extra = User.objects.create_user(username='scope_temp', password='pw123456')
+        after_create = self.client.get('/api/admin/dashboard/').data['totals']['users']
+        self.assertEqual(after_create, before + 1)
+        extra.soft_delete()
+        after_delete = self.client.get('/api/admin/dashboard/').data['totals']['users']
+        self.assertEqual(after_delete, before)
+
+
 class AdminDashboardTests(TestCase):
     """数据看板（仅管理员，聚合识别/用户/内容/待办）"""
 
