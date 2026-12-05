@@ -286,6 +286,14 @@
                 <el-dropdown-item v-if="canChangeRole(row)" command="role">
                   {{ t('adminUsers.roleAction') }}
                 </el-dropdown-item>
+                <!-- 第 570 批：冷静期账号的两个管理动作（普通账号不显示） -->
+                <el-dropdown-item v-if="row.has_pending_deletion" command="cancel-deletion" divided>
+                  {{ t('adminUsers.cancelDeletionAction') }}
+                </el-dropdown-item>
+                <el-dropdown-item v-if="row.has_pending_deletion" command="purge-deletion"
+                                  class="danger-item">
+                  {{ t('adminUsers.purgeDeletionAction') }}
+                </el-dropdown-item>
                 <el-dropdown-item command="delete" divided :disabled="!canDelete(row)"
                                   class="danger-item">
                   {{ t('adminUsers.deleteAction') }}
@@ -900,6 +908,7 @@ import {
   updateUserStatus,   // 第 137 批：停用 / 恢复账号
   exportUsers,        // 第 568 批：按筛选导出用户列表
   revokeUserTokens,   // 第 568 批：吊销全部凭证（不停号）
+  cancelUserDeletion, purgeUserDeletion,   // 第 570 批：冷静期账号的两个动作
 } from '@/api/adminUser';
 import EditorPermissionPreview from '@/components/EditorPermissionPreview.vue';  // 第 179 批：勾了模块=他能做什么
 import { grantExpert, revokeExpert } from '@/api/consult';
@@ -1070,6 +1079,60 @@ export default {
       return Object.values(counts).some((value) => Number(value) > 0);
     });
 
+    // -- 冷静期账号处置（第 570 批）----------------------------------------
+    const deletionBusy = ref(false);
+
+    /** 代取消注销：恢复可用（与用户自助取消同一套后端逻辑） */
+    const cancelDeletion = async (row) => {
+      try {
+        await ElMessageBox.confirm(
+          t('adminUsers.cancelDeletionConfirm', { name: row.username }),
+          t('adminUsers.cancelDeletionAction'),
+          { type: 'info', confirmButtonText: t('adminUsers.cancelDeletionAction'),
+            cancelButtonText: t('common.cancel') },
+        );
+      } catch {
+        return;
+      }
+      deletionBusy.value = true;
+      try {
+        const data = await cancelUserDeletion(row.id);
+        ElMessage.success(data?.message || t('adminUsers.cancelDeletionOk'));
+        await reload();
+      } catch (error) {
+        ElMessage.error(formatApiError(error, t('adminUsers.cancelDeletionFailed')));
+      } finally {
+        deletionBusy.value = false;
+      }
+    };
+
+    /**
+     * 立即注销：**不可逆**，所以确认框必须说清"个人信息会被清除、无法恢复"。
+     * 护栏仍在后端（不能删自己 / 最后一个超管）。
+     */
+    const purgeDeletion = async (row) => {
+      try {
+        await ElMessageBox.confirm(
+          t('adminUsers.purgeDeletionConfirm', { name: row.username }),
+          t('adminUsers.purgeDeletionAction'),
+          { type: 'error', confirmButtonText: t('adminUsers.purgeDeletionAction'),
+            cancelButtonText: t('common.cancel') },
+        );
+      } catch {
+        return;
+      }
+      deletionBusy.value = true;
+      try {
+        const data = await purgeUserDeletion(row.id);
+        ElMessage.success(data?.message || t('adminUsers.purgeDeletionOk'));
+        await reload();
+      } catch (error) {
+        ElMessage.error(formatApiError(error, t('adminUsers.purgeDeletionFailed')));
+      } finally {
+        deletionBusy.value = false;
+      }
+    };
+
     /** 是否有任何活动（列表折叠、抽屉汇总共用同一判据） */
     const hasActivity = (row) => Boolean(
       (row?.post_count || 0) + (row?.comment_count || 0) + (row?.detection_count || 0),
@@ -1083,6 +1146,8 @@ export default {
         case 'toggle-status': return toggleStatus(row);
         case 'role': return openRoleDialog(row);
         case 'delete': return openDelete(row);
+        case 'cancel-deletion': return cancelDeletion(row);
+        case 'purge-deletion': return purgeDeletion(row);
         default: return undefined;
       }
     };
@@ -1766,7 +1831,7 @@ export default {
       // 第 137 批：停用 / 恢复账号（模板里的按钮与确认框要用到）
       canToggleStatus, statusBlockedReason, toggleStatus,
       suspendVisible, suspendTarget, suspendForm, suspendSubmitting, closeSuspendDialog,
-      exporting, exportCsv, revoking, revokeTokens, onRowCommand, hasActivity, activityHasData,
+      exporting, exportCsv, revoking, revokeTokens, onRowCommand, hasActivity, activityHasData, deletionBusy, cancelDeletion, purgeDeletion,
       // 第 100 批：批量删除 + 后端排序
       userTableRef, selectedRows, onSelectionChange, isRowSelectable, clearSelection,
       bulkDeleteVisible, bulkDeleting, bulkDeleteConfirmText, bulkDeleteWord,

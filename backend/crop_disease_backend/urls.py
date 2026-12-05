@@ -75,6 +75,8 @@ UserListView = import_view('api.views_user', 'UserListView')
 AdminUserListView = import_view('api.views_user', 'AdminUserListView')
 AdminUserExportView = import_view('api.views_user', 'AdminUserExportView')
 AdminUserRevokeTokensView = import_view('api.views_user', 'AdminUserRevokeTokensView')
+AdminUserCancelDeletionView = import_view('api.views_user', 'AdminUserCancelDeletionView')
+AdminUserPurgeDeletionView = import_view('api.views_user', 'AdminUserPurgeDeletionView')
 AdminUserDetailView = import_view('api.views_user', 'AdminUserDetailView')
 AdminUserActivityView = import_view('api.views_user', 'AdminUserActivityView')
 AdminUserActivityExportView = import_view('api.views_user', 'AdminUserActivityExportView')
@@ -543,6 +545,11 @@ path('feedback/export-csv/', FeedbackView.as_view({'get': 'export_csv'}),
     path('admin/users/export/', AdminUserExportView.as_view(), name='admin-user-export'),
     path('admin/users/<int:user_id>/revoke-tokens/', AdminUserRevokeTokensView.as_view(),
          name='admin-user-revoke-tokens'),
+    # 第 570 批：冷静期账号的两个管理动作（代取消 / 立即执行注销）
+    path('admin/users/<int:user_id>/cancel-deletion/', AdminUserCancelDeletionView.as_view(),
+         name='admin-user-cancel-deletion'),
+    path('admin/users/<int:user_id>/purge-deletion/', AdminUserPurgeDeletionView.as_view(),
+         name='admin-user-purge-deletion'),
     path('admin/users/<int:user_id>/', AdminUserDetailView.as_view(), name='admin-user-detail'),
 
     # 举报（第 41 批）

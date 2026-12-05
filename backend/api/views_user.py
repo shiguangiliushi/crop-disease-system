@@ -2112,3 +2112,98 @@ class AdminUserExportView(APIView):
         stamp = timezone.localtime().strftime('%Y%m%d-%H%M')
         response['Content-Disposition'] = f'attachment; filename="users-{stamp}.csv"'
         return response
+
+
+class AdminUserCancelDeletionView(APIView):
+    """管理员代取消注销申请（第 570 批）。
+
+    `POST /api/admin/users/<user_id>/cancel-deletion/`
+
+    此前冷静期账号只能由**本人凭密码**自助取消；人已经联系不上（或密码丢了）时，
+    这个账号会一直挂到到期被真删。管理端补一个入口，复用模型的 `cancel_deletion()`
+    —— 与自助取消同一套逻辑（恢复 is_active、记 `deletion_cancelled_at`）。
+    """
+
+    permission_classes = [IsUserAdmin]
+
+    def post(self, request, user_id):
+        from django.utils import timezone
+
+        # 冷静期账号 is_active=False，默认 queryset 会排除它 —— 这里直接按 pk 取
+        user = get_object_or_404(User, pk=user_id)
+        if not user.has_pending_deletion:
+            return Response({'detail': '该账号不在注销冷静期，无需取消'},
+                            status=status.HTTP_400_BAD_REQUEST)
+
+        scheduled = user.deletion_scheduled_for
+        user.cancel_deletion()
+        user.refresh_from_db()
+
+        logger.info('管理员 %s 取消了用户 %s(%s) 的注销申请',
+                    request.user.username, user.username, user.id)
+        log_admin_action(
+            request.user, 'user.cancel_deletion', target=user,
+            detail=(f'取消注销申请（原计划 {scheduled:%Y-%m-%d %H:%M} 删除），账号已恢复可用'
+                    if scheduled else '取消注销申请，账号已恢复可用'),
+            request=request,
+        )
+        return Response({
+            'status': 'success',
+            'user': AdminUserSerializer(user, context={'request': request}).data,
+            'message': '已取消注销，账号恢复正常（需重新登录）',
+            'at': timezone.now(),
+        })
+
+
+class AdminUserPurgeDeletionView(APIView):
+    """管理员立即执行注销（第 570 批）。
+
+    `POST /api/admin/users/<user_id>/purge-deletion/`
+
+    只对**冷静期内的账号**生效（正常账号要走"删除"，那是另一条路径）。
+    复用 `soft_delete()`，与到期定时任务、单删、批量删**同一个函数**，
+    护栏也一样（`_check_delete_allowed`：不能删自己、不能删最后一个超管）。
+    """
+
+    permission_classes = [IsUserAdmin]
+
+    def post(self, request, user_id):
+        from django.core.files.storage import default_storage
+        from django.db import transaction
+
+        # 同上：冷静期账号不在默认 queryset 里
+        user = get_object_or_404(User, pk=user_id)
+
+        blocked = _check_delete_allowed(request.user, user)
+        if blocked:
+            code = (status.HTTP_403_FORBIDDEN if '超级管理员' in blocked
+                    else status.HTTP_400_BAD_REQUEST)
+            return Response({'detail': blocked}, status=code)
+
+        if user.is_deleted:
+            return Response({'detail': '该账号已经注销'}, status=status.HTTP_400_BAD_REQUEST)
+        if not user.has_pending_deletion:
+            return Response(
+                {'detail': '该账号不在注销冷静期；要删除正常账号请用「删除」'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        username = user.username
+        with transaction.atomic():
+            avatar = user.soft_delete(by=request.user, reason='admin-immediate')
+        if avatar:
+            # 文件系统操作无法回滚，放在事务外（同 purge_deletion_requests 的做法）
+            try:
+                default_storage.delete(avatar)
+            except Exception:  # noqa: BLE001 —— 删头像失败不该让注销失败
+                logger.exception('立即注销时删除头像失败：%s', avatar)
+
+        log_admin_action(
+            request.user, 'user.purge_deletion', target=user,
+            detail=f'立即执行注销（原计划等待冷静期）：{username}',
+            request=request,
+        )
+        return Response({
+            'status': 'success',
+            'message': '已立即注销：个人信息已清除，账号无法登录',
+        })

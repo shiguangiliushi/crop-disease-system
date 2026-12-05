@@ -249,6 +249,7 @@ class AdminUserSerializer(serializers.ModelSerializer):
     points = serializers.IntegerField(read_only=True)
     #: 模型上有同名 property，直接读即可
     is_locked = serializers.BooleanField(read_only=True)
+    has_pending_deletion = serializers.BooleanField(read_only=True)
     active_device_count = serializers.SerializerMethodField()
 
     class Meta:
@@ -270,6 +271,8 @@ class AdminUserSerializer(serializers.ModelSerializer):
             'failed_login_attempts', 'is_guest',
             # 第 568 批：当前有效设备凭证数（详情页"吊销全部凭证"的决策依据）
             'active_device_count',
+            # 第 570 批：是否在注销冷静期（决定「更多」里显示取消/立即注销）
+            'has_pending_deletion',
         )
         read_only_fields = fields
 

@@ -15985,6 +15985,61 @@ class ModelStatusTests(TestCase):
         self.assertIn('loaded', data['model'])
 
 
+class AdminDeletionQueueTests(TestCase):
+    """冷静期账号的两个管理动作（第 570 批）"""
+
+    def setUp(self):
+        cache.clear()
+        self.admin = User.objects.create_user(
+            username='del_admin', password='pw123456', is_staff=True, is_superuser=True)
+        self.target = User.objects.create_user(username='del_target', password='pw123456')
+        self.client = APIClient()
+        self.client.force_authenticate(user=self.admin)
+
+    def _enter_grace_period(self):
+        self.target.request_deletion(by=self.target, reason='user-request')
+        self.target.refresh_from_db()
+
+    def test_cancel_deletion_restores_account(self):
+        self._enter_grace_period()
+        self.assertTrue(self.target.has_pending_deletion)
+
+        resp = self.client.post(f'/api/admin/users/{self.target.id}/cancel-deletion/')
+        self.assertEqual(resp.status_code, 200, resp.content)
+        self.target.refresh_from_db()
+        self.assertFalse(self.target.has_pending_deletion)
+        self.assertTrue(self.target.is_active, '取消注销后应恢复可用')
+        self.assertIsNotNone(self.target.deletion_cancelled_at)
+        self.assertTrue(AdminAuditLog.objects.filter(action='user.cancel_deletion').exists())
+
+    def test_cancel_deletion_rejects_normal_account(self):
+        resp = self.client.post(f'/api/admin/users/{self.target.id}/cancel-deletion/')
+        self.assertEqual(resp.status_code, 400)
+
+    def test_purge_deletion_clears_personal_info(self):
+        self._enter_grace_period()
+        resp = self.client.post(f'/api/admin/users/{self.target.id}/purge-deletion/')
+        self.assertEqual(resp.status_code, 200, resp.content)
+
+        self.target.refresh_from_db()
+        self.assertTrue(self.target.is_deleted)
+        self.assertFalse(self.target.is_active)
+        self.assertTrue(self.target.username.startswith('deleted_'), '用户名应变形')
+        self.assertEqual(self.target.email, '')
+        self.assertTrue(AdminAuditLog.objects.filter(action='user.purge_deletion').exists())
+
+    def test_purge_deletion_rejects_normal_account(self):
+        resp = self.client.post(f'/api/admin/users/{self.target.id}/purge-deletion/')
+        self.assertEqual(resp.status_code, 400, '正常账号必须走「删除」而不是这条')
+
+    def test_purge_deletion_cannot_delete_self(self):
+        self.admin.request_deletion(by=self.admin, reason='x')
+        resp = self.client.post(f'/api/admin/users/{self.admin.id}/purge-deletion/')
+        self.assertEqual(resp.status_code, 400)
+        self.admin.refresh_from_db()
+        self.assertFalse(self.admin.is_deleted)
+
+
 class AdminUserExportAndRevokeTests(TestCase):
     """用户列表导出 + 单独吊销凭证（第 568 批）"""
 

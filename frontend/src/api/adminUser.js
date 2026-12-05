@@ -235,3 +235,21 @@ export function exportUsers(params = {}) {
 export function revokeUserTokens(userId) {
   return http.post(`/admin/users/${userId}/revoke-tokens/`).then((res) => res.data);
 }
+
+/**
+ * 管理员代取消注销申请（第 570 批）：冷静期账号恢复可用。
+ *
+ * 此前只能由本人凭密码自助取消；联系不上的人只能等它到期被真删。
+ */
+export function cancelUserDeletion(userId) {
+  return http.post(`admin/users/${userId}/cancel-deletion/`).then((res) => res.data);
+}
+
+/**
+ * 立即执行注销（第 570 批）：跳过冷静期，清空个人信息且不可逆。
+ *
+ * 只对冷静期账号生效；正常账号要走「删除」（那是另一条路径）。
+ */
+export function purgeUserDeletion(userId) {
+  return http.post(`admin/users/${userId}/purge-deletion/`).then((res) => res.data);
+}
