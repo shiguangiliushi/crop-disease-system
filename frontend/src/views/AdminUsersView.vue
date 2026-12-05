@@ -522,8 +522,10 @@
         <el-button plain :loading="exportingActivity" @click="exportActivity">
           <i class="fas fa-file-csv"></i> {{ t('adminUsers.exportActivity') }}
         </el-button>
-        <!-- 第 568 批：只清凭证、不停号（怀疑被盗但还没到停号时用） -->
-        <el-button v-if="detail.active_device_count > 0" type="warning" plain
+        <!-- 第 568 批：只清凭证、不停号（怀疑被盗但还没到停号时用）
+             ⚠️ 必须用可选链：抽屉打开时 detail 还是 null，直接取属性会让每次
+             点「详情」都抛 TypeError（第 572 批线上崩过一次） -->
+        <el-button v-if="(detail?.active_device_count ?? 0) > 0" type="warning" plain
                    :loading="revoking" @click="revokeTokens(detail)">
           <i class="fas fa-right-from-bracket"></i> {{ t('adminUsers.revokeAction') }}
         </el-button>
