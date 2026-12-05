@@ -2055,6 +2055,10 @@ class AdminUserRevokeTokensView(APIView):
         from .models_token import DeviceToken, revoke_all
 
         user = get_object_or_404(_admin_user_queryset(), pk=user_id)
+        if user.pk == request.user.pk:
+            # 吊销是即时生效的：把自己踢出去之后，当前会话也就断了
+            return Response({'detail': '不能吊销自己的凭证（会把自己踢出登录）'},
+                            status=status.HTTP_400_BAD_REQUEST)
 
         devices = DeviceToken.objects.filter(user=user).count()
         removed = revoke_all(user)
@@ -2245,11 +2249,15 @@ class AdminUserAdminNoteView(APIView):
     #: 标签条数与单条上限：防止把备注当数据库用
     MAX_TAGS = 10
     MAX_TAG_LENGTH = 20
+    MAX_NOTE_LENGTH = 2000
 
     def put(self, request, user_id):
         user = get_object_or_404(_admin_user_queryset(), pk=user_id)
 
         note = (request.data.get('note') or '').strip()
+        if len(note) > self.MAX_NOTE_LENGTH:
+            return Response({'note': [f'备注最多 {self.MAX_NOTE_LENGTH} 字']},
+                            status=status.HTTP_400_BAD_REQUEST)
         raw_tags = request.data.get('tags')
         if raw_tags is None:
             tags = list(user.admin_tags or [])

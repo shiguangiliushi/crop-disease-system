@@ -16056,6 +16056,17 @@ class AdminUserNotePointsNotifyTests(TestCase):
         self.assertEqual(self.target.admin_tags, ['重点农户', '合作专家'], '应去空去重')
         self.assertTrue(AdminAuditLog.objects.filter(action='user.note_update').exists())
 
+    def test_cannot_revoke_own_tokens(self):
+        """吊销自己 = 把自己踢出登录，必须拦住（第 573 批）"""
+        resp = self.client.post(f'/api/admin/users/{self.admin.id}/revoke-tokens/')
+        self.assertEqual(resp.status_code, 400)
+
+    def test_admin_note_rejects_too_long_text(self):
+        resp = self.client.put(
+            f'/api/admin/users/{self.target.id}/admin-note/',
+            {'note': 'x' * 2001, 'tags': []}, format='json')
+        self.assertEqual(resp.status_code, 400)
+
     def test_admin_note_rejects_too_many_tags(self):
         resp = self.client.put(
             f'/api/admin/users/{self.target.id}/admin-note/',
