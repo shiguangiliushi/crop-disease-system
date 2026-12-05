@@ -26,3 +26,13 @@ __pycache__/
 .pytest_cache/
 .venv/
 venv/
+
+# ── 第 557 批：密钥文件不能进镜像 ─────────────────────────────────────────
+# `COPY . .` 会把 backend/.env（DJANGO_SECRET_KEY、SMTP 密码、COS 凭据…）
+# 烤进镜像层。镜像一旦被推到 registry / 被 `docker save` 导出，密钥就等于公开。
+# 运行时由 compose 的 env_file 注入，构建期不需要它。
+# 只放行两个模板文件，供镜像内自检与文档引用。
+.env
+.env.*
+!.env.example
+!.env.production.example

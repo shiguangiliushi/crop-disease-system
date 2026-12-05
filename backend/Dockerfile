@@ -50,9 +50,18 @@ ENV DJANGO_DEBUG=False \
     GUNICORN_BIND=0.0.0.0:8000 \
     GUNICORN_WORKERS=2
 
-# collectstatic 需要 STATIC_ROOT 存在；媒体目录用卷挂出去
+# collectstatic 需要 STATIC_ROOT 存在；媒体目录用卷挂出去。
+#
+# 第 557 批：**去掉 `|| true`**。原来那句会把"生产配置校验失败"吞掉 ——
+# 构建日志里滚过去一段 Traceback，镜像照样产出，只是 staticfiles 是空的。
+# 构建期没有运行时的 DJANGO_ALLOWED_HOSTS / SECRET_KEY，所以显式用
+# DJANGO_ALLOW_INSECURE=1 跳过 PROD_GUARD（仅这一条 RUN 生效，不影响运行时）；
+# 真出错就让构建失败，不要再静默产出坏镜像。
 RUN mkdir -p /app/staticfiles /app/media \
-    && python manage.py collectstatic --noinput || true
+    && DJANGO_ALLOW_INSECURE=1 python manage.py collectstatic --noinput
+
+# 自检：staticfiles 里至少要有东西（Django admin / DRF 的静态资源）
+RUN test -n "$(ls -A /app/staticfiles)" || (echo 'collectstatic 没有产出任何文件' && exit 1)
 
 EXPOSE 8000
 
