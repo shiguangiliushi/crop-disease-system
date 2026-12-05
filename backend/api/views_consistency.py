@@ -63,6 +63,12 @@ EXPECTED_TASKS = [
 #: 快照"应该几天一条"——超过这个天数没记录就标红
 SNAPSHOT_GAP_DAYS = 2
 
+#: 备份允许的最大间隔（小时）。每日 02:30 跑一次，留 12 小时余量：
+#: 超过 36 小时就说明那一天没跑成 —— 备份不能"周末休息"。
+#: （第 554 批：此前只报"最近一份备份叫什么"，从不判断**它是不是过期的**，
+#:  所以备份任务悄悄挂了也看不出来。）
+BACKUP_GAP_HOURS = 36
+
 
 def _value_or_none(value):
     return value if value is not None else None
@@ -188,37 +194,69 @@ class AdminTaskStatusView(APIView):
             except OSError:
                 return None
 
+        backup_at = _mtime(last_backup)
+        backup_age_hours = None
+        if backup_at is not None:
+            backup_age_hours = round((timezone.now() - backup_at).total_seconds() / 3600, 1)
+
+        # 两个"能从数据验证"的过期判断（其余任务宿主机才看得到，见 EXPECTED_TASKS 注释）
+        snapshot_stale = (
+            last_snapshot is None
+            or (today - last_snapshot.snapshot_date).days > SNAPSHOT_GAP_DAYS
+        )
+        backup_stale = backup_at is None or (backup_age_hours or 0) > BACKUP_GAP_HOURS
+
+        stale_keys = []
+        if snapshot_stale:
+            stale_keys.append('health_snapshot')
+        if backup_stale:
+            stale_keys.append('backend_backup')
+
         tasks = []
         for key, label, schedule in EXPECTED_TASKS:
             last_run = None
+            stale = None
             if key == 'health_snapshot':
                 last_run = last_snapshot.created_at if last_snapshot else None
+                stale = snapshot_stale
             elif key == 'backend_backup':
-                last_run = _mtime(last_backup)
+                last_run = backup_at
+                stale = backup_stale
             tasks.append({
                 'key': key,
                 'label': label,
                 'schedule': schedule,
                 'last_run': last_run,
                 'tracked': last_run is not None,
+                #: None = 这一项没法从数据判断（宿主机 crontab 才知道）
+                'stale': stale,
             })
 
         return Response({
             'generated_at': timezone.now(),
+            #: 第 554 批：把"能验证的两项是否过期"汇总成一个字段，
+            #: 前端据此在页顶挂横幅 —— 任务悄悄停了是"安静的故障"，
+            #: 不能等管理员自己滚到面板底下数日期。
+            'summary': {
+                'stale_count': len(stale_keys),
+                'stale_keys': stale_keys,
+            },
             'snapshot': {
                 'last_date': last_snapshot.snapshot_date.isoformat() if last_snapshot else None,
                 'last_created_at': last_snapshot.created_at if last_snapshot else None,
                 'days_in_window': len(snapshots),
                 'missing_dates': missing,
                 'gap_days': SNAPSHOT_GAP_DAYS,
-                'stale': (last_snapshot is None
-                          or (today - last_snapshot.snapshot_date).days > SNAPSHOT_GAP_DAYS),
+                'stale': snapshot_stale,
             },
             'backup': {
                 'dir': str(backup_dir),
                 'last_name': last_backup.name if last_backup else None,
-                'last_at': _mtime(last_backup),
+                'last_at': backup_at,
                 'count': len(backups),
+                'age_hours': backup_age_hours,
+                'gap_hours': BACKUP_GAP_HOURS,
+                'stale': backup_stale,
             },
             'tasks': tasks,
         })

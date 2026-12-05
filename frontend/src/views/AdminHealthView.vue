@@ -15,6 +15,20 @@
       </div>
     </header>
 
+    <!-- 第 554 批：定时任务断档（只报能从数据验证的两项）——放在最上面，
+         因为"备份/快照停了"是安静的故障，不能等人滚到面板底部才发现 -->
+    <el-alert
+      v-if="taskStaleBanner"
+      type="error"
+      :closable="false"
+      show-icon
+      class="task-stale-banner"
+    >
+      <template #title><b>{{ t('health.taskStaleTitle') }}</b></template>
+      <p class="line">{{ taskStaleBanner }}</p>
+      <p class="line">{{ t('health.taskStaleHint') }}</p>
+    </el-alert>
+
     <!-- 总体状态：一屏先回答"现在有没有事" -->
     <el-alert
       v-if="!loading && data"
@@ -369,6 +383,10 @@
             ? t('health.taskBackupLast', { name: taskStatus.backup.last_name })
             : t('health.taskBackupNone') }}
         </span>
+        <!-- 第 554 批：以前只说"最近一份叫什么"，不说它多久之前 —— 备份挂了也看不出来 -->
+        <span v-if="taskStatus.backup.age_hours !== null && taskStatus.backup.age_hours !== undefined">
+          {{ t('health.taskBackupAge', { hours: taskStatus.backup.age_hours }) }}
+        </span>
       </div>
       <div class="task-grid">
         <div v-for="task in taskStatus.tasks" :key="task.key" class="task-row">
@@ -376,6 +394,10 @@
           <code class="task-cron">{{ task.schedule }}</code>
           <span class="task-last">
             {{ task.last_run ? formatTime(task.last_run) : t('health.taskNotTracked') }}
+            <!-- 第 554 批：能验证的两项过期时单独标红（`stale` 为 null = 这项没法从数据判断） -->
+            <el-tag v-if="task.stale" size="small" type="danger" effect="plain">
+              {{ t('health.taskStaleTag') }}
+            </el-tag>
           </span>
         </div>
       </div>
@@ -547,11 +569,26 @@ export default {
 
     const countOf = (section, level) => section.items.filter((i) => i.level === level).length;
 
+    /**
+     * 第 554 批：定时任务断档横幅。
+     *
+     * 只有"能从数据验证"的两项会被标记（健康快照 / 数据备份）——其余任务在宿主机
+     * crontab 里，容器读不到，不假装知道。任务悄悄停了是典型的"安静的故障"：
+     * 管理员不会天天滚到面板底部数日期，所以把结论顶到页首。
+     */
+    const taskStaleBanner = computed(() => {
+      const status = taskStatus.value;
+      if (!status?.summary?.stale_count) return '';
+      const labels = new Map((status.tasks || []).map((row) => [row.key, row.label]));
+      const names = (status.summary.stale_keys || []).map((key) => labels.get(key) || key);
+      return t('health.taskStaleBody', { items: names.join(' / ') });
+    });
+
     onMounted(load);
 
     return {
       t, loading, data, sections, alertType, overallTitle, iconOf, countOf, load,
-      consistency, taskStatus, formatTime,
+      consistency, taskStatus, formatTime, taskStaleBanner,
       thresholdData, thresholdDraft, thresholdSaving, saveThresholdsNow, resetThreshold,
       quality, rateText,
       dayClass, trendTitle,
@@ -618,6 +655,16 @@ export default {
 
 .overall {
   margin-bottom: 14px;
+}
+
+/* 第 554 批：定时任务断档横幅（页首、红底，别再往下滚才看见） */
+.task-stale-banner {
+  margin-bottom: 14px;
+}
+
+.task-stale-banner .line {
+  margin: 2px 0 0;
+  font-size: 12.5px;
 }
 
 .overall-list {

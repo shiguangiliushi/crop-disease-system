@@ -16006,6 +16006,52 @@ class AdminConsistencyAndTaskStatusTests(TestCase):
         snap_task = next(t for t in data['tasks'] if t['key'] == 'health_snapshot')
         self.assertTrue(snap_task['tracked'])
 
+    def test_task_status_flags_missing_backup_as_stale(self):
+        """第 554 批：备份任务停了也要能看出来。
+
+        此前这里只报"最近一份备份叫什么名字"，从不判断**它是不是过期的** ——
+        备份悄悄停了一周，页面上仍显示一个旧名字，看着像一切正常。
+        """
+        import tempfile
+
+        with tempfile.TemporaryDirectory() as tmp, patch.dict(
+            os.environ, {'DJANGO_BACKUP_DIR': tmp},
+        ):
+            data = self.client_admin.get('/api/admin/task-status/').data
+
+        # 测试库里既没有快照、备份目录也是空的 → 两项都过期
+        self.assertTrue(data['backup']['stale'])
+        self.assertIsNone(data['backup']['age_hours'])
+        self.assertEqual(data['backup']['gap_hours'], 36)
+        self.assertEqual(sorted(data['summary']['stale_keys']),
+                         ['backend_backup', 'health_snapshot'])
+        self.assertEqual(data['summary']['stale_count'], 2)
+
+        backup_task = next(t for t in data['tasks'] if t['key'] == 'backend_backup')
+        self.assertIs(backup_task['stale'], True)
+        # 其余任务宿主机才知道，必须是 None —— 不能假装自己知道
+        others = [t for t in data['tasks'] if t['key'] not in ('backend_backup', 'health_snapshot')]
+        self.assertTrue(all(t['stale'] is None for t in others))
+
+    def test_task_status_ok_when_snapshot_and_backup_fresh(self):
+        """两项都新鲜时 summary 不该报警（避免"天天红条"变成背景噪音）"""
+        import tempfile
+
+        HealthSnapshot.objects.create(
+            snapshot_date=timezone.localdate(), level='ok', counts={'users': 1},
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            Path(tmp, '20261205-000000').mkdir()
+            with patch.dict(os.environ, {'DJANGO_BACKUP_DIR': tmp}):
+                data = self.client_admin.get('/api/admin/task-status/').data
+
+        self.assertFalse(data['snapshot']['stale'])
+        self.assertFalse(data['backup']['stale'])
+        self.assertEqual(data['summary']['stale_count'], 0)
+        self.assertEqual(data['summary']['stale_keys'], [])
+        self.assertLessEqual(data['backup']['age_hours'], 1)
+
+
 class AssistantEmojiQueryTests(TestCase):
     """emoji 提问也要能检索到（第 444 批）。
 
