@@ -39,14 +39,49 @@
         <template #default="{ row }">{{ row.class_count || '—' }}</template>
       </el-table-column>
 
-      <el-table-column :label="t('modelVersions.colMetrics')" min-width="200">
+      <!-- 固定三列：横向对比时数字要对齐，动态 key 排不出来 -->
+      <el-table-column v-for="metric in KEY_METRICS" :key="metric.key"
+                       :label="metric.label" width="100" align="center">
         <template #default="{ row }">
-          <span v-if="!Object.keys(row.metrics || {}).length" class="muted">—</span>
+          <span v-if="metricValue(row, metric.key) === null" class="muted">—</span>
+          <b v-else>{{ formatMetric(metricValue(row, metric.key)) }}</b>
+        </template>
+      </el-table-column>
+
+      <!-- 其余指标（有就列出来，没有就不占位） -->
+      <el-table-column :label="t('modelVersions.colOtherMetrics')" min-width="160">
+        <template #default="{ row }">
+          <span v-if="!otherMetrics(row).length" class="muted">—</span>
           <span v-else class="mv-metrics">
-            <span v-for="(value, key) in row.metrics" :key="key" class="mv-metric">
-              {{ key }} <b>{{ formatMetric(value) }}</b>
+            <span v-for="item in otherMetrics(row)" :key="item.key" class="mv-metric">
+              {{ item.key }} <b>{{ formatMetric(item.value) }}</b>
             </span>
           </span>
+        </template>
+      </el-table-column>
+
+      <el-table-column :label="t('modelVersions.colRegisteredAt')" width="120">
+        <template #default="{ row }">
+          {{ row.created_at ? row.created_at.slice(0, 10) : '—' }}
+        </template>
+      </el-table-column>
+
+      <!-- 指纹：出问题时用来确认"线上到底跑的是哪一版权重" -->
+      <el-table-column :label="t('modelVersions.colFingerprint')" width="120">
+        <template #default="{ row }">
+          <el-tooltip :content="`weights ${row.weights_sha256 || '—'} · classes ${row.classes_sha256 || '—'}`"
+                      placement="top">
+            <span class="mv-fingerprint">{{ row.weights_sha256 || '—' }}</span>
+          </el-tooltip>
+        </template>
+      </el-table-column>
+
+      <el-table-column :label="t('modelVersions.colNotes')" min-width="140">
+        <template #default="{ row }">
+          <span v-if="!row.notes" class="muted">—</span>
+          <el-tooltip v-else :content="row.notes" placement="top">
+            <span class="mv-notes">{{ row.notes }}</span>
+          </el-tooltip>
         </template>
       </el-table-column>
 
@@ -90,17 +125,49 @@ import { ElMessage, ElMessageBox } from 'element-plus';
 import { useI18n } from '@/i18n';
 import { formatApiError } from '@/api/http';
 import { activateModelVersion, fetchModelVersions } from '@/api/adminModelVersions';
+import { switchRisk } from '@/utils/modelVersionRisk';
 
 const { t } = useI18n();
 const loading = ref(false);
 const activating = ref(null);
 const versions = ref([]);
+const activeVersion = ref(null);
+
+//: 横向对比用的固定指标（其余指标另列一列）
+const KEY_METRICS = [
+  { key: 'mAP50', label: 'mAP50' },
+  { key: 'P', label: 'P' },
+  { key: 'R', label: 'R' },
+];
+
+/** 取指标值，兼容大小写与常见别名（mAP50 / map50 / precision / recall） */
+const metricValue = (row, key) => {
+  const metrics = row.metrics || {};
+  const aliases = {
+    mAP50: ['mAP50', 'map50', 'mAP@50'],
+    P: ['P', 'precision', 'Precision'],
+    R: ['R', 'recall', 'Recall'],
+  };
+  for (const name of aliases[key] || [key]) {
+    if (metrics[name] !== undefined && metrics[name] !== null) return metrics[name];
+  }
+  return null;
+};
+
+const otherMetrics = (row) => {
+  const used = new Set(KEY_METRICS.flatMap((m) => m.key === 'mAP50' ? ['mAP50', 'map50', 'mAP@50']
+    : m.key === 'P' ? ['P', 'precision', 'Precision'] : ['R', 'recall', 'Recall']));
+  return Object.entries(row.metrics || {})
+    .filter(([key]) => !used.has(key))
+    .map(([key, value]) => ({ key, value }));
+};
 
 const load = async () => {
   loading.value = true;
   try {
     const data = await fetchModelVersions();
     versions.value = Array.isArray(data?.results) ? data.results : [];
+    activeVersion.value = data?.active || versions.value.find((row) => row.is_active) || null;
   } catch (error) {
     ElMessage.error(formatApiError(error, t('modelVersions.loadFailed')));
     versions.value = [];
@@ -118,9 +185,16 @@ const formatMetric = (value) => {
 };
 
 const activate = async (row) => {
+  // 切换是全站生效：先说清楚"从谁到谁""类别数变没变""能不能切回"
+  const risk = switchRisk(activeVersion.value, row);
+  const riskText = {
+    same: t('modelVersions.riskSame', { count: row.class_count }),
+    changed: t('modelVersions.riskChanged', { from: activeVersion.value?.class_count ?? '?', to: row.class_count ?? '?' }),
+    unknown: t('modelVersions.riskUnknown'),
+  }[risk];
   try {
     await ElMessageBox.confirm(
-      t('modelVersions.confirmActivate', { name: row.name }),
+      `${t('modelVersions.confirmActivate', { name: row.name })}\n\n${riskText}\n${t('modelVersions.confirmRevert')}`,
       t('modelVersions.activate'),
       { type: 'warning', confirmButtonText: t('common.confirm'), cancelButtonText: t('common.cancel') },
     );
@@ -169,6 +243,18 @@ onMounted(load);
 
 .mv-active {
   margin-left: 8px;
+}
+
+.mv-fingerprint,
+.mv-notes {
+  display: inline-block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.78rem;
+  color: var(--el-text-color-secondary, #909399);
 }
 
 .mv-metrics {
