@@ -2378,6 +2378,10 @@ export const zhCN = {
     notifySubmit: '发送',
     notifyOk: '通知已发送',
     notifyFailed: '发送失败',
+    riskIdle30: '30 天未登录',
+    riskIdle90: '90 天未登录',
+    riskLocked: '锁定中',
+    riskLoginFailed: '近 7 天登录失败',
   },
   profile: {
     back: '返回',
@@ -6156,6 +6160,10 @@ export const en = {
     notifySubmit: 'Send',
     notifyOk: 'Notification sent',
     notifyFailed: 'Failed to send',
+    riskIdle30: 'Idle 30d',
+    riskIdle90: 'Idle 90d',
+    riskLocked: 'Locked',
+    riskLoginFailed: 'Failed logins 7d',
   },
   profile: {
     back: 'Back',

@@ -998,7 +998,10 @@ export default {
     const page = ref(1);
     // 第 89 批：默认每页条数与意见反馈管理页对齐（原来 20，两页一个 10 一个 20，观感不一致）
     const pageSize = ref(10);
-    const filters = ref({ search: '', role: '', status: '', scope: '' });   // 第 144 批：scope = 账号范围
+    const filters = ref({
+      search: '', role: '', status: '', scope: '',   // 第 144 批：scope = 账号范围
+      idle_days: '', locked: false, login_failed: false,   // 第 572 批：快捷风控
+    });
     const stats = ref({ total: 0, real: 0, guests: 0, staff: 0, expert: 0, normal: 0 });
     /** 第 100 批：后端排序（`?ordering=`），空串 = 默认按注册时间倒序 */
     const ordering = ref('');
@@ -1281,6 +1284,21 @@ export default {
     };
 
     /** 是否有任何活动（列表折叠、抽屉汇总共用同一判据） */
+    /**
+     * 快捷风控开关（第 572 批）
+     *
+     * 同一个芯片再点一次就取消：idle_days 是 30/90 二选一，另两个是布尔。
+     * 刻意不做多条件组合的复杂语义 —— 能一键筛出"该看的账号"就够了。
+     */
+    const toggleRisk = (key, value) => {
+      if (key === 'idle_days') {
+        filters.value.idle_days = filters.value.idle_days === value ? '' : value;
+      } else {
+        filters.value[key] = !filters.value[key];
+      }
+      loadList();
+    };
+
     const hasActivity = (row) => Boolean(
       (row?.post_count || 0) + (row?.comment_count || 0) + (row?.detection_count || 0),
     );
@@ -1733,6 +1751,10 @@ export default {
       if (filters.value.scope === 'real_only') params.include_guests = 'false';
       // 第 100 批：排序交后端（白名单字段，后端会忽略非法值）
       if (ordering.value) params.ordering = ordering.value;
+      // 第 572 批：快捷风控（只发有值的，避免"空字符串=筛选无结果"）
+      if (filters.value.idle_days) params.idle_days = filters.value.idle_days;
+      if (filters.value.locked) params.locked = 'true';
+      if (filters.value.login_failed) params.login_failed = 'true';
       return params;
     };
 
@@ -1982,7 +2004,7 @@ export default {
       canToggleStatus, statusBlockedReason, toggleStatus,
       suspendVisible, suspendTarget, suspendForm, suspendSubmitting, closeSuspendDialog,
       exporting, exportCsv, revoking, revokeTokens, onRowCommand, hasActivity, activityHasData, deletionBusy, cancelDeletion, purgeDeletion,
-      noteForm, noteSaving, saveNote,
+      noteForm, noteSaving, saveNote, toggleRisk,
       pointsVisible, pointsForm, pointsSaving, pointsTarget, openPoints, submitPoints,
       notifyVisible, notifyForm, notifySaving, notifyTarget, openNotify, submitNotify,
       // 第 100 批：批量删除 + 后端排序

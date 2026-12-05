@@ -15985,6 +15985,54 @@ class ModelStatusTests(TestCase):
         self.assertIn('loaded', data['model'])
 
 
+class AdminUserRiskFiltersTests(TestCase):
+    """快捷风控筛选（第 572 批）"""
+
+    def setUp(self):
+        cache.clear()
+        self.admin = User.objects.create_user(
+            username='risk_admin', password='pw123456', is_staff=True, is_superuser=True)
+        self.idle = User.objects.create_user(username='risk_idle')
+        self.never = User.objects.create_user(username='risk_never')
+        self.active_recent = User.objects.create_user(username='risk_recent')
+        self.client = APIClient()
+        self.client.force_authenticate(user=self.admin)
+
+    def test_idle_days_filter(self):
+        from datetime import timedelta
+
+        from django.utils import timezone
+
+        old = timezone.now() - timedelta(days=60)
+        User.objects.filter(pk=self.idle.pk).update(last_login=old)
+        User.objects.filter(pk=self.active_recent.pk).update(last_login=timezone.now())
+
+        resp = self.client.get('/api/admin/users/?idle_days=30')
+        names = {row['username'] for row in resp.data['results']}
+        self.assertIn('risk_idle', names, '超过 30 天没登录应被筛出')
+        self.assertIn('risk_never', names, '从未登录也算闲置')
+        self.assertNotIn('risk_recent', names)
+
+    def test_locked_filter(self):
+        from datetime import timedelta
+
+        from django.utils import timezone
+
+        User.objects.filter(pk=self.idle.pk).update(
+            locked_until=timezone.now() + timedelta(minutes=10))
+        resp = self.client.get('/api/admin/users/?locked=true')
+        names = {row['username'] for row in resp.data['results']}
+        self.assertEqual(names, {'risk_idle'})
+
+    def test_login_failed_filter(self):
+        from .models_auth_event import AuthEvent
+
+        AuthEvent.objects.create(user=self.idle, event='login_fail', ip='1.2.3.4')
+        resp = self.client.get('/api/admin/users/?login_failed=true')
+        names = {row['username'] for row in resp.data['results']}
+        self.assertEqual(names, {'risk_idle'})
+
+
 class AdminUserNotePointsNotifyTests(TestCase):
     """管理员备注/标签、积分调整、定向通知（第 571 批）"""
 

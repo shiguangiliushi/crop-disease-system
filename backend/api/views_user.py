@@ -42,6 +42,7 @@ from rest_framework.parsers import MultiPartParser, FormParser  # 第23批：头
 # 轮换后给当前设备补发一张 —— 不再直接用 DRF 的 Token
 from .models_token import DeviceToken, device_of, revoke_all
 from django.db import IntegrityError  # 第 374 批
+from django.db import models
 from django.contrib.auth import get_user_model
 from .audit import log_admin_action  # 第 146 批：管理操作日志
 from django.contrib.auth import logout  # 第 95 批：注销账号时清掉当前会话
@@ -924,6 +925,28 @@ def _filter_admin_users(queryset, params):
             queryset = queryset.filter(expert_profile__is_active=True)
         elif status_param == 'staff':
             queryset = queryset.filter(is_staff=True)
+
+    # 第 572 批：快捷风控筛选（运维排查常用）
+    #   · idle_days=30/90   → 超过 N 天没登录（含从未登录），用于清理僵尸号
+    #   · locked=true       → 当前处于登录锁定（风控锁，不是人工停用）
+    #   · login_failed=true → 近 7 天有登录失败记录（走认证事件表，见 AuthEvent）
+    idle_raw = (params.get('idle_days') or '').strip()
+    if idle_raw.isdigit() and int(idle_raw) > 0:
+        threshold = timezone.now() - timedelta(days=int(idle_raw))
+        queryset = queryset.filter(
+            models.Q(last_login__lt=threshold) | models.Q(last_login__isnull=True))
+
+    if (params.get('locked') or '').strip().lower() in ('true', '1', 'yes'):
+        queryset = queryset.filter(
+            locked_until__isnull=False, locked_until__gt=timezone.now())
+
+    if (params.get('login_failed') or '').strip().lower() in ('true', '1', 'yes'):
+        from .models_auth_event import AuthEvent
+
+        recent_failed = AuthEvent.objects.filter(
+            event='login_fail', created_at__gte=timezone.now() - timedelta(days=7),
+        ).values_list('user_id', flat=True)
+        queryset = queryset.filter(id__in=list(recent_failed))
 
     return queryset
 
