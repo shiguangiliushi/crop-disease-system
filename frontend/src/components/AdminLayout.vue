@@ -105,6 +105,9 @@ const navItems = [
  */
 const pendingFeedback = ref(0);
 
+//: vite.config.ts 的 define 注入；未定义时（如单元测试）回落 dev
+const appVersion = typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : 'dev';
+
 const fetchPendingFeedback = async () => {
   if (!authStore.hasCapability(authStore.CAP_CONTENT)) return;
   if (!authStore.hasContentModule(authStore.MODULE_FEEDBACK)) return;
@@ -249,6 +252,10 @@ const handleLogout = async () => {
           <span>{{ t('adminLayout.backToSite') }}</span>
         </RouterLink>
         <p class="admin-sidebar-hint">{{ t('adminLayout.sidebarHint') }}</p>
+        <!-- 构建版本：排查"线上是不是旧构建"用，只出现在管理端 -->
+        <p class="admin-build-version" :title="t('adminLayout.buildVersionHint')">
+          {{ t('adminLayout.buildVersion', { version: appVersion }) }}
+        </p>
       </div>
     </aside>
 
@@ -470,7 +477,14 @@ const handleLogout = async () => {
   color: #fff;
 }
 
-.admin-sidebar-hint {
+.admin-build-version {
+      margin: 4px 0 0;
+      font-size: 0.7rem;
+      color: var(--el-text-color-placeholder, #b1b3b8);
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    }
+
+    .admin-sidebar-hint {
   margin: 10px 2px 0;
   font-size: 11.5px;
   line-height: 1.6;

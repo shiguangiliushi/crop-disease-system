@@ -490,6 +490,11 @@
               : t('feedbackAdmin.bulkReplyOptional')"
           />
           <p class="field-hint">{{ t('feedbackAdmin.bulkReplyHint') }}</p>
+          <!-- 回复不是"只写给自己看"：提交后这些用户会收到站内通知 -->
+          <p v-if="bulkStatusForm.status === 'resolved' && bulkStatusForm.admin_reply.trim()"
+             class="field-hint is-warn">
+            {{ t('feedbackAdmin.bulkNotifyHint', { users: selectedUserCount, count: selectedIds.length }) }}
+          </p>
         </el-form-item>
       </el-form>
       <template #footer>
@@ -546,6 +551,11 @@ export default {
      */
     const canDeleteOthers = computed(() => Boolean(authStore.isAdmin));
     const items = ref([]);
+    // 选中的行（当前页）——批量操作的"影响预览"要靠它算涉及人数
+    const selectedRows = computed(() => items.value.filter((row) => selectedIds.value.includes(row.id)));
+    const selectedUserCount = computed(
+      () => new Set(selectedRows.value.map((row) => row.user).filter(Boolean)).size,
+    );
     const total = ref(0);
     const loading = ref(false);
     const page = ref(1);
@@ -631,6 +641,24 @@ export default {
     /** 批量：整体不失败，逐条成败由后端返回 */
     const bulkChangeSamples = async (nextStatus) => {
       if (!selectedIds.value.length) return;
+      const count = selectedIds.value.length;
+      try {
+        await ElMessageBox.confirm(
+          nextStatus === 'confirmed'
+            ? t('feedbackAdmin.bulkConfirmSampleHint', { count })
+            : t('feedbackAdmin.bulkRejectSampleHint', { count }),
+          nextStatus === 'confirmed'
+            ? t('feedbackAdmin.confirmSample')
+            : t('feedbackAdmin.rejectSample'),
+          {
+            type: 'warning',
+            confirmButtonText: t('common.confirm'),
+            cancelButtonText: t('common.cancel'),
+          },
+        );
+      } catch {
+        return;   // 取消
+      }
       verifyingId.value = 'bulk';
       try {
         const result = await bulkVerifyFeedbackSamples(selectedIds.value, nextStatus);
@@ -804,7 +832,7 @@ export default {
       const count = selectedIds.value.length;
       try {
         await ElMessageBox.confirm(
-          t('feedbackAdmin.bulkDeleteConfirm', { count }),
+          t('feedbackAdmin.bulkDeleteConfirm', { count, users: selectedUserCount.value }),
           t('feedbackAdmin.bulkDeleteAction'),
           {
             type: 'warning',
@@ -1065,6 +1093,7 @@ export default {
     }, { immediate: true });
 
     return {
+      selectedUserCount,
 
       filterByStatus,
       //: 第 224 批：样本确认/排除 + 日期区间 + 统计联动

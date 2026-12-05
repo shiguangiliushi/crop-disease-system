@@ -7,7 +7,24 @@ import vueJsx from '@vitejs/plugin-vue-jsx'
 // import VueDevTools from 'vite-plugin-vue-devtools'
 
 // https://vitejs.dev/config/
+// 构建版本：git 短哈希 + 构建日期。用途只有一个 —— 打开管理后台就能确认
+// "线上跑的是哪一版"，避免再出现"仓库修了、线上还是旧构建"（第 562 批）。
+// 取不到 git（如源码包部署）时回落成构建时间，不阻断构建。
+function buildVersion(): string {
+  try {
+    const { execSync } = require('node:child_process')
+    const sha = execSync('git rev-parse --short HEAD', { stdio: ['ignore', 'pipe', 'ignore'] })
+      .toString().trim()
+    return `${sha}-${new Date().toISOString().slice(0, 10)}`
+  } catch {
+    return `build-${new Date().toISOString().slice(0, 10)}`
+  }
+}
+
 export default defineConfig({
+  define: {
+    __APP_VERSION__: JSON.stringify(buildVersion()),
+  },
   plugins: [
     vue(),
     vueJsx(),
