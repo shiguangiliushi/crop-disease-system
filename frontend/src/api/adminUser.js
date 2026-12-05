@@ -144,10 +144,21 @@ export function updateUserRole(userId, role, modules) {
  * @param {boolean} isActive  false = 停用，true = 恢复
  * @returns {Promise<{status:string, changed:boolean, user:object, message:string}>}
  */
-export function updateUserStatus(userId, isActive) {
-  return http
-    .post(`admin/users/${userId}/status/`, { is_active: isActive })
-    .then((res) => res.data);
+/**
+ * 停用 / 恢复账号（第 567 批：停用必须带处置理由，可选期限）
+ *
+ * @param {number} userId
+ * @param {boolean} isActive
+ * @param {{reason?: string, days?: number|null}} options
+ *   `reason` 停用时必填（后端会写进审计日志）；`days` 为空 = 永久停用
+ */
+export function updateUserStatus(userId, isActive, { reason = '', days = null } = {}) {
+  const payload = { is_active: isActive };
+  if (!isActive) {
+    payload.reason = reason;
+    if (days) payload.days = days;
+  }
+  return http.post(`admin/users/${userId}/status/`, payload).then((res) => res.data);
 }
 
 /**

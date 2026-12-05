@@ -247,6 +247,8 @@ class AdminUserSerializer(serializers.ModelSerializer):
     comment_count = serializers.SerializerMethodField()
     detection_count = serializers.SerializerMethodField()
     points = serializers.IntegerField(read_only=True)
+    #: 模型上有同名 property，直接读即可
+    is_locked = serializers.BooleanField(read_only=True)
 
     class Meta:
         model = CustomUser
@@ -262,6 +264,9 @@ class AdminUserSerializer(serializers.ModelSerializer):
             'is_deleted', 'deleted_at',
             # 第 101 批：注销冷静期（申请时间 / 计划删除时间 / 剩余天数）
             'deletion_requested_at', 'deletion_scheduled_for', 'deletion_days_left',
+            # 第 567 批：人工处置与安全状态（列表与详情都要能看见）
+            'suspend_reason', 'suspended_until', 'is_locked', 'locked_until',
+            'failed_login_attempts', 'is_guest',
         )
         read_only_fields = fields
 

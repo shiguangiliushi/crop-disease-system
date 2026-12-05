@@ -26,6 +26,9 @@
 #   · 这个文件里"删除用户"有三条不同语义的路径，别混：
 #     本人注销（进冷静期）、管理员单删、管理员批量删 ——
 #     三条都会走 `_check_delete_allowed`（不能删自己、不能删最后一个超管）。
+from datetime import timedelta
+from django.utils import timezone
+
 from rest_framework.views import APIView
 from drf_spectacular.types import OpenApiTypes  # 第 389 批
 from drf_spectacular.utils import OpenApiResponse, extend_schema  # 第 389 批：OpenAPI 标注
@@ -947,6 +950,8 @@ class AdminUserListView(ListAPIView):
     pagination_class = CustomPagination
 
     def get_queryset(self):
+        # 第 567 批：到期停用顺带恢复（cron 没跑时列表也能自愈）
+        _restore_expired_suspensions()
         queryset = _filter_admin_users(_admin_user_queryset(), self.request.query_params)
         return _apply_ordering(
             queryset, self.request.query_params,
@@ -1297,6 +1302,28 @@ class AdminUserDetailView(APIView):
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 
+def _restore_expired_suspensions():
+    """把"限期停用已到期"的账号自动恢复（第 567 批）。
+
+    为什么放在读路径里：定时任务可能没装或没跑（这个项目已经踩过一次），
+    而"到期了还关着"是用户可感知的故障。列表/状态接口顺带恢复一次，
+    再加一个 `restore_suspended` 命令给 cron 兜底。
+    """
+    now = timezone.now()
+    expired = User.objects.filter(
+        is_active=False, suspended_until__isnull=False, suspended_until__lte=now,
+    )
+    count = 0
+    for user in expired:
+        user.is_active = True
+        user.suspend_reason = ''
+        user.suspended_until = None
+        user.save(update_fields=['is_active', 'suspend_reason', 'suspended_until'])
+        logger.info('限期停用到期，已自动恢复用户 %s(%s)', user.username, user.id)
+        count += 1
+    return count
+
+
 class AdminUserStatusView(APIView):
     """
     停用 / 恢复某个账号：
@@ -1339,6 +1366,9 @@ class AdminUserStatusView(APIView):
         #    直接 404（那两类状态由删除/注销流程管理，不该在用户管理里改）。
         target = get_object_or_404(_admin_user_queryset(), pk=user_id)
 
+        # 到期自动恢复：先跑一遍，避免"点了恢复才发现其实早该自动恢复"
+        _restore_expired_suspensions()
+
         raw = request.data.get('is_active')
         if not isinstance(raw, bool):
             # 不收 "false" 这种字符串：前端传错时宁可 400，也别猜错了把账号停掉
@@ -1364,8 +1394,31 @@ class AdminUserStatusView(APIView):
                 'message': '该账号已经是这个状态',
             })
 
+        # 第 567 批：人工处置必须留理由与期限（期限为空 = 永久）
+        reason = (request.data.get('reason') or '').strip()[:200]
+        days_raw = request.data.get('days')
+        days = None
+        if days_raw not in (None, '', 0, '0'):
+            try:
+                days = int(days_raw)
+            except (TypeError, ValueError):
+                return Response({'days': ['请传整数天数，或留空表示永久']},
+                                status=status.HTTP_400_BAD_REQUEST)
+            if days <= 0 or days > 3650:
+                return Response({'days': ['天数应在 1~3650 之间']},
+                                status=status.HTTP_400_BAD_REQUEST)
+        if not raw and not reason:
+            return Response({'reason': ['停用必须填写处置理由（会写入审计日志）']},
+                            status=status.HTTP_400_BAD_REQUEST)
+
         target.is_active = raw
-        target.save(update_fields=['is_active'])
+        if not raw:
+            target.suspend_reason = reason
+            target.suspended_until = (timezone.now() + timedelta(days=days)) if days else None
+        else:
+            target.suspend_reason = ''
+            target.suspended_until = None
+        target.save(update_fields=['is_active', 'suspend_reason', 'suspended_until'])
 
         if not raw:
             # 第 231 批：停用要踢掉**所有设备**（含手机那张 DeviceToken）
@@ -1377,10 +1430,14 @@ class AdminUserStatusView(APIView):
             target.username, target.id,
             '，并作废其登录凭证' if not raw else '，对方可重新登录',
         )
+        if raw:
+            detail = '恢复账号（密码未改动）'
+        else:
+            until = target.suspended_until.strftime('%Y-%m-%d %H:%M') if target.suspended_until else '永久'
+            detail = f'停用至 {until}（理由：{reason}），并作废其登录凭证'
         log_admin_action(
             actor, 'user.suspend' if not raw else 'user.restore', target=target,
-            detail=('停用并作废其登录凭证' if not raw else '恢复账号（密码未改动）'),
-            request=request,
+            detail=detail, request=request,
         )
 
         return Response({

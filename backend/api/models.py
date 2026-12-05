@@ -55,6 +55,11 @@ class CustomUser(AbstractUser):
     # 之前登录接口没有任何失败次数限制 —— 可以无限次猜密码（实测无验证码、无限流）。
     failed_login_attempts = models.PositiveSmallIntegerField('连续登录失败次数', default=0)
     locked_until = models.DateTimeField('锁定截止时间', null=True, blank=True)
+    # 第 567 批：人工处置要留理由和期限。
+    # `is_active=False` 只有布尔值，事后查不出"为什么停、到什么时候"，
+    # 审计日志里也只有固定文案。到期自动恢复由 `restore_suspended` 命令 / 列表接口顺带执行。
+    suspend_reason = models.TextField('停用原因', blank=True, default='')
+    suspended_until = models.DateTimeField('停用到期时间（空 = 永久）', null=True, blank=True)
 
     # 第 42 批：等级与积分（等级由 points 推导，见 api/models_points.py）
     points = models.IntegerField('积分', default=0)

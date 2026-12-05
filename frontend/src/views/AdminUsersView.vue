@@ -207,6 +207,16 @@
       <el-table-column :label="t('adminUsers.colStatus')" width="150">
         <template #default="{ row }">
           <el-tag size="small" :type="statusTagType(row)" effect="light">{{ statusLabel(row) }}</el-tag>
+          <!-- 第 567 批：锁定 / 试用 / 待注销 直接进列表，别让人去抽屉里找 -->
+          <el-tag v-if="row.is_locked" size="small" type="warning" effect="plain">
+            {{ t('adminUsers.statusLocked') }}
+          </el-tag>
+          <el-tag v-if="row.is_guest" size="small" type="info" effect="plain">
+            {{ t('adminUsers.statusGuest') }}
+          </el-tag>
+          <el-tag v-if="row.deletion_days_left > 0" size="small" type="danger" effect="plain">
+            {{ t('adminUsers.statusPendingDeletion', { days: row.deletion_days_left }) }}
+          </el-tag>
           <el-tag v-if="row.is_expert" size="small" type="success" effect="dark" class="expert-tag">
             <i class="fas fa-user-tie"></i> {{ row.expert_title || t('adminUsers.statusExpert') }}
           </el-tag>
@@ -827,6 +837,31 @@
         </el-button>
       </template>
     </el-dialog>
+    <!-- 停用弹窗：理由必填（写审计），期限空 = 永久（第 567 批） -->
+    <el-dialog v-model="suspendVisible" :title="t('adminUsers.suspendTitle', { name: suspendTarget?.username || '' })"
+               width="460px" :close-on-click-modal="false">
+      <el-form label-position="top">
+        <el-form-item :label="t('adminUsers.suspendReason')" required>
+          <el-input v-model="suspendForm.reason" type="textarea" :rows="3" maxlength="200"
+                    show-word-limit :placeholder="t('adminUsers.suspendReasonHint')" />
+        </el-form-item>
+        <el-form-item :label="t('adminUsers.suspendDuration')">
+          <el-select v-model="suspendForm.days" style="width: 100%">
+            <el-option :value="null" :label="t('adminUsers.suspendPermanent')" />
+            <el-option :value="1" :label="t('adminUsers.suspendDays', { n: 1 })" />
+            <el-option :value="3" :label="t('adminUsers.suspendDays', { n: 3 })" />
+            <el-option :value="7" :label="t('adminUsers.suspendDays', { n: 7 })" />
+            <el-option :value="30" :label="t('adminUsers.suspendDays', { n: 30 })" />
+          </el-select>
+        </el-form-item>
+        <p class="field-hint">{{ t('adminUsers.suspendImpact') }}</p>
+      </el-form>
+      <template #footer>
+        <el-button @click="closeSuspendDialog(false)">{{ t('common.cancel') }}</el-button>
+        <el-button type="warning" :disabled="!suspendForm.reason.trim()" :loading="suspendSubmitting"
+                   @click="closeSuspendDialog(true)">{{ t('adminUsers.statusDisableAction') }}</el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
@@ -942,6 +977,35 @@ export default {
 
     const canToggleStatus = (row) => statusBlockedReason(row) === '';
 
+    //: 停用弹窗（理由必填 + 期限可选），打开后 resolve 成 {reason, days} 或 null（取消）
+    const suspendVisible = ref(false);
+    const suspendTarget = ref(null);
+    const suspendForm = ref({ reason: '', days: null });
+    const suspendSubmitting = ref(false);
+    let suspendResolve = null;
+
+    const openSuspendDialog = (row) => new Promise((resolve) => {
+      suspendTarget.value = row;
+      suspendForm.value = { reason: '', days: null };
+      suspendResolve = resolve;
+      suspendVisible.value = true;
+    });
+
+    const closeSuspendDialog = (confirmed) => {
+      suspendVisible.value = false;
+      const resolve = suspendResolve;
+      suspendResolve = null;
+      if (!resolve) return;
+      if (!confirmed) {
+        resolve(null);
+        return;
+      }
+      resolve({
+        reason: suspendForm.value.reason.trim(),
+        days: suspendForm.value.days || null,
+      });
+    };
+
     /**
      * 停用 / 恢复（带确认）
      *
@@ -950,22 +1014,27 @@ export default {
      */
     const toggleStatus = async (row) => {
       const turningOff = row.is_active;
-      try {
-        await ElMessageBox.confirm(
-          t(turningOff ? 'adminUsers.statusDisableConfirm' : 'adminUsers.statusEnableConfirm',
-            { name: row.username }),
-          t(turningOff ? 'adminUsers.statusDisableAction' : 'adminUsers.statusEnableAction'),
-          {
-            type: turningOff ? 'warning' : 'info',
-            confirmButtonText: t(turningOff ? 'adminUsers.statusDisableAction' : 'adminUsers.statusEnableAction'),
-            cancelButtonText: t('common.cancel'),
-          },
-        );
-      } catch {
-        return;   // 用户点了取消
+      // 停用要留理由与期限（第 567 批）：事后能查"为什么停、到什么时候"
+      let reason = '';
+      let days = null;
+      if (turningOff) {
+        const result = await openSuspendDialog(row);
+        if (!result) return;   // 取消
+        ({ reason, days } = result);
+      } else {
+        try {
+          await ElMessageBox.confirm(
+            t('adminUsers.statusEnableConfirm', { name: row.username }),
+            t('adminUsers.statusEnableAction'),
+            { type: 'info', confirmButtonText: t('adminUsers.statusEnableAction'),
+              cancelButtonText: t('common.cancel') },
+          );
+        } catch {
+          return;
+        }
       }
       try {
-        const data = await updateUserStatus(row.id, !turningOff);
+        const data = await updateUserStatus(row.id, !turningOff, { reason, days });
         // 后端会说清"对方现在能不能登"，比前端自己拼一句话更准（幂等时也会返回 changed=false）
         ElMessage.success(data?.message || t(turningOff
           ? 'adminUsers.statusDisabledOk' : 'adminUsers.statusEnabledOk', { name: row.username }));
@@ -1592,6 +1661,7 @@ export default {
       canDelete, deleteBlockedReason, openDelete, confirmDelete,
       // 第 137 批：停用 / 恢复账号（模板里的按钮与确认框要用到）
       canToggleStatus, statusBlockedReason, toggleStatus,
+      suspendVisible, suspendTarget, suspendForm, suspendSubmitting, closeSuspendDialog,
       // 第 100 批：批量删除 + 后端排序
       userTableRef, selectedRows, onSelectionChange, isRowSelectable, clearSelection,
       bulkDeleteVisible, bulkDeleting, bulkDeleteConfirmText, bulkDeleteWord,

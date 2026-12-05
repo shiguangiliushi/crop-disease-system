@@ -1531,7 +1531,7 @@ class DeviceTokenTests(APITestCase):
         admin_client = APIClient()
         admin_client.force_authenticate(user=admin)
         response = admin_client.post(
-            f'/api/admin/users/{self.user.id}/status/', {'is_active': False}, format='json',
+            f'/api/admin/users/{self.user.id}/status/', {'is_active': False, 'reason': '测试停用'}, format='json',
         )
         self.assertEqual(response.status_code, 200)
         self.assertEqual(self._status_with(web), 401)
@@ -12029,7 +12029,7 @@ class AdminUserStatusTests(APITestCase):
         live.credentials(HTTP_AUTHORIZATION=f'Token {token.key}')
         self.assertEqual(live.get('/api/check-auth/').status_code, status.HTTP_200_OK)
 
-        response = self.client_super.post(self.url(), {'is_active': False}, format='json')
+        response = self.client_super.post(self.url(), {'is_active': False, 'reason': '测试停用'}, format='json')
         self.assertEqual(response.status_code, status.HTTP_200_OK, response.data)
         self.assertTrue(response.data['changed'])
         self.target.refresh_from_db()
@@ -12048,7 +12048,7 @@ class AdminUserStatusTests(APITestCase):
 
     def test_enable_restores_login_without_changing_password(self):
         """恢复后：密码没被动过，直接能登回来（与"删除"的关键区别）"""
-        self.client_super.post(self.url(), {'is_active': False}, format='json')
+        self.client_super.post(self.url(), {'is_active': False, 'reason': '测试停用'}, format='json')
         response = self.client_super.post(self.url(), {'is_active': True}, format='json')
         self.assertEqual(response.status_code, status.HTTP_200_OK, response.data)
         self.assertTrue(response.data['changed'])
@@ -12071,7 +12071,7 @@ class AdminUserStatusTests(APITestCase):
         这条正是这个接口存在的理由：删除（is_deleted）与注销冷静期都会把账号
         从默认列表里排除掉，所以那个筛选在此之前的真实数据里筛不出任何东西。
         """
-        self.client_super.post(self.url(), {'is_active': False}, format='json')
+        self.client_super.post(self.url(), {'is_active': False, 'reason': '测试停用'}, format='json')
         response = self.client_super.get('/api/admin/users/?status=disabled')
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         names = [row['username'] for row in response.data['results']]
@@ -12082,7 +12082,7 @@ class AdminUserStatusTests(APITestCase):
 
     # ---------- 护栏 ----------
     def test_cannot_disable_self(self):
-        response = self.client_super.post(self.url(self.superuser.id), {'is_active': False},
+        response = self.client_super.post(self.url(self.superuser.id), {'is_active': False, 'reason': '测试停用'},
                                           format='json')
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST, response.data)
         self.superuser.refresh_from_db()
@@ -12090,15 +12090,15 @@ class AdminUserStatusTests(APITestCase):
 
     def test_non_superuser_cannot_disable_admin(self):
         """staff 管理员不能停用同为管理员的账号（否则"谁能被停用"取决于谁先动手）"""
-        response = self.client_staff.post(self.url(self.superuser.id), {'is_active': False},
+        response = self.client_staff.post(self.url(self.superuser.id), {'is_active': False, 'reason': '测试停用'},
                                           format='json')
         self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN, response.data)
         # 但普通用户可以停用（口径与删除一致：能删就能停）
-        ok = self.client_staff.post(self.url(), {'is_active': False}, format='json')
+        ok = self.client_staff.post(self.url(), {'is_active': False, 'reason': '测试停用'}, format='json')
         self.assertEqual(ok.status_code, status.HTTP_200_OK, ok.data)
 
     def test_superuser_can_disable_another_admin(self):
-        response = self.client_super.post(self.url(self.staff.id), {'is_active': False},
+        response = self.client_super.post(self.url(self.staff.id), {'is_active': False, 'reason': '测试停用'},
                                           format='json')
         self.assertEqual(response.status_code, status.HTTP_200_OK, response.data)
         self.staff.refresh_from_db()
@@ -12106,14 +12106,14 @@ class AdminUserStatusTests(APITestCase):
 
     def test_editor_without_user_admin_capability_cannot_disable(self):
         """信息编辑员只有内容能力，碰不了用户管理（第 124/128 批的能力体系）"""
-        response = self.client_editor.post(self.url(), {'is_active': False}, format='json')
+        response = self.client_editor.post(self.url(), {'is_active': False, 'reason': '测试停用'}, format='json')
         self.assertIn(response.status_code,
                       (status.HTTP_401_UNAUTHORIZED, status.HTTP_403_FORBIDDEN))
         self.target.refresh_from_db()
         self.assertTrue(self.target.is_active)
 
     def test_plain_user_cannot_disable(self):
-        response = self.client_target.post(self.url(self.staff.id), {'is_active': False},
+        response = self.client_target.post(self.url(self.staff.id), {'is_active': False, 'reason': '测试停用'},
                                            format='json')
         self.assertIn(response.status_code,
                       (status.HTTP_401_UNAUTHORIZED, status.HTTP_403_FORBIDDEN))
@@ -12165,7 +12165,7 @@ class AdminUserStatusTests(APITestCase):
 
     def test_change_is_logged(self):
         with self.assertLogs('api.views_user', level='INFO') as captured:
-            self.client_super.post(self.url(), {'is_active': False}, format='json')
+            self.client_super.post(self.url(), {'is_active': False, 'reason': '测试停用'}, format='json')
         joined = '\n'.join(captured.output)
         self.assertIn('停用', joined)
         self.assertIn('zz_st_target', joined)
@@ -12723,7 +12723,7 @@ class ForumBoardAdminTests(APITestCase):
     def test_broadcast_admin_can_disable_and_enable(self):
         """启停真的生效，且**不 500**（回归：曾把不存在的 updated_by 写进 update_fields）"""
         off = self.client_admin.post(f'/api/forums/boards/{self.board_a.id}/set_status/',
-                                     {'is_active': False}, format='json')
+                                     {'is_active': False, 'reason': '测试停用'}, format='json')
         self.assertEqual(off.status_code, status.HTTP_200_OK, off.data)
         self.assertFalse(off.data['is_active'])
         self.board_a.refresh_from_db()
@@ -12743,7 +12743,7 @@ class ForumBoardAdminTests(APITestCase):
     def test_disabled_board_hidden_from_users_but_visible_to_manager(self):
         """停用的版块：农户端看不到，但版块管理者仍看得到（否则停用后就再也开不回来）"""
         self.client_admin.post(f'/api/forums/boards/{self.board_a.id}/set_status/',
-                               {'is_active': False}, format='json')
+                               {'is_active': False, 'reason': '测试停用'}, format='json')
 
         public = APIClient()
         public.force_authenticate(user=self.plain)
@@ -12784,7 +12784,7 @@ class ForumBoardAdminTests(APITestCase):
         """普通用户既不能启停、也不能改排序（后者是真实出过的越权）"""
         self.assertEqual(
             self.client_plain.post(f'/api/forums/boards/{self.board_a.id}/set_status/',
-                                   {'is_active': False}, format='json').status_code,
+                                   {'is_active': False, 'reason': '测试停用'}, format='json').status_code,
             status.HTTP_403_FORBIDDEN)
         self.assertEqual(
             self.client_plain.post('/api/forums/boards/update_order/',
@@ -12798,7 +12798,7 @@ class ForumBoardAdminTests(APITestCase):
         """信息编辑员只有内容能力，管不了版块（第 124/128 批的能力口径）"""
         self.assertEqual(
             self.client_editor.post(f'/api/forums/boards/{self.board_a.id}/set_status/',
-                                    {'is_active': False}, format='json').status_code,
+                                    {'is_active': False, 'reason': '测试停用'}, format='json').status_code,
             status.HTTP_403_FORBIDDEN)
         self.assertEqual(
             self.client_editor.post('/api/forums/boards/update_order/',
@@ -12847,7 +12847,7 @@ class DisabledAccountLoginTests(APITestCase):
 
     def _suspend(self):
         self.client_super.post(f'/api/admin/users/{self.user.id}/status/',
-                               {'is_active': False}, format='json')
+                               {'is_active': False, 'reason': '测试停用'}, format='json')
         self.user.refresh_from_db()
 
     def test_suspended_with_correct_password_gets_clear_message(self):
@@ -13162,7 +13162,7 @@ class AdminAuditLogTests(APITestCase):
     # ---------- 写入 ----------
     def test_suspend_and_restore_are_logged(self):
         self.client_super.post(f'/api/admin/users/{self.target.id}/status/',
-                               {'is_active': False}, format='json')
+                               {'is_active': False, 'reason': '测试停用'}, format='json')
         self.client_super.post(f'/api/admin/users/{self.target.id}/status/',
                                {'is_active': True}, format='json')
 
@@ -13238,7 +13238,7 @@ class AdminAuditLogTests(APITestCase):
     def test_board_status_and_order_are_logged(self):
         board = ForumBoard.objects.create(name='zz日志版块', order=1)
         self.client_super.post(f'/api/forums/boards/{board.id}/set_status/',
-                               {'is_active': False}, format='json')
+                               {'is_active': False, 'reason': '测试停用'}, format='json')
         self.client_super.post('/api/forums/boards/update_order/',
                                {'orders': [{'id': board.id, 'order': 5}]}, format='json')
         self.assertTrue(AdminAuditLog.objects.filter(action='board.set_status',
@@ -13266,7 +13266,7 @@ class AdminAuditLogTests(APITestCase):
 
         # 主流程照常可用（上面的异常被兜在助手内部）
         response = self.client_super.post(f'/api/admin/users/{self.target.id}/status/',
-                                          {'is_active': False}, format='json')
+                                          {'is_active': False, 'reason': '测试停用'}, format='json')
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertTrue(AdminAuditLog.objects.filter(action='user.suspend').exists())
 
@@ -13280,7 +13280,7 @@ class AdminAuditLogTests(APITestCase):
     def test_actor_snapshot_survives_account_deletion(self):
         """操作人账号被删后，日志仍读得懂（这正是存快照的理由）"""
         self.client_super.post(f'/api/admin/users/{self.target.id}/status/',
-                               {'is_active': False}, format='json')
+                               {'is_active': False, 'reason': '测试停用'}, format='json')
         log = AdminAuditLog.objects.get(action='user.suspend')
         # 把操作人真删掉（hard delete → actor 外键变 NULL）
         get_user_model().objects.filter(id=self.superuser.id).delete()
@@ -13291,7 +13291,7 @@ class AdminAuditLogTests(APITestCase):
     # ---------- 读取接口 ----------
     def test_list_requires_full_admin(self):
         self.client_super.post(f'/api/admin/users/{self.target.id}/status/',
-                               {'is_active': False}, format='json')
+                               {'is_active': False, 'reason': '测试停用'}, format='json')
         # 有 feedback 模块的编辑员也读不到（日志是管理端内部信息）
         self.assertEqual(self.client_editor.get('/api/admin/audit-logs/').status_code,
                          status.HTTP_403_FORBIDDEN)
@@ -13304,7 +13304,7 @@ class AdminAuditLogTests(APITestCase):
 
     def test_list_filters(self):
         self.client_super.post(f'/api/admin/users/{self.target.id}/status/',
-                               {'is_active': False}, format='json')
+                               {'is_active': False, 'reason': '测试停用'}, format='json')
         self.client_super.post(f'/api/admin/users/{self.target.id}/status/',
                                {'is_active': True}, format='json')
 
@@ -15983,6 +15983,67 @@ class ModelStatusTests(TestCase):
         data = client.get('/api/admin/health/').data
         self.assertIn('classes', data['model'])
         self.assertIn('loaded', data['model'])
+
+
+class UserSuspensionTests(TestCase):
+    """停用的理由与期限（第 567 批）
+
+    改前 `is_active` 只是一个布尔：事后查不出"为什么停、停到什么时候"，
+    审计日志里也只有固定文案。这三条钉住新行为。
+    """
+
+    def setUp(self):
+        cache.clear()
+        self.admin = User.objects.create_user(
+            username='susp_admin', password='pw123456', is_staff=True, is_superuser=True)
+        self.target = User.objects.create_user(username='susp_target', password='pw123456')
+        self.client = APIClient()
+        self.client.force_authenticate(user=self.admin)
+        self.url = f'/api/admin/users/{self.target.id}/status/'
+
+    def test_suspend_requires_reason(self):
+        resp = self.client.post(self.url, {'is_active': False}, format='json')
+        self.assertEqual(resp.status_code, 400)
+        self.assertIn('reason', resp.data)
+        self.target.refresh_from_db()
+        self.assertTrue(self.target.is_active, '校验失败不应改动状态')
+
+    def test_suspend_with_reason_and_days(self):
+        resp = self.client.post(
+            self.url, {'is_active': False, 'reason': '发布广告', 'days': 7}, format='json')
+        self.assertEqual(resp.status_code, 200, resp.content)
+        self.target.refresh_from_db()
+        self.assertFalse(self.target.is_active)
+        self.assertEqual(self.target.suspend_reason, '发布广告')
+        self.assertIsNotNone(self.target.suspended_until)
+
+        log = AdminAuditLog.objects.filter(action='user.suspend').order_by('-id').first()
+        self.assertIn('发布广告', log.detail)
+
+    def test_expired_suspension_is_restored_lazily(self):
+        from datetime import timedelta
+
+        from django.utils import timezone
+
+        self.target.is_active = False
+        self.target.suspend_reason = '临时封禁'
+        self.target.suspended_until = timezone.now() - timedelta(minutes=1)
+        self.target.save(update_fields=['is_active', 'suspend_reason', 'suspended_until'])
+
+        # 列表接口会顺带恢复
+        self.client.get('/api/admin/users/')
+        self.target.refresh_from_db()
+        self.assertTrue(self.target.is_active)
+        self.assertEqual(self.target.suspend_reason, '')
+        self.assertIsNone(self.target.suspended_until)
+
+    def test_restore_clears_reason(self):
+        self.client.post(
+            self.url, {'is_active': False, 'reason': '误操作'}, format='json')
+        self.client.post(self.url, {'is_active': True}, format='json')
+        self.target.refresh_from_db()
+        self.assertTrue(self.target.is_active)
+        self.assertEqual(self.target.suspend_reason, '')
 
 
 class AdminConsistencyAndTaskStatusTests(TestCase):
