@@ -83,3 +83,40 @@ class CompactEvidenceTests(SimpleTestCase):
         self.assertTrue(truncated)
         self.assertIn('仅保留摘要字段', text)
         self.assertIn('"users":20', text.replace(' ', ''))
+
+
+class CompactedFlagTests(SimpleTestCase):
+    """第 555 批：上下文有没有被压缩，接口与页面必须知道。
+
+    压缩后模型看到的是摘要（`compact()` 会在文本里注明，但答案里常常不复述）。
+    用户看到"查不到某数据"时，很可能是"被截断在摘要之外" —— 所以 `done` 事件
+    要带 `compacted`，页面据此提示"完整数据见证据面板"。
+    """
+
+    def test_small_results_are_not_compacted(self):
+        from api.assistant.ops.prompts import is_compacted
+        from api.assistant.ops.tools import ToolResult
+
+        result = ToolResult(name='get_system_health', ok=True, data={'counts': {'users': 3}})
+        self.assertFalse(is_compacted([result]))
+
+    def test_large_result_is_compacted(self):
+        from api.assistant.ops.prompts import CONTEXT_ITEM_LIMIT, is_compacted
+        from api.assistant.ops.tools import ToolResult
+
+        data = {'sections': [{'detail': 'x' * 200} for _ in range(40)]}
+        self.assertGreater(len(json.dumps(data, ensure_ascii=False)), CONTEXT_ITEM_LIMIT)
+        self.assertTrue(is_compacted([ToolResult(name='get_system_health', ok=True, data=data)]))
+
+    def test_failed_tool_error_is_measured_too(self):
+        """失败工具的错误文本同样会进上下文，过长时也要标出来。"""
+        from api.assistant.ops.prompts import is_compacted
+        from api.assistant.ops.tools import ToolResult
+
+        self.assertTrue(is_compacted([ToolResult(name='x', ok=False, error='e' * 4000)]))
+
+    def test_done_event_carries_the_flag(self):
+        from api.assistant.ops.orchestrator import _done
+
+        self.assertTrue(_done({'compacted': True})['compacted'])
+        self.assertFalse(_done({})['compacted'])

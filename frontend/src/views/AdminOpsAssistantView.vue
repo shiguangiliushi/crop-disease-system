@@ -191,6 +191,12 @@
           <p v-else-if="turn.failed" class="ops-text is-failed">{{ t('opsAssistant.failed') }}</p>
           <p v-else class="ops-text is-waiting">{{ t('opsAssistant.thinking') }}</p>
 
+          <!-- 第 555 批：模型看到的是压缩摘要时明说 —— 否则"查不到某数据"会被
+               误当成"系统确实没有这份数据"，而其实是截断在摘要之外 -->
+          <p v-if="turn.compacted && !turn.streaming" class="ops-compacted">
+            <i class="fas fa-scissors"></i> {{ t('opsAssistant.compactedHint') }}
+          </p>
+
           <!-- 第 470 批：长回答折叠 + 一键复制 + 有用/没用 -->
           <div v-if="turn.answer" class="ops-answer-tools">
             <el-button v-if="isLong(turn)" size="small" link @click="toggleCollapse(turn)">
@@ -296,8 +302,14 @@
               {{ tool.name }} · {{ tool.ms }} ms
             </el-tag>
             <!-- `degraded` 标签在"待确认"时**不显示**：那不是降级，是等管理员点确认 -->
-            <el-tag v-if="turn.degraded && !turn.pending" size="small" type="warning" effect="plain">
-              {{ t('opsAssistant.degradedLabel') }}{{ turn.degrade_reason ? ` · ${turn.degrade_reason}` : '' }}
+            <el-tag
+              v-if="turn.degraded && !turn.pending"
+              size="small"
+              type="warning"
+              effect="plain"
+              :title="turn.degrade_reason || ''"
+            >
+              {{ t('opsAssistant.degradedLabel') }}{{ turn.degrade_reason ? ` · ${degradeText(turn.degrade_reason)}` : '' }}
             </el-tag>
             <el-tag v-if="turn.verified === false" size="small" type="danger" effect="plain">
               {{ t('opsAssistant.unverifiedLabel') }}
@@ -382,6 +394,27 @@ const opsStore = useOpsAssistantStore();
 
 /** 回答分段（与农户侧共用同一个解析器；为什么不用逐行版见模板里那段注释） */
 const answerParagraphs = parseAnswerParagraphs;
+
+/**
+ * 第 555 批：降级原因说人话。
+ *
+ * 后端 `degrade_reason` 是给日志看的机器码（`llm_error` / `verify_failed` …），
+ * 直接显示成"降级 · llm_error"对管理员没有帮助 —— 他不知道该去查什么。
+ * 保留机器码在 `title` 里（排查时仍需要），正文显示这条提示对应的动作。
+ */
+const DEGRADE_TEXT_KEYS = {
+  llm_error: 'degradeLlmError',
+  timeout: 'degradeTimeout',
+  rate_limited: 'degradeRateLimited',
+  no_intent: 'degradeNoIntent',
+  action_failed: 'degradeActionFailed',
+  verify_failed: 'degradeVerifyFailed',
+  no_source: 'degradeNoSource',
+  agent_busy: 'degradeAgentBusy',
+};
+const degradeText = (reason) => (reason
+  ? t(`opsAssistant.${DEGRADE_TEXT_KEYS[reason] || 'degradeOther'}`)
+  : '');
 
 /* ── 回答的折叠 / 复制（第 470 批）──────────────────────────────────── */
 //: 超过这个字数才折叠。运维回答常带命令与步骤，600 字是个"确实太长"的界。
@@ -822,6 +855,13 @@ function reset() {
 .ops-undo-title {
   font-size: 12.5px;
   color: #8a6d1f;
+}
+
+/* 第 555 批：模型看到的是压缩摘要时的提示（不是报错，别用红色） */
+.ops-compacted {
+  margin: 6px 0 0;
+  font-size: 12.5px;
+  color: var(--ink-400, #8a8f98);
 }
 
 .ops-answer-tools {

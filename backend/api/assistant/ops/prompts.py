@@ -380,6 +380,28 @@ def build_context(results) -> str:
     return '\n'.join(blocks)
 
 
+def is_compacted(results) -> bool:
+    """第 555 批：这次上下文里有没有结果被压缩过。
+
+    `evidence.compact()` 的规则是"JSON 长度超过 `CONTEXT_ITEM_LIMIT` 就一定压缩"
+    （没超过则原样返回），所以这里用同一个长度判据即可，不必真的再压一遍。
+
+    为什么需要它：压缩后模型看到的是**摘要**（文本里虽有说明，但答案里往往不会复述）。
+    用户看到"某数据查不到"时，很可能其实是"被截断在摘要之外"—— 接口要把这件事
+    显式告诉前端，页面才能提示"完整数据见证据面板"。
+    """
+    limit = CONTEXT_ITEM_LIMIT
+    for result in results:
+        value = result.data if result.ok else {'error': result.error}
+        try:
+            if len(json.dumps(value, ensure_ascii=False, default=str)) > limit:
+                return True
+        except (TypeError, ValueError):
+            # 序列化不了的值交给 compact() 的 `default=str` 兜底；这里按"可能很大"处理
+            return True
+    return False
+
+
 def build_messages(*, question: str, context: str, history=None, lang: str = 'zh') -> list[dict]:
     """系统提示 + 最近几轮历史 + 本次工具结果与问题"""
     code = _lang(lang)

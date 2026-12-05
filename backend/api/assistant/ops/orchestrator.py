@@ -314,6 +314,9 @@ def _respond(*, user, question: str, answer: str, intents: list[str],
         'evidence': [item for result in results for item in (result.evidence or [])],
         'usage': usage or {},
         'latency_ms': latency,
+        #: 第 555 批：模型看到的是不是**压缩后的摘要**（见 prompts.is_compacted）。
+        #: 前端据此提示"完整数据见证据面板"，而不是让人以为数据就这么多。
+        'compacted': prompts.is_compacted(results),
     }
     turn = None
     if persist and user is not None:
@@ -648,6 +651,8 @@ def _meta(payload: dict) -> dict:
         'tools': payload.get('tools') or [],
         'degraded': bool(payload.get('degraded')),
         'degrade_reason': payload.get('degrade_reason') or '',
+        #: 第 555 批：上下文被压缩过 → 页面上提示"模型看到的是摘要"
+        'compacted': bool(payload.get('compacted')),
     }
 
 
@@ -667,6 +672,8 @@ def _done(payload: dict) -> dict:
         'evidence': payload.get('evidence') or [],
         'usage': payload.get('usage') or {},
         'latency_ms': payload.get('latency_ms') or 0,
+        #: 第 555 批：这一轮的工具结果有没有被压缩（模型看到的是摘要）
+        'compacted': bool(payload.get('compacted')),
         #: 第 426 批：不可逆写的提议（`pending` 非空 + 一次性 `token`）。
         #: 没有提议时是 `None` / `''` —— 字段恒定存在，前端不用判断"有没有这个键"。
         'pending': payload.get('pending') or None,
@@ -724,6 +731,8 @@ def ask_stream(*, user, question: str, history=None, lang: str = 'zh'):
         'tools': [result.metric for result in results],
         'degraded': False,
         'degrade_reason': '',
+        #: 第 555 批：模型还没开口就能确定上下文有没有被压缩
+        'compacted': prompts.is_compacted(results),
     })
 
     chunks: list[str] = []

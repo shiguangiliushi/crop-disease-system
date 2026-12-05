@@ -65,6 +65,8 @@ export const useOpsAssistantStore = defineStore('opsAssistant', () => {
     const turn = {
       question: text, answer: '', intent: '', tools: [],
       degraded: false, degrade_reason: '', verified: true, evidence: [],
+      //: 第 555 批：模型看到的是压缩摘要（`done` 事件会覆盖它）
+      compacted: false,
       streaming: true, failed: false,
       //: 第 426 批：不可逆写的提议。`pending` 非空且 `token` 有效时，页面上出现确认按钮
       pending: null, token: '',

@@ -105,3 +105,20 @@ describe('待确认队列（第 428 批）', () => {
     expect(SOURCE).toContain("t('opsAssistant.statsPending')");
   });
 });
+
+describe('系统助手：压缩与降级原因（第 555 批）', () => {
+  it('上下文被压缩时要显式告诉用户', () => {
+    // 后端的 `done.compacted` 落到 turn 上，模板据此提示"模型看到的是摘要"
+    expect(STORE).toContain('compacted');
+    expect(SOURCE).toContain('turn.compacted');
+    expect(SOURCE).toContain('opsAssistant.compactedHint');
+  });
+
+  it('降级原因说人话，机器码只留在 title 里', () => {
+    expect(SOURCE).toMatch(/degradeText\(turn\.degrade_reason\)/);
+    // 旧写法直接把机器码拼进正文（`· llm_error`），对管理员没有帮助
+    expect(SOURCE).not.toMatch(/` · \$\{turn\.degrade_reason\}`/);
+    // 机器码仍保留在 title 上（排查时需要）
+    expect(SOURCE).toMatch(/:title="turn\.degrade_reason/);
+  });
+});
