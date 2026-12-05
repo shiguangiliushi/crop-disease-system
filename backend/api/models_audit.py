@@ -35,6 +35,7 @@ class AdminAuditLog(models.Model):
     ACTION_CHOICES = (
         ('user.suspend', '停用账号'),
         ('user.restore', '恢复账号'),
+        ('user.revoke_tokens', '吊销登录凭证'),
         ('user.role_change', '调整角色'),
         ('user.create_editor', '开通编辑员'),
         ('user.delete', '删除账号'),

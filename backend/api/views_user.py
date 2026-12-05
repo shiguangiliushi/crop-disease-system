@@ -2012,3 +2012,97 @@ class UserPostsView(APIView):
 
     def get_paginated_response(self, data):
         return self.paginator.get_paginated_response(data)
+
+
+class AdminUserRevokeTokensView(APIView):
+    """吊销某账号的全部登录凭证，但不改停用状态（第 568 批）。
+
+    `POST /api/admin/users/<user_id>/revoke-tokens/`
+
+    场景：怀疑账号被盗 / 设备丢失，但还没到停号的程度。此前只有"停用"能踢人，
+    代价是把账号也关了；这个接口只清凭证，账号仍可用（下次登录重新拿 token）。
+
+    复用 `revoke_all()`（删 DeviceToken + DRF Token），与停用同一个函数 ——
+    不新写一套"吊销"逻辑，免得两处口径分叉。
+    """
+
+    permission_classes = [IsUserAdmin]
+
+    def post(self, request, user_id):
+        from .models_token import DeviceToken, revoke_all
+
+        user = get_object_or_404(_admin_user_queryset(), pk=user_id)
+
+        devices = DeviceToken.objects.filter(user=user).count()
+        removed = revoke_all(user)
+
+        logger.info('管理员 %s 吊销了用户 %s(%s) 的 %s 个凭证',
+                    request.user.username, user.username, user.id, removed)
+        log_admin_action(
+            request.user, 'user.revoke_tokens', target=user,
+            detail=f'吊销全部登录凭证（设备 {devices} 个，凭证 {removed} 条），账号未停用',
+            request=request,
+        )
+
+        return Response({
+            'status': 'success',
+            'revoked': removed,
+            'devices': devices,
+            'message': f'已吊销 {removed} 条凭证，对方需要重新登录（账号仍可用）',
+        })
+
+
+class AdminUserExportView(APIView):
+    """按当前筛选导出用户列表 CSV（第 568 批）。
+
+    `GET /api/admin/users/export/?` + 与列表**完全相同**的查询参数
+    （search / role / status / guest / include_deleted / pending_deletion / ordering）。
+
+    为什么复用 `_filter_admin_users`：导出和列表必须同一口径 ——
+    各写一套筛选，迟早出现"页面 12 行、导出 20 行"。
+    上限 20000 行（超过请缩小筛选），避免一次拉爆内存。
+    """
+
+    permission_classes = [IsUserAdmin]
+
+    def get(self, request):
+        import csv
+        import io
+
+        from django.http import HttpResponse
+
+        queryset = _filter_admin_users(_admin_user_queryset(), request.query_params)
+        queryset = _apply_ordering(
+            queryset, request.query_params, ADMIN_USER_ORDERING, ADMIN_USER_ORDERING_DEFAULT)
+
+        rows = list(queryset[:20000])
+        buffer = io.StringIO()
+        writer = csv.writer(buffer)
+        writer.writerow([
+            'ID', '用户名', '邮箱', '姓名', '角色', '状态', '专家',
+            '注册时间', '最近登录', '发帖数', '评论数', '识别数', '积分',
+            '试用账号', '已注销',
+        ])
+        for user in rows:
+            writer.writerow([
+                user.id, user.username, user.email or '',
+                f'{user.first_name or ""}{user.last_name or ""}'.strip(),
+                user.get_role_display(), '停用' if not user.is_active else '正常',
+                '是' if getattr(user, 'expert_profile', None) else '否',
+                user.date_joined.strftime('%Y-%m-%d %H:%M') if user.date_joined else '',
+                user.last_login.strftime('%Y-%m-%d %H:%M') if user.last_login else '',
+                user.post_count, user.comment_count, user.detection_count, user.points,
+                '是' if user.is_guest else '否', '是' if user.is_deleted else '否',
+            ])
+
+        log_admin_action(
+            request.user, 'export', target=None,
+            detail=f'导出用户列表 {len(rows)} 条（条件：{dict(request.query_params)}）',
+            request=request,
+        )
+
+        response = HttpResponse(
+            '﻿' + buffer.getvalue(), content_type='text/csv; charset=utf-8')
+        stamp = timezone.localtime().strftime('%Y%m%d-%H%M')
+        response['Content-Disposition'] = f'attachment; filename="users-{stamp}.csv"'
+        return response

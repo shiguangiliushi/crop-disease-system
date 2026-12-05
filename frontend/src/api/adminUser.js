@@ -208,3 +208,30 @@ export function exportUserActivity(userId) {
     .get(`/admin/users/${userId}/activity/export/`, { responseType: 'blob' })
     .then((res) => res.data);
 }
+
+/**
+ * 按当前筛选导出用户列表 CSV（第 568 批）。
+ *
+ * 参数与 `fetchUsers` **完全相同**，后端复用同一套筛选函数 ——
+ * 各写一套迟早出现"页面 12 行、导出 20 行"。
+ *
+ * @param {object} params 同 `fetchUsers`
+ * @returns {Promise<Blob>}
+ */
+export function exportUsers(params = {}) {
+  return http
+    .get('/admin/users/export/', { params, responseType: 'blob' })
+    .then((res) => res.data);
+}
+
+/**
+ * 吊销某个账号的全部登录凭证，但不改停用状态（第 568 批）。
+ *
+ * 用于"怀疑被盗 / 设备丢失，但还没到停号"的场景。
+ *
+ * @param {number} userId
+ * @returns {Promise<{revoked: number, devices: number, message: string}>}
+ */
+export function revokeUserTokens(userId) {
+  return http.post(`/admin/users/${userId}/revoke-tokens/`).then((res) => res.data);
+}

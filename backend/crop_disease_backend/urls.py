@@ -73,6 +73,8 @@ UserPostsView = import_view('api.views_user', 'UserPostsView')
 UserListView = import_view('api.views_user', 'UserListView')
 # 第 76 批：管理端用户管理（用户管理页此前完全缺失）
 AdminUserListView = import_view('api.views_user', 'AdminUserListView')
+AdminUserExportView = import_view('api.views_user', 'AdminUserExportView')
+AdminUserRevokeTokensView = import_view('api.views_user', 'AdminUserRevokeTokensView')
 AdminUserDetailView = import_view('api.views_user', 'AdminUserDetailView')
 AdminUserActivityView = import_view('api.views_user', 'AdminUserActivityView')
 AdminUserActivityExportView = import_view('api.views_user', 'AdminUserActivityExportView')
@@ -536,6 +538,11 @@ path('feedback/export-csv/', FeedbackView.as_view({'get': 'export_csv'}),
          name='admin-user-activity'),
     path('admin/users/<int:user_id>/activity/export/', AdminUserActivityExportView.as_view(),
          name='admin-user-activity-export'),
+    # 第 568 批：吊销全部凭证（不停号）+ 按当前筛选导出用户列表
+    # ⚠️ 导出与 revoke-tokens 都必须在 `<int:user_id>/` 之前，否则会被当成 user_id
+    path('admin/users/export/', AdminUserExportView.as_view(), name='admin-user-export'),
+    path('admin/users/<int:user_id>/revoke-tokens/', AdminUserRevokeTokensView.as_view(),
+         name='admin-user-revoke-tokens'),
     path('admin/users/<int:user_id>/', AdminUserDetailView.as_view(), name='admin-user-detail'),
 
     # 举报（第 41 批）

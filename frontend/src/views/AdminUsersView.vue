@@ -22,6 +22,10 @@
         <el-button v-if="canCreateEditor" class="btn-on-brand" @click="openCreateEditor">
           <i class="fas fa-user-plus"></i> {{ t('adminUsers.createEditorAction') }}
         </el-button>
+        <!-- 第 568 批：按当前筛选导出 CSV（与列表同一套查询参数） -->
+        <el-button plain :loading="exporting" @click="exportCsv">
+          <i class="fas fa-file-csv"></i> {{ t('adminUsers.exportAction') }}
+        </el-button>
         <el-button plain :loading="loading" @click="reload">
           <i class="fas fa-sync-alt"></i> {{ t('adminUsers.refresh') }}
         </el-button>
@@ -367,6 +371,25 @@
           <el-descriptions-item :label="t('adminUsers.fieldLastLogin')" :span="2">
             {{ detail.last_login ? formatTime(detail.last_login, 'YYYY-MM-DD HH:mm') : t('adminUsers.neverLoggedIn') }}
           </el-descriptions-item>
+          <!-- 第 568 批：安全状态与凭证集中在基本信息里，不用翻活动记录 -->
+          <el-descriptions-item :label="t('adminUsers.fieldDevices')">
+            {{ detail.active_device_count ?? 0 }}
+          </el-descriptions-item>
+          <el-descriptions-item :label="t('adminUsers.fieldFailures')">
+            {{ detail.failed_login_attempts ?? 0 }}
+            <span v-if="detail.is_locked" class="muted">
+              （{{ t('adminUsers.statusLocked') }} · {{ formatTime(detail.locked_until, 'HH:mm') }}）
+            </span>
+          </el-descriptions-item>
+          <el-descriptions-item v-if="detail.bio" :label="t('adminUsers.fieldBio')" :span="2">
+            {{ detail.bio }}
+          </el-descriptions-item>
+          <el-descriptions-item v-if="detail.suspend_reason" :label="t('adminUsers.fieldSuspendReason')" :span="2">
+            {{ detail.suspend_reason }}
+            <span class="muted">（{{ detail.suspended_until
+              ? t('adminUsers.suspendedUntil', { time: formatTime(detail.suspended_until, 'YYYY-MM-DD HH:mm') })
+              : t('adminUsers.suspendPermanent') }}）</span>
+          </el-descriptions-item>
         </el-descriptions>
 
         <h4 class="detail-section">{{ t('adminUsers.expertInfo') }}</h4>
@@ -486,6 +509,11 @@
       <template #footer>
         <el-button plain :loading="exportingActivity" @click="exportActivity">
           <i class="fas fa-file-csv"></i> {{ t('adminUsers.exportActivity') }}
+        </el-button>
+        <!-- 第 568 批：只清凭证、不停号（怀疑被盗但还没到停号时用） -->
+        <el-button v-if="detail.active_device_count > 0" type="warning" plain
+                   :loading="revoking" @click="revokeTokens(detail)">
+          <i class="fas fa-right-from-bracket"></i> {{ t('adminUsers.revokeAction') }}
         </el-button>
         <el-button @click="detailVisible = false">{{ t('adminUsers.close') }}</el-button>
       </template>
@@ -889,6 +917,8 @@ import {
   bulkDeleteAdminUsers, createAdminResetLink, createEditorAccount, deleteAdminUser,
   fetchAdminUser, fetchAdminUsers, updateUserRole,
   updateUserStatus,   // 第 137 批：停用 / 恢复账号
+  exportUsers,        // 第 568 批：按筛选导出用户列表
+  revokeUserTokens,   // 第 568 批：吊销全部凭证（不停号）
 } from '@/api/adminUser';
 import EditorPermissionPreview from '@/components/EditorPermissionPreview.vue';  // 第 179 批：勾了模块=他能做什么
 import { grantExpert, revokeExpert } from '@/api/consult';
@@ -1043,6 +1073,69 @@ export default {
       } catch (error) {
         ElMessage.error(formatApiError(
           error, t(turningOff ? 'adminUsers.statusDisableFailed' : 'adminUsers.statusEnableFailed')));
+      }
+    };
+
+    // -- 导出当前筛选结果（第 568 批）------------------------------------
+    const exporting = ref(false);
+
+    /**
+     * 导出 CSV。**复用列表的筛选条件**（role/status/search/guest/账号范围），
+     * 否则用户会看到"页面 12 行、导出一堆"。
+     */
+    const exportCsv = async () => {
+      exporting.value = true;
+      try {
+        // 导出全量结果：列表参数里的分页要去掉，其余筛选原样带上
+        const query = { ...buildParams() };
+        delete query.page;
+        delete query.page_size;
+        const blob = await exportUsers(query);
+        const stamp = new Date().toISOString().slice(0, 16).replace(/[:T]/g, '');
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = `users-${stamp}.csv`;
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        URL.revokeObjectURL(url);
+        ElMessage.success(t('adminUsers.exportOk'));
+      } catch (error) {
+        ElMessage.error(formatApiError(error, t('adminUsers.exportFailed')));
+      } finally {
+        exporting.value = false;
+      }
+    };
+
+    // -- 吊销全部凭证（不停号，第 568 批）--------------------------------
+    const revoking = ref(false);
+
+    /**
+     * 只清凭证、不改 is_active：用于"怀疑被盗但还没到停号"。
+     * 先用确认框说明后果 —— 对方所有设备会立刻掉线，需要重新登录。
+     */
+    const revokeTokens = async (row) => {
+      try {
+        await ElMessageBox.confirm(
+          t('adminUsers.revokeConfirm', { name: row.username, count: row.active_device_count || 0 }),
+          t('adminUsers.revokeAction'),
+          { type: 'warning', confirmButtonText: t('adminUsers.revokeAction'),
+            cancelButtonText: t('common.cancel') },
+        );
+      } catch {
+        return;
+      }
+      revoking.value = true;
+      try {
+        const data = await revokeUserTokens(row.id);
+        ElMessage.success(data?.message || t('adminUsers.revokeOk'));
+        await reload();
+        if (detail.value?.id === row.id) detail.value = { ...detail.value, active_device_count: 0 };
+      } catch (error) {
+        ElMessage.error(formatApiError(error, t('adminUsers.revokeFailed')));
+      } finally {
+        revoking.value = false;
       }
     };
 
@@ -1662,6 +1755,7 @@ export default {
       // 第 137 批：停用 / 恢复账号（模板里的按钮与确认框要用到）
       canToggleStatus, statusBlockedReason, toggleStatus,
       suspendVisible, suspendTarget, suspendForm, suspendSubmitting, closeSuspendDialog,
+      exporting, exportCsv, revoking, revokeTokens,
       // 第 100 批：批量删除 + 后端排序
       userTableRef, selectedRows, onSelectionChange, isRowSelectable, clearSelection,
       bulkDeleteVisible, bulkDeleting, bulkDeleteConfirmText, bulkDeleteWord,

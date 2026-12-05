@@ -15985,6 +15985,51 @@ class ModelStatusTests(TestCase):
         self.assertIn('loaded', data['model'])
 
 
+class AdminUserExportAndRevokeTests(TestCase):
+    """用户列表导出 + 单独吊销凭证（第 568 批）"""
+
+    def setUp(self):
+        cache.clear()
+        self.admin = User.objects.create_user(
+            username='exp_admin', password='pw123456', is_staff=True, is_superuser=True)
+        self.target = User.objects.create_user(username='exp_target', password='pw123456')
+        self.client = APIClient()
+        self.client.force_authenticate(user=self.admin)
+
+    def test_export_follows_filters(self):
+        other = User.objects.create_user(username='exp_other_editor', role='EDITOR')
+        resp = self.client.get('/api/admin/users/export/?role=EDITOR')
+        self.assertEqual(resp.status_code, 200)
+        body = resp.content.decode('utf-8-sig')
+        self.assertIn('用户名', body.splitlines()[0], '表头应当有中文列名')
+        self.assertIn('exp_other_editor', body)
+        self.assertNotIn('exp_target', body, '筛选条件必须生效（与列表同一口径）')
+        self.assertTrue(other.username)
+
+    def test_export_requires_admin(self):
+        plain = APIClient()
+        plain.force_authenticate(user=self.target)
+        self.assertEqual(plain.get('/api/admin/users/export/').status_code, 403)
+
+    def test_revoke_tokens_keeps_account_active(self):
+        from rest_framework.authtoken.models import Token
+
+        from .models_token import DeviceToken
+
+        Token.objects.create(user=self.target)
+        DeviceToken.objects.create(user=self.target, device='web')
+
+        resp = self.client.post(f'/api/admin/users/{self.target.id}/revoke-tokens/')
+        self.assertEqual(resp.status_code, 200, resp.content)
+        self.assertFalse(Token.objects.filter(user=self.target).exists())
+        self.assertFalse(DeviceToken.objects.filter(user=self.target).exists())
+        self.target.refresh_from_db()
+        self.assertTrue(self.target.is_active, '吊销凭证不应停用账号')
+
+        log = AdminAuditLog.objects.filter(action='user.revoke_tokens').order_by('-id').first()
+        self.assertIn('吊销', log.detail)
+
+
 class UserSuspensionTests(TestCase):
     """停用的理由与期限（第 567 批）
 

@@ -249,6 +249,7 @@ class AdminUserSerializer(serializers.ModelSerializer):
     points = serializers.IntegerField(read_only=True)
     #: 模型上有同名 property，直接读即可
     is_locked = serializers.BooleanField(read_only=True)
+    active_device_count = serializers.SerializerMethodField()
 
     class Meta:
         model = CustomUser
@@ -267,8 +268,17 @@ class AdminUserSerializer(serializers.ModelSerializer):
             # 第 567 批：人工处置与安全状态（列表与详情都要能看见）
             'suspend_reason', 'suspended_until', 'is_locked', 'locked_until',
             'failed_login_attempts', 'is_guest',
+            # 第 568 批：当前有效设备凭证数（详情页"吊销全部凭证"的决策依据）
+            'active_device_count',
         )
         read_only_fields = fields
+
+    # -- 第 568 批：有效设备凭证数 ------------------------------------------
+    def get_active_device_count(self, obj):
+        """该账号当前还有几张设备凭证（吊销前先让管理员看清影响面）。"""
+        from .models_token import DeviceToken
+
+        return DeviceToken.objects.filter(user=obj).count()
 
     # -- 内部工具 ---------------------------------------------------------
     def get_avatar(self, obj):
