@@ -116,7 +116,15 @@ fi
 if [ -f "$OFFSITE_SRC" ]; then
     tail -c 262144 "$OFFSITE_SRC" > "$OFFSITE_COPY" 2>/dev/null || true
 fi
-BACKUP_ARGS="--backup-dir /app/backups --offsite-log $CONTAINER_OFFSITE"
+STAMP_LOCAL="$COPY_DIR/backup-newest.epoch"
+CONTAINER_STAMP="/app/logs/backup-newest.epoch"
+if [ -d "$APP_DIR/backups" ]; then
+    newest=$(ls -1dt "$APP_DIR"/backups/*/ 2>/dev/null | head -n 1)
+    if [ -n "$newest" ]; then
+        stat -c %Y "$newest" > "$STAMP_LOCAL" 2>/dev/null || true
+    fi
+fi
+BACKUP_ARGS="--backup-stamp $CONTAINER_STAMP --offsite-log $CONTAINER_OFFSITE"
 
 $DOCKER_CMD compose exec -T backend python manage.py check_alerts \
     --access-log "$CONTAINER_LOG" $BACKUP_ARGS $CERT_ARGS "$@"

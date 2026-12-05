@@ -220,6 +220,20 @@ class BackupFreshnessTests(TestCase):
         output = self._call(backup_dir=str(backup), backup_gap_hours=36)
         self.assertIn('本地备份已 60 小时未更新', output)
 
+    def test_backup_stamp_file_overrides_dir(self):
+        """容器看不到宿主机 backups/，靠 stamp 文件传 mtime（第 559 批）。"""
+        stamp = self.root / 'backup-newest.epoch'
+        stamp.write_text(str(int(time.time() - 2 * 3600)), encoding='utf-8')
+        output = self._call(backup_stamp=str(stamp))
+        self.assertIn('本地备份：最近一份 2.0 小时前', output)
+        self.assertNotIn('本地备份已', output)
+
+    def test_stale_backup_stamp_alerts(self):
+        stamp = self.root / 'backup-newest.epoch'
+        stamp.write_text(str(int(time.time() - 50 * 3600)), encoding='utf-8')
+        output = self._call(backup_stamp=str(stamp), backup_gap_hours=36)
+        self.assertIn('本地备份已 50 小时未更新', output)
+
     def test_missing_backup_dir_alerts(self):
         output = self._call(backup_dir=str(self.root / 'nope'))
         self.assertIn('本地备份目录没有可用备份', output)

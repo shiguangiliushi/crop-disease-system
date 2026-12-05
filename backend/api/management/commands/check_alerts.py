@@ -37,7 +37,9 @@ class Command(BaseCommand):
         parser.add_argument('--db-gb', type=float, default=2.0, help='数据库大小阈值（GB，默认 2）')
         # 第 559 批：备份是"安静的故障"——坏了没人报错。12/05 线上就是异地备份
         # 连续 6 天 Permission denied，而告警里没有任何一条能发现它。
-        parser.add_argument('--backup-dir', default='', help='本地备份目录（不传则跳过备份过期检查）')
+        parser.add_argument('--backup-stamp', default='',
+                            help='最新本地备份的 mtime（epoch 秒）文件；宿主机写好，容器只读它')
+        parser.add_argument('--backup-dir', default='', help='本地备份目录（容器内可见时才用）')
         parser.add_argument('--backup-gap-hours', type=float, default=36.0,
                             help='本地备份超过多少小时未更新算过期（默认 36，每日 02:30 跑）')
         parser.add_argument('--offsite-log', default='', help='异地备份日志路径（不传则跳过）')
@@ -196,9 +198,20 @@ class Command(BaseCommand):
         # 起因：12/05 线上异地备份连续 6 天 `Permission denied`（脚本没有执行位），
         # 而原有告警只看磁盘/5xx/登录失败/反馈 —— 备份坏了整整一周没人知道。
         # 这两项把"备份有没有在跑成功"也变成告警信号。
-        backup_age = self._backup_age_hours((options.get('backup_dir') or '').strip())
+        # 容器里通常看不到宿主机的 backups/ 目录，所以由 run_alerts.sh 在宿主机上
+        # 算出"最新备份的 mtime"，写成 epoch 文件再传进来 —— 只读一个数字，
+        # 不需要给容器挂载整个备份目录。
+        stamp_path = (options.get('backup_stamp') or '').strip()
+        backup_age = None
+        if stamp_path:
+            try:
+                backup_age = (time.time() - float(Path(stamp_path).read_text().strip())) / 3600
+            except (OSError, ValueError):
+                backup_age = None
+        else:
+            backup_age = self._backup_age_hours((options.get('backup_dir') or '').strip())
         if backup_age is None:
-            if (options.get('backup_dir') or '').strip():
+            if stamp_path or (options.get('backup_dir') or '').strip():
                 lines.append('本地备份：目录不存在或没有备份（算过期）')
                 alerts.append('本地备份目录没有可用备份')
         else:
