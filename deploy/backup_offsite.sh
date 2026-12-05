@@ -218,5 +218,5 @@ else
 fi
 
 say ""
-say "✅ 已异地保存：$DEST_NAME（$SIZE）"
+say "[$(date '+%F %T')] ✅ 已异地保存：$DEST_NAME（$SIZE）"
 say "  每季度做一次恢复演练 —— 没演练过的备份不算备份。"

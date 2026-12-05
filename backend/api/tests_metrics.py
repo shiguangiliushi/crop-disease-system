@@ -6,8 +6,12 @@
 3. `check_alerts` 能从 nginx 日志算出 5xx 比例并在超阈值时发信。
 """
 
+from io import StringIO
+
 import os
+import pathlib
 import tempfile
+import time
 from datetime import timedelta
 
 from django.contrib.auth import get_user_model
@@ -181,3 +185,62 @@ class CheckAlertsCommandTests(TestCase):
         user.delete()
         # 让事件时间落在窗口内的写法保底（auto_now_add 已是当前时间）
         self.assertLessEqual(now, timezone.now() + timedelta(seconds=1))
+
+
+class BackupFreshnessTests(TestCase):
+    """备份新鲜度告警（第 559 批）
+
+    起因：12/05 线上异地备份连续 6 天 `Permission denied`（脚本没有执行位），
+    而原有告警只看磁盘/5xx/登录失败/反馈 —— 备份坏了一周没人知道。
+    """
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.root = pathlib.Path(self.tmp.name)
+
+    def _call(self, **extra):
+        out = StringIO()
+        call_command('check_alerts', '--dry-run', stdout=out, **extra)
+        return out.getvalue()
+
+    def test_fresh_local_backup_does_not_alert(self):
+        backup = self.root / 'backups'
+        backup.mkdir()
+        (backup / '20261205-023005').mkdir()
+        output = self._call(backup_dir=str(backup))
+        self.assertIn('本地备份：最近一份', output)
+        self.assertNotIn('本地备份已', output)
+
+    def test_stale_local_backup_alerts(self):
+        backup = self.root / 'backups'
+        (backup / '20261201-023005').mkdir(parents=True)
+        old = time.time() - 60 * 3600
+        os.utime(backup / '20261201-023005', (old, old))
+        output = self._call(backup_dir=str(backup), backup_gap_hours=36)
+        self.assertIn('本地备份已 60 小时未更新', output)
+
+    def test_missing_backup_dir_alerts(self):
+        output = self._call(backup_dir=str(self.root / 'nope'))
+        self.assertIn('本地备份目录没有可用备份', output)
+
+    def test_offsite_success_within_window(self):
+        log = self.root / 'backup-offsite.log'
+        stamp = time.strftime('%Y-%m-%d %H:%M:%S', time.localtime(time.time() - 3600))
+        log.write_text(f'[{stamp}] ✅ 已异地保存：20261205-023005（18M）\n', encoding='utf-8')
+        output = self._call(offsite_log=str(log))
+        self.assertIn('异地备份：最近成功 1.0 小时前', output)
+        self.assertNotIn('异地备份已', output)
+
+    def test_offsite_stale_alerts(self):
+        log = self.root / 'backup-offsite.log'
+        stamp = time.strftime('%Y-%m-%d %H:%M:%S', time.localtime(time.time() - 72 * 3600))
+        log.write_text(f'[{stamp}] ✅ 已异地保存：x（18M）\n', encoding='utf-8')
+        output = self._call(offsite_log=str(log), offsite_gap_hours=48)
+        self.assertIn('异地备份已 72 小时没有成功', output)
+
+    def test_offsite_log_without_success_alerts(self):
+        log = self.root / 'backup-offsite.log'
+        log.write_text('/bin/sh: 1: backup_offsite.sh: Permission denied\n', encoding='utf-8')
+        output = self._call(offsite_log=str(log))
+        self.assertIn('异地备份从未成功', output)

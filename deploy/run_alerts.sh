@@ -28,6 +28,11 @@ SOURCE_LOG="$APP_DIR/logs/nginx/access.log"
 COPY_DIR="$APP_DIR/backend/logs"
 COPY_LOG="$COPY_DIR/nginx-access.log"
 CONTAINER_LOG="/app/logs/nginx-access.log"
+# 第 559 批：异地备份日志也在宿主机（/home/ubuntu/backup-offsite.log），
+# 同样搬进容器可读目录，再交给 check_alerts 判断"最后一次成功"距今多久。
+OFFSITE_SRC="${OFFSITE_LOG:-/home/ubuntu/backup-offsite.log}"
+OFFSITE_COPY="$COPY_DIR/backup-offsite.log"
+CONTAINER_OFFSITE="/app/logs/backup-offsite.log"
 
 stamp() { date '+%Y-%m-%d %H:%M:%S'; }
 
@@ -108,8 +113,13 @@ else
     log "[$(stamp)] 证书：未找到证书文件或 openssl，跳过到期检查"
 fi
 
+if [ -f "$OFFSITE_SRC" ]; then
+    tail -c 262144 "$OFFSITE_SRC" > "$OFFSITE_COPY" 2>/dev/null || true
+fi
+BACKUP_ARGS="--backup-dir /app/backups --offsite-log $CONTAINER_OFFSITE"
+
 $DOCKER_CMD compose exec -T backend python manage.py check_alerts \
-    --access-log "$CONTAINER_LOG" $CERT_ARGS "$@"
+    --access-log "$CONTAINER_LOG" $BACKUP_ARGS $CERT_ARGS "$@"
 code=$?
 
 log "[$(stamp)] 退出码 $code"
