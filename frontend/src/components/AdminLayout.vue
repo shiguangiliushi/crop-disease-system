@@ -239,9 +239,12 @@ const handleLogout = async () => {
           <!--: ⚠️ 第 226 批（P2-10）：待处理反馈角标。
                改前"意见反馈"和其他菜单长得一模一样，新反馈被旧条目淹没，
                管理员得主动点进去才知道有没有新东西。 -->
+          <!-- 角标恒为"全站待处理"，与列表当前筛选无关；hover 说清楚，
+               免得被当成"列表里应该有这么多条" -->
           <span
             v-if="item.to === '/admin/feedback' && pendingFeedback > 0"
             class="admin-nav-badge"
+            :title="t('adminLayout.feedbackBadgeHint', { count: pendingFeedback })"
           >{{ pendingFeedback }}</span>
         </RouterLink>
       </nav>
