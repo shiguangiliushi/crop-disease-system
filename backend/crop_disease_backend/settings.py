@@ -280,6 +280,20 @@ SESSION_COOKIE_AGE = 60 * 60 * 24 * 7  # 会话过期时间（秒），这里设
 #: （前提是配了 SECURE_PROXY_SSL_HEADER，见下）。
 SECURE_SSL_REDIRECT = _env_bool('DJANGO_SECURE_SSL_REDIRECT', not DEBUG)
 
+#: 第 557 批续（二）：**静态资源不走"强制 https"这条判断**。
+#:
+#: 线上实测：`https://<域名>/static/admin/css/base.css` 会 301 到**同一个地址**，
+#: 浏览器无限循环 —— Django admin 的样式一直是坏的。
+#:
+#: 根因在 nginx：`location /static/` 转发时没带 `X-Forwarded-Proto`（`/admin/` 带了），
+#: 于是 Django 把请求当成 http，`SECURE_SSL_REDIRECT` 就把它 301 回 https。
+#:
+#: 为什么不在 nginx 里补那一行：线上那份 `deploy/nginx.conf` 是 skip-worktree 的
+#: 机器配置（证书/域名/upstream 都不同），改它会和上游变更反复冲突 —— 这次已经
+#: 被 Dockerfile 的 skip-worktree 坑过一次。静态文件是公开的 CSS/JS，把"强制 https"
+#: 豁免掉没有安全代价；真正的 http→https 跳转应该在 nginx 的 80 端口块做。
+SECURE_REDIRECT_EXEMPT = [r'^static/', r'^media/']
+
 #: HSTS：告诉浏览器"以后只用 https 访问我"。
 #:
 #: 第 488 批：由"默认 0（关）"改为**生产默认 1 年**。
