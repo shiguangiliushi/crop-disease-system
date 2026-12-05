@@ -18,8 +18,24 @@
 # ============================================================================
 FROM python:3.11-slim
 
+# ── 第 557 批续：国内构建源收敛成 ARG ──────────────────────────────────────
+# 服务器上曾手工把 apt/pip 换成腾讯云镜像，并用 `git update-index --skip-worktree`
+# 锁住 Dockerfile —— 于是**任何上游对 Dockerfile 的修改都会被 merge 拒绝**
+# （这次就撞上了）。现在把镜像源做成构建参数：默认值仍是官方源，国内构建只要
+#   docker compose build --build-arg APT_MIRROR=mirrors.tencentyun.com \
+#                        --build-arg PIP_INDEX_URL=http://mirrors.tencentyun.com/pypi/simple \
+#                        --build-arg PIP_TRUSTED_HOST=mirrors.tencentyun.com
+# 或者直接在 compose 的 build.args 里写死（推荐，机器相关配置留在 compose）。
+ARG APT_MIRROR=""
+ARG PIP_INDEX_URL="https://pypi.org/simple"
+ARG PIP_TRUSTED_HOST=""
+
 # OpenCV / torch 在 slim 镜像里缺的系统库（不装会在 import cv2 时报 libGL 缺失）
-RUN apt-get update && apt-get install -y --no-install-recommends \
+RUN if [ -n "$APT_MIRROR" ]; then \
+        sed -i "s/deb.debian.org/${APT_MIRROR}/g" \
+            /etc/apt/sources.list.d/debian.sources /etc/apt/sources.list 2>/dev/null || true; \
+    fi; \
+    apt-get update && apt-get install -y --no-install-recommends \
         libglib2.0-0 \
         libgl1 \
         libsm6 \
@@ -37,7 +53,11 @@ WORKDIR /app
 # 先装依赖（利用层缓存：改代码不必重装 torch）
 COPY requirements.txt requirements-prod.txt ./
 RUN pip install --upgrade pip \
-    && pip install -r requirements.txt -r requirements-prod.txt
+        --index-url "${PIP_INDEX_URL}" \
+        ${PIP_TRUSTED_HOST:+--trusted-host "${PIP_TRUSTED_HOST}"} \
+    && pip install -r requirements.txt -r requirements-prod.txt \
+        --index-url "${PIP_INDEX_URL}" \
+        ${PIP_TRUSTED_HOST:+--trusted-host "${PIP_TRUSTED_HOST}"}
 
 # 再拷代码
 COPY . .
