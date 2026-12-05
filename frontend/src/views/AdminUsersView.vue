@@ -229,7 +229,9 @@
 
       <el-table-column :label="t('adminUsers.colActivity')" width="165" prop="detections" sortable="custom">
         <template #default="{ row }">
-          <span class="activity-text">
+          <!-- 全零时折叠成一句灰字：空账号占一整格数字只会干扰扫读（第 569 批） -->
+          <span v-if="!hasActivity(row)" class="muted">{{ t('adminUsers.noActivity') }}</span>
+          <span v-else class="activity-text">
             {{ t('adminUsers.activitySummary', {
               posts: row.post_count, comments: row.comment_count, detections: row.detection_count,
             }) }}
@@ -251,71 +253,46 @@
         </template>
       </el-table-column>
 
-      <el-table-column :label="t('adminUsers.colActions')" width="300" fixed="right">
+      <!--
+        操作列（第 569 批重构）
+        ----------------------------------------------------------------
+        原来一行并排 6 个链接按钮，窄屏会折成两行、且"删除"和"详情"视觉权重一样。
+        现在只保留「详情」，其余收进「更多」下拉：危险操作（删除）在菜单里标红，
+        且保留后端护栏与各自的 disabled 态 —— 收进菜单只是降低误点概率，不改变权限。
+      -->
+      <el-table-column :label="t('adminUsers.colActions')" width="150" fixed="right">
         <template #default="{ row }">
           <el-button size="small" type="primary" link @click="openDetail(row)">
             {{ t('adminUsers.detailAction') }}
           </el-button>
-          <el-button v-if="!row.is_expert" size="small" type="success" link @click="openGrant(row)">
-            {{ t('adminUsers.grantAction') }}
-          </el-button>
-          <el-button v-else size="small" type="danger" link @click="doRevoke(row)">
-            {{ t('adminUsers.revokeAction') }}
-          </el-button>
-          <!-- 第 120 批：签发一次性密码重置链接（账号没绑邮箱时，这是唯一走得通的路） -->
-          <el-button
-            size="small"
-            type="warning"
-            link
-            :disabled="!canResetLink(row)"
-            :title="resetLinkBlockedReason(row)"
-            @click="openResetLink(row)"
-          >
-            {{ t('adminUsers.resetLinkAction') }}
-          </el-button>
-          <!-- 第 95 批：删除用户（软删除）。护栏在后端，这里只负责"别让人误点"。 -->
-          <el-button
-            size="small"
-            type="danger"
-            link
-            :disabled="!canDelete(row)"
-            :title="deleteBlockedReason(row)"
-            @click="openDelete(row)"
-          >
-            {{ t('adminUsers.deleteAction') }}
-          </el-button>
-          <!--
-            第 137 批：停用 / 恢复账号（可逆，和"删除"不是一回事）
-            ----------------------------------------------------------------
-            在这之前页面有「已禁用」筛选和状态标签，却**没有入口能停用账号** ——
-            状态只能来自"用户自助注销"或"管理员删除"，而这两类都被默认列表排除，
-            于是那个筛选永远筛不出东西。这里补上按钮，并按行状态显示"停用/恢复"。
-          -->
-          <el-button
-            size="small"
-            :type="row.is_active ? 'warning' : 'success'"
-            link
-            :disabled="!canToggleStatus(row)"
-            :title="statusBlockedReason(row)"
-            @click="toggleStatus(row)"
-          >
-            {{ row.is_active ? t('adminUsers.statusDisableAction') : t('adminUsers.statusEnableAction') }}
-          </el-button>
-          <!--
-            第 127 批：改角色（信息编辑员 ↔ 普通用户）。
-            只在"当前登录者是超级管理员"且"这一行是普通账号"时出现 ——
-            ADMIN 账号、staff/超管账号都不在这里改（后端也会拒，见 AdminUserRoleView）。
-          -->
-          <el-button
-            v-if="canChangeRole(row)"
-            size="small"
-            type="info"
-            link
-            :title="t('adminUsers.roleActionHint')"
-            @click="openRoleDialog(row)"
-          >
-            {{ t('adminUsers.roleAction') }}
-          </el-button>
+          <el-dropdown trigger="click" @command="(cmd) => onRowCommand(cmd, row)">
+            <el-button size="small" link>
+              {{ t('adminUsers.moreAction') }} <i class="fas fa-caret-down"></i>
+            </el-button>
+            <template #dropdown>
+              <el-dropdown-menu>
+                <el-dropdown-item v-if="!row.is_expert" command="grant">
+                  {{ t('adminUsers.grantAction') }}
+                </el-dropdown-item>
+                <el-dropdown-item v-else command="revoke">
+                  {{ t('adminUsers.revokeExpertAction') }}
+                </el-dropdown-item>
+                <el-dropdown-item command="reset-link" :disabled="!canResetLink(row)">
+                  {{ t('adminUsers.resetLinkAction') }}
+                </el-dropdown-item>
+                <el-dropdown-item command="toggle-status">
+                  {{ row.is_active ? t('adminUsers.statusDisableAction') : t('adminUsers.statusEnableAction') }}
+                </el-dropdown-item>
+                <el-dropdown-item v-if="canChangeRole(row)" command="role">
+                  {{ t('adminUsers.roleAction') }}
+                </el-dropdown-item>
+                <el-dropdown-item command="delete" divided :disabled="!canDelete(row)"
+                                  class="danger-item">
+                  {{ t('adminUsers.deleteAction') }}
+                </el-dropdown-item>
+              </el-dropdown-menu>
+            </template>
+          </el-dropdown>
         </template>
       </el-table-column>
 
@@ -416,7 +393,11 @@
         <!-- 第 517 批：活动聚合 —— 一个弹窗看清"这个账号最近在干什么" -->
         <h4 class="detail-section">{{ t('adminUsers.activityTimeline') }}</h4>
         <template v-if="activity">
-          <div class="act-stats">
+          <!-- 全部为 0 时折叠成一行：空账号打开抽屉先看到 8 个 0，等于噪音（第 569 批） -->
+          <p v-if="!activityHasData" class="muted act-empty">
+            <i class="fas fa-circle-minus"></i> {{ t('adminUsers.actNoActivity') }}
+          </p>
+          <div v-else class="act-stats">
             <div class="act-stat">
               <span class="act-num">{{ activity.counts.detections_total }}</span>
               <span class="act-label">{{ t('adminUsers.actDetections') }}</span>
@@ -1073,6 +1054,36 @@ export default {
       } catch (error) {
         ElMessage.error(formatApiError(
           error, t(turningOff ? 'adminUsers.statusDisableFailed' : 'adminUsers.statusEnableFailed')));
+      }
+    };
+
+    /**
+     * 「更多」下拉的命令分发（第 569 批）
+     *
+     * 收进菜单后每个动作仍走原来的处理函数与护栏 —— 这里只做路由，
+     * **不重复实现任何权限判断**（canResetLink / canDelete 已经在菜单项上置灰）。
+     */
+    /** 抽屉里的 8 个活动格子是否全为 0 */
+    const activityHasData = computed(() => {
+      const counts = activity.value?.counts;
+      if (!counts) return false;
+      return Object.values(counts).some((value) => Number(value) > 0);
+    });
+
+    /** 是否有任何活动（列表折叠、抽屉汇总共用同一判据） */
+    const hasActivity = (row) => Boolean(
+      (row?.post_count || 0) + (row?.comment_count || 0) + (row?.detection_count || 0),
+    );
+
+    const onRowCommand = (command, row) => {
+      switch (command) {
+        case 'grant': return openGrant(row);
+        case 'revoke': return doRevoke(row);
+        case 'reset-link': return openResetLink(row);
+        case 'toggle-status': return toggleStatus(row);
+        case 'role': return openRoleDialog(row);
+        case 'delete': return openDelete(row);
+        default: return undefined;
       }
     };
 
@@ -1755,7 +1766,7 @@ export default {
       // 第 137 批：停用 / 恢复账号（模板里的按钮与确认框要用到）
       canToggleStatus, statusBlockedReason, toggleStatus,
       suspendVisible, suspendTarget, suspendForm, suspendSubmitting, closeSuspendDialog,
-      exporting, exportCsv, revoking, revokeTokens,
+      exporting, exportCsv, revoking, revokeTokens, onRowCommand, hasActivity, activityHasData,
       // 第 100 批：批量删除 + 后端排序
       userTableRef, selectedRows, onSelectionChange, isRowSelectable, clearSelection,
       bulkDeleteVisible, bulkDeleting, bulkDeleteConfirmText, bulkDeleteWord,

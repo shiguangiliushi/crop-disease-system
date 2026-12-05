@@ -2342,6 +2342,10 @@ export const zhCN = {
     createEditorNoEmail: '该账号没填邮箱，请把下面的链接直接发给本人（后端不会发信）。',
     createEditorHowTo: '链接 1 小时有效、只能用一次，且**只显示这一次** —— 关掉弹窗后要用行内的「重置密码」重新签发。',
     exportFailed: '导出失败，请缩小筛选范围后重试',
+    moreAction: '更多',
+    revokeExpertAction: '撤销专家',
+    noActivity: '暂无活动',
+    actNoActivity: '该账号近期没有活动（识别 / 发帖 / 登录均无记录）',
   },
   profile: {
     back: '返回',
@@ -6084,6 +6088,10 @@ export const en = {
     fieldBio: 'Bio',
     fieldSuspendReason: 'Suspension reason',
     suspendedUntil: 'until {time}',
+    moreAction: 'More',
+    revokeExpertAction: 'Revoke expert',
+    noActivity: 'No activity',
+    actNoActivity: 'No recent activity (no detections, posts or logins)',
   },
   profile: {
     back: 'Back',

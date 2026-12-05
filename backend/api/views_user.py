@@ -2052,6 +2052,11 @@ class AdminUserRevokeTokensView(APIView):
         })
 
 
+#: 导出用中文角色名 —— `get_role_display()` 是英文（"Normal User"），
+#: 中文 CSV 里中英混排会让人以为导错了表
+_ROLE_LABELS_ZH = {'ADMIN': '管理员', 'EDITOR': '信息编辑员', 'USER': '普通用户'}
+
+
 class AdminUserExportView(APIView):
     """按当前筛选导出用户列表 CSV（第 568 批）。
 
@@ -2087,7 +2092,8 @@ class AdminUserExportView(APIView):
             writer.writerow([
                 user.id, user.username, user.email or '',
                 f'{user.first_name or ""}{user.last_name or ""}'.strip(),
-                user.get_role_display(), '停用' if not user.is_active else '正常',
+                _ROLE_LABELS_ZH.get(user.role, user.get_role_display()),
+                '停用' if not user.is_active else '正常',
                 '是' if getattr(user, 'expert_profile', None) else '否',
                 user.date_joined.strftime('%Y-%m-%d %H:%M') if user.date_joined else '',
                 user.last_login.strftime('%Y-%m-%d %H:%M') if user.last_login else '',
