@@ -273,6 +273,8 @@ class AdminUserSerializer(serializers.ModelSerializer):
             'active_device_count',
             # 第 570 批：是否在注销冷静期（决定「更多」里显示取消/立即注销）
             'has_pending_deletion',
+            # 第 571 批：管理员私有备注与标签（仅管理端返回）
+            'admin_note', 'admin_tags',
         )
         read_only_fields = fields
 

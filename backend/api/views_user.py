@@ -2207,3 +2207,148 @@ class AdminUserPurgeDeletionView(APIView):
             'status': 'success',
             'message': '已立即注销：个人信息已清除，账号无法登录',
         })
+
+
+class AdminUserAdminNoteView(APIView):
+    """管理员私有备注与标签（第 571 批）。
+
+    `PUT /api/admin/users/<user_id>/admin-note/`  body: `{"note": "...", "tags": ["重点农户"]}`
+
+    这两个字段**只在管理端序列化器里返回**，农户端的 `UserProfileSerializer` 不含，
+    所以普通用户永远看不到自己被打了什么标签。
+    """
+
+    permission_classes = [IsUserAdmin]
+    #: 标签条数与单条上限：防止把备注当数据库用
+    MAX_TAGS = 10
+    MAX_TAG_LENGTH = 20
+
+    def put(self, request, user_id):
+        user = get_object_or_404(_admin_user_queryset(), pk=user_id)
+
+        note = (request.data.get('note') or '').strip()
+        raw_tags = request.data.get('tags')
+        if raw_tags is None:
+            tags = list(user.admin_tags or [])
+        else:
+            if not isinstance(raw_tags, list):
+                return Response({'tags': ['请传字符串数组']},
+                                status=status.HTTP_400_BAD_REQUEST)
+            # 去空、去重、截断，保持输入顺序
+            seen, tags = set(), []
+            for item in raw_tags:
+                text = str(item).strip()[: self.MAX_TAG_LENGTH]
+                if text and text not in seen:
+                    seen.add(text)
+                    tags.append(text)
+            if len(tags) > self.MAX_TAGS:
+                return Response({'tags': [f'标签最多 {self.MAX_TAGS} 个']},
+                                status=status.HTTP_400_BAD_REQUEST)
+
+        user.admin_note = note
+        user.admin_tags = tags
+        user.save(update_fields=['admin_note', 'admin_tags'])
+
+        log_admin_action(
+            request.user, 'user.note_update', target=user,
+            detail=f'更新备注（{len(note)} 字）与标签 {tags}',
+            request=request,
+        )
+        return Response({
+            'status': 'success',
+            'user': AdminUserSerializer(user, context={'request': request}).data,
+            'message': '已保存',
+        })
+
+
+class AdminUserPointsAdjustView(APIView):
+    """管理员加减积分（第 571 批）。
+
+    `POST /api/admin/users/<user_id>/points/`  body: `{"delta": -10, "reason": "违规刷分"}`
+
+    为什么必须填原因：积分流水（`PointLog`）是用户可见的，写"管理员调整"这种空话
+    等于没解释。原因会同时写进流水说明与审计日志。
+    """
+
+    permission_classes = [IsUserAdmin]
+    MAX_ABS_DELTA = 10000
+
+    def post(self, request, user_id):
+        from .models_points import PointLog
+        from .services_points import award_points
+
+        user = get_object_or_404(_admin_user_queryset(), pk=user_id)
+        try:
+            delta = int(request.data.get('delta'))
+        except (TypeError, ValueError):
+            return Response({'delta': ['请传整数（正数加分、负数扣分）']},
+                            status=status.HTTP_400_BAD_REQUEST)
+        if delta == 0:
+            return Response({'delta': ['变动值不能为 0']}, status=status.HTTP_400_BAD_REQUEST)
+        if abs(delta) > self.MAX_ABS_DELTA:
+            return Response({'delta': [f'单次最多 ±{self.MAX_ABS_DELTA}']},
+                            status=status.HTTP_400_BAD_REQUEST)
+        reason = (request.data.get('reason') or '').strip()[:120]
+        if not reason:
+            return Response({'reason': ['请填写调整原因（用户会在积分流水里看到）']},
+                            status=status.HTTP_400_BAD_REQUEST)
+
+        # `award_points` 是唯一的积分入口：同时写流水并更新冗余的 points 字段
+        award_points(user, 'admin_adjust', delta=delta, description=f'管理员调整：{reason}')
+
+        log_admin_action(
+            request.user, 'user.points_adjust', target=user,
+            detail=f'积分 {delta:+d}（{reason}），调整后 {user.points}',
+            request=request,
+        )
+        user.refresh_from_db()
+        recent = [
+            {'delta': row.delta, 'balance': row.balance, 'description': row.description,
+             'created_at': row.created_at}
+            for row in PointLog.objects.filter(user=user).order_by('-id')[:5]
+        ]
+        return Response({
+            'status': 'success',
+            'points': user.points,
+            'recent': recent,
+            'message': f'已调整 {delta:+d}，当前 {user.points} 分',
+        })
+
+
+class AdminUserNotifyView(APIView):
+    """给某个用户发一条站内通知（第 571 批）。
+
+    `POST /api/admin/users/<user_id>/notify/`  body: `{"title": "...", "message": "..."}`
+
+    复用 `views_notify.notify()`（它已处理投递失败不影响主流程），
+    类型用 `system`；`allow_self=True` 是因为"管理员给自己发"在测试/演示时合法。
+    """
+
+    permission_classes = [IsUserAdmin]
+    MAX_TITLE = 60
+    MAX_MESSAGE = 500
+
+    def post(self, request, user_id):
+        from .views_notify import notify
+
+        user = get_object_or_404(_admin_user_queryset(), pk=user_id)
+        title = (request.data.get('title') or '').strip()[: self.MAX_TITLE]
+        message = (request.data.get('message') or '').strip()[: self.MAX_MESSAGE]
+        if not title:
+            return Response({'title': ['请填写标题']}, status=status.HTTP_400_BAD_REQUEST)
+        if not message:
+            return Response({'message': ['请填写内容']}, status=status.HTTP_400_BAD_REQUEST)
+
+        sent = notify(
+            user, type='system', title=title, message=message,
+            actor=request.user, allow_self=True,
+        )
+        if not sent:
+            return Response({'detail': '发送失败（可能是站内通知服务不可用）'},
+                            status=status.HTTP_503_SERVICE_UNAVAILABLE)
+
+        log_admin_action(
+            request.user, 'user.notify', target=user,
+            detail=f'发送站内通知：{title}', request=request,
+        )
+        return Response({'status': 'success', 'message': '通知已发送'})

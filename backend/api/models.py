@@ -59,6 +59,12 @@ class CustomUser(AbstractUser):
     # `is_active=False` 只有布尔值，事后查不出"为什么停、到什么时候"，
     # 审计日志里也只有固定文案。到期自动恢复由 `restore_suspended` 命令 / 列表接口顺带执行。
     suspend_reason = models.TextField('停用原因', blank=True, default='')
+    # 第 571 批：管理员私有备注与标签（只在管理端返回，农户端序列化器不含这些字段）。
+    # 起因：排查一个账号"上次为什么被停"只能翻审计日志，翻完还得自己拼上下文。
+    admin_note = models.TextField('管理员备注', blank=True, default='')
+    #: 标签是字符串数组（SQLite/PG 都支持 JSONField）；比逗号分隔好处理，也不会出现
+    #: "标签里本身带逗号"这种脏数据
+    admin_tags = models.JSONField('管理员标签', default=list, blank=True)
     suspended_until = models.DateTimeField('停用到期时间（空 = 永久）', null=True, blank=True)
 
     # 第 42 批：等级与积分（等级由 points 推导，见 api/models_points.py）

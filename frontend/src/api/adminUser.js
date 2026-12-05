@@ -253,3 +253,36 @@ export function cancelUserDeletion(userId) {
 export function purgeUserDeletion(userId) {
   return http.post(`admin/users/${userId}/purge-deletion/`).then((res) => res.data);
 }
+
+/**
+ * 保存管理员私有备注与标签（第 571 批）。
+ *
+ * 标签在后端会去空、去重、截断到 20 字、最多 10 个；
+ * 前端只负责收集，不在本地做"看起来已经对了"的假校验。
+ *
+ * @param {number} userId
+ * @param {{note: string, tags: string[]}} payload
+ */
+export function saveAdminNote(userId, payload) {
+  return http.put(`admin/users/${userId}/admin-note/`, payload).then((res) => res.data);
+}
+
+/**
+ * 管理员加减积分（第 571 批）。`reason` 必填 —— 用户在积分流水里会看到。
+ *
+ * @param {number} userId
+ * @param {{delta: number, reason: string}} payload
+ */
+export function adjustUserPoints(userId, payload) {
+  return http.post(`admin/users/${userId}/points/`, payload).then((res) => res.data);
+}
+
+/**
+ * 给某个用户发一条站内通知（第 571 批）。
+ *
+ * @param {number} userId
+ * @param {{title: string, message: string}} payload
+ */
+export function notifyUser(userId, payload) {
+  return http.post(`admin/users/${userId}/notify/`, payload).then((res) => res.data);
+}

@@ -77,6 +77,9 @@ AdminUserExportView = import_view('api.views_user', 'AdminUserExportView')
 AdminUserRevokeTokensView = import_view('api.views_user', 'AdminUserRevokeTokensView')
 AdminUserCancelDeletionView = import_view('api.views_user', 'AdminUserCancelDeletionView')
 AdminUserPurgeDeletionView = import_view('api.views_user', 'AdminUserPurgeDeletionView')
+AdminUserAdminNoteView = import_view('api.views_user', 'AdminUserAdminNoteView')
+AdminUserPointsAdjustView = import_view('api.views_user', 'AdminUserPointsAdjustView')
+AdminUserNotifyView = import_view('api.views_user', 'AdminUserNotifyView')
 AdminUserDetailView = import_view('api.views_user', 'AdminUserDetailView')
 AdminUserActivityView = import_view('api.views_user', 'AdminUserActivityView')
 AdminUserActivityExportView = import_view('api.views_user', 'AdminUserActivityExportView')
@@ -550,6 +553,13 @@ path('feedback/export-csv/', FeedbackView.as_view({'get': 'export_csv'}),
          name='admin-user-cancel-deletion'),
     path('admin/users/<int:user_id>/purge-deletion/', AdminUserPurgeDeletionView.as_view(),
          name='admin-user-purge-deletion'),
+    # 第 571 批：管理员备注/标签、积分调整、定向站内通知
+    path('admin/users/<int:user_id>/admin-note/', AdminUserAdminNoteView.as_view(),
+         name='admin-user-admin-note'),
+    path('admin/users/<int:user_id>/points/', AdminUserPointsAdjustView.as_view(),
+         name='admin-user-points'),
+    path('admin/users/<int:user_id>/notify/', AdminUserNotifyView.as_view(),
+         name='admin-user-notify'),
     path('admin/users/<int:user_id>/', AdminUserDetailView.as_view(), name='admin-user-detail'),
 
     # 举报（第 41 批）

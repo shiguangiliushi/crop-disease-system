@@ -15985,6 +15985,80 @@ class ModelStatusTests(TestCase):
         self.assertIn('loaded', data['model'])
 
 
+class AdminUserNotePointsNotifyTests(TestCase):
+    """管理员备注/标签、积分调整、定向通知（第 571 批）"""
+
+    def setUp(self):
+        cache.clear()
+        self.admin = User.objects.create_user(
+            username='npn_admin', password='pw123456', is_staff=True, is_superuser=True)
+        self.target = User.objects.create_user(username='npn_target', password='pw123456')
+        self.client = APIClient()
+        self.client.force_authenticate(user=self.admin)
+
+    def test_admin_note_and_tags_are_saved_and_deduped(self):
+        resp = self.client.put(
+            f'/api/admin/users/{self.target.id}/admin-note/',
+            {'note': '重点农户，注意语气', 'tags': ['重点农户', ' 重点农户 ', '', '合作专家']},
+            format='json',
+        )
+        self.assertEqual(resp.status_code, 200, resp.content)
+        self.target.refresh_from_db()
+        self.assertEqual(self.target.admin_note, '重点农户，注意语气')
+        self.assertEqual(self.target.admin_tags, ['重点农户', '合作专家'], '应去空去重')
+        self.assertTrue(AdminAuditLog.objects.filter(action='user.note_update').exists())
+
+    def test_admin_note_rejects_too_many_tags(self):
+        resp = self.client.put(
+            f'/api/admin/users/{self.target.id}/admin-note/',
+            {'note': '', 'tags': [f't{i}' for i in range(11)]}, format='json')
+        self.assertEqual(resp.status_code, 400)
+
+    def test_note_is_not_exposed_to_the_user(self):
+        """备注/标签只在管理端返回；农户端序列化器不能带出来。"""
+        self.target.admin_note = '内部备注：疑似小号'
+        self.target.admin_tags = ['风控观察']
+        self.target.save(update_fields=['admin_note', 'admin_tags'])
+
+        client = APIClient()
+        client.force_authenticate(user=self.target)
+        data = client.get(f'/api/users/{self.target.id}/').data
+        self.assertNotIn('admin_note', data)
+        self.assertNotIn('admin_tags', data)
+
+    def test_points_adjust_requires_reason_and_writes_log(self):
+        from .models_points import PointLog
+
+        bad = self.client.post(f'/api/admin/users/{self.target.id}/points/',
+                               {'delta': 10}, format='json')
+        self.assertEqual(bad.status_code, 400)
+
+        ok = self.client.post(f'/api/admin/users/{self.target.id}/points/',
+                              {'delta': 10, 'reason': '活动奖励'}, format='json')
+        self.assertEqual(ok.status_code, 200, ok.content)
+        self.target.refresh_from_db()
+        self.assertEqual(self.target.points, 10)
+        log = PointLog.objects.filter(user=self.target).order_by('-id').first()
+        self.assertIn('活动奖励', log.description)
+        self.assertTrue(AdminAuditLog.objects.filter(action='user.points_adjust').exists())
+
+    def test_notify_creates_notification(self):
+        from .models_notify import Notification
+
+        resp = self.client.post(f'/api/admin/users/{self.target.id}/notify/',
+                                {'title': '违规提醒', 'message': '请勿刷识别'}, format='json')
+        self.assertEqual(resp.status_code, 200, resp.content)
+        note = Notification.objects.filter(recipient=self.target).order_by('-id').first()
+        self.assertIsNotNone(note)
+        self.assertEqual(note.title, '违规提醒')
+        self.assertTrue(AdminAuditLog.objects.filter(action='user.notify').exists())
+
+    def test_notify_rejects_empty_title(self):
+        resp = self.client.post(f'/api/admin/users/{self.target.id}/notify/',
+                                {'title': '', 'message': 'x'}, format='json')
+        self.assertEqual(resp.status_code, 400)
+
+
 class AdminDeletionQueueTests(TestCase):
     """冷静期账号的两个管理动作（第 570 批）"""
 

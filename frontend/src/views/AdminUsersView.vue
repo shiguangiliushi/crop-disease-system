@@ -294,6 +294,12 @@
                                   class="danger-item">
                   {{ t('adminUsers.purgeDeletionAction') }}
                 </el-dropdown-item>
+                <el-dropdown-item command="points" divided>
+                  {{ t('adminUsers.pointsAction') }}
+                </el-dropdown-item>
+                <el-dropdown-item command="notify">
+                  {{ t('adminUsers.notifyAction') }}
+                </el-dropdown-item>
                 <el-dropdown-item command="delete" divided :disabled="!canDelete(row)"
                                   class="danger-item">
                   {{ t('adminUsers.deleteAction') }}
@@ -376,6 +382,23 @@
               : t('adminUsers.suspendPermanent') }}）</span>
           </el-descriptions-item>
         </el-descriptions>
+
+        <!-- 第 571 批：管理员私有备注与标签（只在管理端可见） -->
+        <h4 class="detail-section">{{ t('adminUsers.adminNote') }}</h4>
+        <el-form label-position="top" class="note-form">
+          <el-form-item :label="t('adminUsers.adminNoteLabel')">
+            <el-input v-model="noteForm.note" type="textarea" :rows="2" maxlength="500"
+                      show-word-limit :placeholder="t('adminUsers.adminNoteHint')" />
+          </el-form-item>
+          <el-form-item :label="t('adminUsers.adminTagsLabel')">
+            <el-select v-model="noteForm.tags" multiple filterable allow-create default-first-option
+                       :multiple-limit="10" style="width: 100%"
+                       :placeholder="t('adminUsers.adminTagsHint')" />
+          </el-form-item>
+          <el-button size="small" type="primary" :loading="noteSaving" @click="saveNote">
+            {{ t('adminUsers.noteSave') }}
+          </el-button>
+        </el-form>
 
         <h4 class="detail-section">{{ t('adminUsers.expertInfo') }}</h4>
         <p v-if="!detail.is_expert" class="muted">{{ t('adminUsers.notExpert') }}</p>
@@ -505,6 +528,46 @@
           <i class="fas fa-right-from-bracket"></i> {{ t('adminUsers.revokeAction') }}
         </el-button>
         <el-button @click="detailVisible = false">{{ t('adminUsers.close') }}</el-button>
+      </template>
+    </el-dialog>
+
+    <!-- 调整积分（第 571 批） -->
+    <el-dialog v-model="pointsVisible" :title="t('adminUsers.pointsAction')" width="420px">
+      <el-form label-position="top">
+        <el-form-item :label="t('adminUsers.pointsDelta')" required>
+          <el-input-number v-model="pointsForm.delta" :min="-10000" :max="10000" :step="5" />
+          <p class="field-hint">{{ t('adminUsers.pointsDeltaHint', { points: pointsTarget?.points ?? 0 }) }}</p>
+        </el-form-item>
+        <el-form-item :label="t('adminUsers.pointsReason')" required>
+          <el-input v-model="pointsForm.reason" maxlength="120" show-word-limit
+                    :placeholder="t('adminUsers.pointsReasonHint')" />
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="pointsVisible = false">{{ t('common.cancel') }}</el-button>
+        <el-button type="primary" :loading="pointsSaving"
+                   :disabled="!pointsForm.reason.trim() || !pointsForm.delta"
+                   @click="submitPoints">{{ t('adminUsers.pointsSubmit') }}</el-button>
+      </template>
+    </el-dialog>
+
+    <!-- 定向站内通知（第 571 批） -->
+    <el-dialog v-model="notifyVisible" :title="t('adminUsers.notifyAction')" width="460px">
+      <el-form label-position="top">
+        <el-form-item :label="t('adminUsers.notifyTitle')" required>
+          <el-input v-model="notifyForm.title" maxlength="60" show-word-limit
+                    :placeholder="t('adminUsers.notifyTitleHint')" />
+        </el-form-item>
+        <el-form-item :label="t('adminUsers.notifyMessage')" required>
+          <el-input v-model="notifyForm.message" type="textarea" :rows="3" maxlength="500"
+                    show-word-limit :placeholder="t('adminUsers.notifyMessageHint')" />
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="notifyVisible = false">{{ t('common.cancel') }}</el-button>
+        <el-button type="primary" :loading="notifySaving"
+                   :disabled="!notifyForm.title.trim() || !notifyForm.message.trim()"
+                   @click="submitNotify">{{ t('adminUsers.notifySubmit') }}</el-button>
       </template>
     </el-dialog>
 
@@ -909,6 +972,7 @@ import {
   exportUsers,        // 第 568 批：按筛选导出用户列表
   revokeUserTokens,   // 第 568 批：吊销全部凭证（不停号）
   cancelUserDeletion, purgeUserDeletion,   // 第 570 批：冷静期账号的两个动作
+  saveAdminNote, adjustUserPoints, notifyUser,   // 第 571 批：备注/积分/通知
 } from '@/api/adminUser';
 import EditorPermissionPreview from '@/components/EditorPermissionPreview.vue';  // 第 179 批：勾了模块=他能做什么
 import { grantExpert, revokeExpert } from '@/api/consult';
@@ -1072,6 +1136,89 @@ export default {
      * 收进菜单后每个动作仍走原来的处理函数与护栏 —— 这里只做路由，
      * **不重复实现任何权限判断**（canResetLink / canDelete 已经在菜单项上置灰）。
      */
+    // -- 管理员备注与标签（第 571 批）--------------------------------------
+    const noteForm = ref({ note: '', tags: [] });
+    const noteSaving = ref(false);
+
+    /** 打开详情后把备注同步进表单（抽屉里的编辑框绑的是这份表单，不直接改 detail） */
+    const syncNoteForm = (user) => {
+      noteForm.value = { note: user?.admin_note || '', tags: [...(user?.admin_tags || [])] };
+    };
+
+    const saveNote = async () => {
+      if (!detail.value) return;
+      noteSaving.value = true;
+      try {
+        const data = await saveAdminNote(detail.value.id, {
+          note: noteForm.value.note, tags: noteForm.value.tags,
+        });
+        detail.value = data?.user || detail.value;
+        ElMessage.success(t('adminUsers.noteSaved'));
+        await reload();
+      } catch (error) {
+        ElMessage.error(formatApiError(error, t('adminUsers.noteSaveFailed')));
+      } finally {
+        noteSaving.value = false;
+      }
+    };
+
+    // -- 积分调整（第 571 批）----------------------------------------------
+    const pointsVisible = ref(false);
+    const pointsForm = ref({ delta: 10, reason: '' });
+    const pointsSaving = ref(false);
+    const pointsTarget = ref(null);
+
+    const openPoints = (row) => {
+      pointsTarget.value = row;
+      pointsForm.value = { delta: 10, reason: '' };
+      pointsVisible.value = true;
+    };
+
+    const submitPoints = async () => {
+      if (!pointsTarget.value) return;
+      pointsSaving.value = true;
+      try {
+        const data = await adjustUserPoints(pointsTarget.value.id, {
+          delta: Number(pointsForm.value.delta) || 0,
+          reason: pointsForm.value.reason,
+        });
+        ElMessage.success(data?.message || t('adminUsers.pointsOk'));
+        pointsVisible.value = false;
+        await reload();
+        if (detail.value?.id === pointsTarget.value.id) detail.value = { ...detail.value, points: data?.points };
+      } catch (error) {
+        ElMessage.error(formatApiError(error, t('adminUsers.pointsFailed')));
+      } finally {
+        pointsSaving.value = false;
+      }
+    };
+
+    // -- 定向站内通知（第 571 批）------------------------------------------
+    const notifyVisible = ref(false);
+    const notifyForm = ref({ title: '', message: '' });
+    const notifySaving = ref(false);
+    const notifyTarget = ref(null);
+
+    const openNotify = (row) => {
+      notifyTarget.value = row;
+      notifyForm.value = { title: '', message: '' };
+      notifyVisible.value = true;
+    };
+
+    const submitNotify = async () => {
+      if (!notifyTarget.value) return;
+      notifySaving.value = true;
+      try {
+        await notifyUser(notifyTarget.value.id, notifyForm.value);
+        ElMessage.success(t('adminUsers.notifyOk'));
+        notifyVisible.value = false;
+      } catch (error) {
+        ElMessage.error(formatApiError(error, t('adminUsers.notifyFailed')));
+      } finally {
+        notifySaving.value = false;
+      }
+    };
+
     /** 抽屉里的 8 个活动格子是否全为 0 */
     const activityHasData = computed(() => {
       const counts = activity.value?.counts;
@@ -1146,6 +1293,8 @@ export default {
         case 'toggle-status': return toggleStatus(row);
         case 'role': return openRoleDialog(row);
         case 'delete': return openDelete(row);
+        case 'points': return openPoints(row);
+        case 'notify': return openNotify(row);
         case 'cancel-deletion': return cancelDeletion(row);
         case 'purge-deletion': return purgeDeletion(row);
         default: return undefined;
@@ -1729,6 +1878,7 @@ export default {
         ]);
         detail.value = userDetail;
         activity.value = userActivity;
+        syncNoteForm(userDetail);   // 备注表单与详情对齐（第 571 批）
       } catch (error) {
         ElMessage.error(formatApiError(error, t('adminUsers.detailFailed')));
         detailVisible.value = false;
@@ -1832,6 +1982,9 @@ export default {
       canToggleStatus, statusBlockedReason, toggleStatus,
       suspendVisible, suspendTarget, suspendForm, suspendSubmitting, closeSuspendDialog,
       exporting, exportCsv, revoking, revokeTokens, onRowCommand, hasActivity, activityHasData, deletionBusy, cancelDeletion, purgeDeletion,
+      noteForm, noteSaving, saveNote,
+      pointsVisible, pointsForm, pointsSaving, pointsTarget, openPoints, submitPoints,
+      notifyVisible, notifyForm, notifySaving, notifyTarget, openNotify, submitNotify,
       // 第 100 批：批量删除 + 后端排序
       userTableRef, selectedRows, onSelectionChange, isRowSelectable, clearSelection,
       bulkDeleteVisible, bulkDeleting, bulkDeleteConfirmText, bulkDeleteWord,
