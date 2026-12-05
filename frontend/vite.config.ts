@@ -11,13 +11,18 @@ import vueJsx from '@vitejs/plugin-vue-jsx'
 // "线上跑的是哪一版"，避免再出现"仓库修了、线上还是旧构建"（第 562 批）。
 // 取不到 git（如源码包部署）时回落成构建时间，不阻断构建。
 function buildVersion(): string {
+  const today = new Date().toISOString().slice(0, 10)
   try {
     const { execSync } = require('node:child_process')
-    const sha = execSync('git rev-parse --short HEAD', { stdio: ['ignore', 'pipe', 'ignore'] })
-      .toString().trim()
-    return `${sha}-${new Date().toISOString().slice(0, 10)}`
+    const run = (cmd: string) =>
+      execSync(cmd, { stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim()
+    const sha = run('git rev-parse --short HEAD')
+    // 工作区有未提交改动时标 +dirty：否则版本号会声称"线上等于某个提交"，
+    // 而实际构建里还夹着没提交的改动（本批就被这个坑过一次）。
+    const dirty = run('git status --porcelain') ? '+dirty' : ''
+    return `${sha}${dirty}-${today}`
   } catch {
-    return `build-${new Date().toISOString().slice(0, 10)}`
+    return `build-${today}`
   }
 }
 
