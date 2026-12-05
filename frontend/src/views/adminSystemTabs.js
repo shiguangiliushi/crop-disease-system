@@ -53,6 +53,14 @@ export const TAB_AUTH = 'auth';
  * 它能查健康、日志、运行数据与 docs，答案里会出现部署细节与别人的操作记录。
  */
 export const TAB_ASSISTANT = 'assistant';
+/**
+ * 识别质量（仅全权管理员）
+ *
+ * 第 562 批：周维度未匹配率 / 低置信率 / 纠错率 / 确认样本。
+ * 后端 `/api/admin/quality-metrics/` 是 `is_full_admin` 口径，页面同权。
+ */
+export const TAB_QUALITY = 'quality';
+
 /** 版块管理（全权管理员 或 BROADCAST） */
 export const TAB_BOARDS = 'boards';
 
@@ -78,7 +86,7 @@ export const TAB_MODELS = 'models';
  */
 export function adminSystemTabs({ isAdmin = false, hasBroadcast = false } = {}) {
   const tabs = [];
-  if (isAdmin) tabs.push(TAB_HEALTH, TAB_AUDIT, TAB_AUTH, TAB_MODELS, TAB_ASSISTANT);
+  if (isAdmin) tabs.push(TAB_HEALTH, TAB_QUALITY, TAB_AUDIT, TAB_AUTH, TAB_MODELS, TAB_ASSISTANT);
   if (isAdmin || hasBroadcast) tabs.push(TAB_BOARDS);
   return tabs;
 }

@@ -71,6 +71,7 @@ import { computed, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { useAuthStore } from '@/stores/auth';
 import AdminHealthView from '@/views/AdminHealthView.vue';
+import AdminQualityView from '@/views/AdminQualityView.vue';
 import AdminAuditLogView from '@/views/AdminAuditLogView.vue';
 import AdminAuthEventsView from '@/views/AdminAuthEventsView.vue';
 import AdminModelVersionsView from '@/views/AdminModelVersionsView.vue';
@@ -79,11 +80,11 @@ import AdminBoardsView from '@/views/AdminBoardsView.vue';
 import { useI18n } from '@/i18n';
 // 页签**按权限怎么算**这一段刻意放在这个纯函数里（可单测，理由见该文件注释：
 // "BROADCAST-only"这个档位在浏览器里双重不可达 —— 后端造不出账号、守卫也不放行）
-import { TAB_ASSISTANT, TAB_AUDIT, TAB_AUTH, TAB_BOARDS, TAB_HEALTH, TAB_MODELS, adminSystemTabs } from '@/views/adminSystemTabs';
+import { TAB_ASSISTANT, TAB_AUDIT, TAB_AUTH, TAB_BOARDS, TAB_HEALTH, TAB_MODELS, TAB_QUALITY, adminSystemTabs } from '@/views/adminSystemTabs';
 
 export default {
   name: 'AdminSystemHubView',
-  components: { AdminHealthView, AdminAuditLogView, AdminAuthEventsView, AdminOpsAssistantView, AdminBoardsView },
+  components: { AdminHealthView, AdminQualityView, AdminAuditLogView, AdminAuthEventsView, AdminOpsAssistantView, AdminBoardsView },
   setup() {
     const { t } = useI18n();
     const route = useRoute();
@@ -93,6 +94,7 @@ export default {
     /** 页签名 → 文案 / 图标 / 面板组件（权限判定不在这里，在 adminSystemTabs()） */
     const TAB_META = {
       [TAB_HEALTH]: { labelKey: 'systemHub.tabHealth', icon: 'fas fa-heart-pulse', panel: AdminHealthView },
+      [TAB_QUALITY]: { labelKey: 'systemHub.tabQuality', icon: 'fas fa-chart-line', panel: AdminQualityView },
       [TAB_AUDIT]: { labelKey: 'systemHub.tabAudit', icon: 'fas fa-clipboard-list', panel: AdminAuditLogView },
       [TAB_AUTH]: { labelKey: 'systemHub.tabAuth', icon: 'fas fa-user-shield', panel: AdminAuthEventsView },
   [TAB_MODELS]: { labelKey: 'systemHub.tabModels', icon: 'fas fa-microchip', panel: AdminModelVersionsView },

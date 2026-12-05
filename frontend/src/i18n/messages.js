@@ -23,11 +23,29 @@ export const zhCN = {
   // 第 185 批：系统合并页的页签（系统健康 + 操作日志）
   // 第 186 批：加上「版块管理」页签 —— 它是 BROADCAST 那一档（全权管理员或
   // 版块管理者），页签按权限画：只有 BROADCAST 的人只看到这一个页签。
+  quality: {
+    title: '识别质量（按周）',
+    lastNWeeks: '近 {n} 周',
+    unmatchedRate: '未匹配率',
+    unmatchedHint: '识别结果在百科里找不到词条的比例（词条缺口，不是模型错）',
+    lowConfidenceRate: '低置信率',
+    correctionRate: '纠错率',
+    correctionHint: '被明确反馈「识别不对」的占比（分母是反馈条数，不是识别条数）',
+    detections: '识别总数',
+    detectionsHint: '近 {n} 周累计',
+    colWeek: '时间范围',
+    colDetections: '识别数',
+    colSamples: '确认样本',
+    currentWeek: '本周',
+    forbidden: '只有全权管理员可以查看识别质量指标',
+    loadFailed: '加载失败，请稍后重试',
+  },
   systemHub: {
     tabHealth: '系统健康',
     tabAudit: '操作日志',
     tabAuth: '认证事件',
     tabModels: '模型版本',
+    tabQuality: '识别质量',
     tabAssistant: '系统助手',
     tabBoards: '版块管理',
     noAccess: '你的账号既不是全权管理员、也没有「公告与版块」（对全体发声）权限，这一页没有可显示的内容。',
@@ -3807,11 +3825,29 @@ export const en = {
   // Batch 186: added the Boards tab — that one belongs to the BROADCAST tier
   // (full admin or board manager); tabs are drawn per permission, so someone
   // with BROADCAST only sees this single tab.
+  quality: {
+    title: 'Recognition quality (weekly)',
+    lastNWeeks: 'Last {n} weeks',
+    unmatchedRate: 'Unmatched rate',
+    unmatchedHint: 'Share of results with no encyclopedia entry (a content gap, not a model error)',
+    lowConfidenceRate: 'Low-confidence rate',
+    correctionRate: 'Correction rate',
+    correctionHint: 'Share of feedback explicitly marked wrong (denominator is feedback, not detections)',
+    detections: 'Detections',
+    detectionsHint: 'Total over {n} weeks',
+    colWeek: 'Period',
+    colDetections: 'Detections',
+    colSamples: 'Confirmed samples',
+    currentWeek: 'current',
+    forbidden: 'Only full administrators can view quality metrics',
+    loadFailed: 'Failed to load, please retry',
+  },
   systemHub: {
     tabHealth: 'System health',
     tabAudit: 'Audit log',
     tabAuth: 'Auth events',
     tabModels: 'Model versions',
+    tabQuality: 'Model quality',
     tabAssistant: 'System assistant',
     tabBoards: 'Board management',
     noAccess: 'Your account is neither a full admin nor holds the announce-to-everyone (announcements and boards) permission, so this page has nothing to show.',
