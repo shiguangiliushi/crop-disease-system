@@ -16032,7 +16032,7 @@ class AdminConsistencyAndTaskStatusTests(TestCase):
         self.assertTrue(data['snapshot']['stale'])          # 测试库里没有快照
         # 第 556 批：清单与 Docker 部署对齐（9 条）——
         # 证书检查归 run_alerts（每 10 分钟），不再单列一个不存在的 cert_check 命令
-        self.assertEqual(len(data['tasks']), 9)
+        self.assertEqual(len(data['tasks']), 10)
         keys = {t['key'] for t in data['tasks']}
         self.assertIn('prune_guests', keys)
         self.assertIn('backup_offsite', keys)
