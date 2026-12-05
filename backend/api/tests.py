@@ -15990,10 +15990,14 @@ class AdminConsistencyAndTaskStatusTests(TestCase):
     def test_task_status_reports_missing_snapshots(self):
         data = self.client_admin.get('/api/admin/task-status/').data
         self.assertTrue(data['snapshot']['stale'])          # 测试库里没有快照
-        self.assertEqual(len(data['tasks']), 8)             # 期望调度清单
+        # 第 556 批：清单与 Docker 部署对齐（9 条）——
+        # 证书检查归 run_alerts（每 10 分钟），不再单列一个不存在的 cert_check 命令
+        self.assertEqual(len(data['tasks']), 9)
         keys = {t['key'] for t in data['tasks']}
         self.assertIn('prune_guests', keys)
-        self.assertIn('cert_check', keys)
+        self.assertIn('backup_offsite', keys)
+        self.assertIn('run_alerts', keys)
+        self.assertNotIn('cert_check', keys)
 
     def test_task_status_tracks_last_snapshot(self):
         today = timezone.localdate()

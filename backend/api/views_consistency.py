@@ -48,16 +48,22 @@ from .capabilities import is_full_admin
 from .models import DetectionHistory, Feedback, News
 from .models_health import HealthSnapshot
 
-#: 期望的定时任务（与 docs/部署与运维.md §三·方式B / crontab 保持一致）
+#: 期望的定时任务（与 `deploy/schedule/crontab.docker.example` 保持一致）
+#:
+#: 第 556 批修正：此前这里列的是**裸机版**清单（含一个并不存在的 `cert_check`
+#: 命令），而线上是 Docker 部署 —— 于是后台「定时任务」面板永远显示
+#: `cert_check 未记录`，看起来像任务没装，其实证书检查在 `deploy/run_alerts.sh`
+#: 里每 10 分钟跑一次。清单必须跟部署方式对齐，否则面板本身在骗人。
 EXPECTED_TASKS = [
     ('backend_backup', '数据备份', '30 2 * * *'),
     ('backup_verify', '备份校验', '10 3 * * *'),
     ('health_snapshot', '健康快照', '40 3 * * *'),
     ('prune_media', '媒体清理', '10 4 * * *'),
+    ('backup_offsite', '异地备份', '20 4 * * *'),
     ('prune_guests', '游客账号清理', '0 5 * * *'),
     ('purge_deletion_requests', '注销请求清理', '5 * * * *'),
     ('notify_pending_news', '新闻通知补发', '20 * * * *'),
-    ('cert_check', '证书到期检查', '0 9 * * *'),
+    ('run_alerts', '告警检查（含证书到期）', '*/10 * * * *'),
 ]
 
 #: 快照"应该几天一条"——超过这个天数没记录就标红

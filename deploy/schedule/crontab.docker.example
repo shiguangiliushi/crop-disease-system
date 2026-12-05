@@ -1,0 +1,55 @@
+# =============================================================================
+# CropCare 定时任务 —— Docker 部署版（第 556 批）
+# -----------------------------------------------------------------------------
+# 与 `crontab.example`（裸机版：/srv/... + conda python）的区别：
+#   线上是 Docker Compose 部署在 /home/ubuntu/app，命令要通过
+#   `sudo -n docker compose exec -T backend python manage.py ...` 进容器执行。
+#
+# 安装：
+#   crontab -e          # 粘贴下面内容，按实际路径改 APP 与 COS 目标
+#   crontab -l          # 确认
+#
+# 装完**必须手动各跑一次**（cron 不会告诉你它失败了，只有日志里才有）：
+#   cd /home/ubuntu/app && sudo -n docker compose exec -T backend python manage.py health_snapshot
+#   /bin/bash /home/ubuntu/app/deploy/backup_offsite.sh --check --remote cos:<bucket>
+#
+# 三条约定（第 556 批定稿）：
+#   1. sudo 一律加 -n：没有免密 sudo 时**立刻失败**并在日志留痕，而不是挂住；
+#   2. 脚本一律用 /bin/bash 显式调用，不依赖执行位 ——
+#      第 556 批实测：backup_offsite.sh 在 git 里丢了 +x，cron 直接执行它
+#      连续 6 天 Permission denied，异地备份相当于没有；
+#   3. 同一任务别在两个 crontab 里各放一份（root 与 ubuntu 都放会重复执行）。
+#
+# 证书到期检查**不占单独一条**：它在 deploy/run_alerts.sh 里（宿主机 openssl
+# 读 notAfter，再传给容器里的 check_alerts），随每 10 分钟的告警检查一起跑。
+# =============================================================================
+
+# ── 备份（本地）────────────────────────────────────────────────────────────
+30 2 * * * cd /home/ubuntu/app && sudo -n docker compose exec -T backend python manage.py backend_backup >> /var/log/crop-disease/backup.log 2>&1
+# 本地备份保留 30 天（异地那份由 backup_offsite.sh 负责）
+35 2 * * * find /home/ubuntu/app/backups -maxdepth 1 -type d -mtime +30 -exec rm -rf {} + 2>/dev/null
+# 每日校验最新备份：没校验过的备份等于没备份
+10 3 * * * cd /home/ubuntu/app && sudo -n docker compose exec -T backend python manage.py backup_verify >> /var/log/crop-disease/verify.log 2>&1
+
+# ── 健康快照（管理端 14 天趋势靠它）──────────────────────────────────────
+40 3 * * * cd /home/ubuntu/app && sudo -n docker compose exec -T backend python manage.py health_snapshot >> /var/log/crop-disease/health.log 2>&1
+
+# ── 清理 ────────────────────────────────────────────────────────────────
+10 4 * * * cd /home/ubuntu/app && sudo -n docker compose exec -T backend python manage.py prune_media --yes --min-age-days 7 >> /var/log/crop-disease/media.log 2>&1
+0 5 * * * cd /home/ubuntu/app && sudo -n docker compose exec -T backend python manage.py prune_guests --days 3 --yes >> /var/log/crop-disease/guests.log 2>&1
+# 日志兜底：单文件超 20MB 就清空（logrotate 管 nginx，这里管应用日志）
+0 5 * * * find /var/log/crop-disease -name '*.log' -size +20M -exec truncate -s 0 {} \; 2>/dev/null
+
+# ── 异地备份 ────────────────────────────────────────────────────────────
+# 比本地清理晚 10 分钟，避免与 prune_media 抢 IO；--apply 才真传（默认 dry-run）
+20 4 * * * /bin/bash /home/ubuntu/app/deploy/backup_offsite.sh --apply --remote cos:crop-backup-1370955428 >> /home/ubuntu/backup-offsite.log 2>&1
+
+# ── 每小时：注销到期 + 定时新闻的通知补发 ───────────────────────────────
+5 * * * *  cd /home/ubuntu/app && sudo -n docker compose exec -T backend python manage.py purge_deletion_requests >> /var/log/crop-disease/deletions.log 2>&1
+20 * * * * cd /home/ubuntu/app && sudo -n docker compose exec -T backend python manage.py notify_pending_news >> /var/log/crop-disease/news_notify.log 2>&1
+
+# ── 每 10 分钟：告警检查（含证书到期）──────────────────────────────────
+*/10 * * * * /bin/bash /home/ubuntu/app/deploy/run_alerts.sh
+
+# ── 待办（第 559 批新增 check_tasks 后启用）────────────────────────────
+# 30 4 * * * cd /home/ubuntu/app && sudo -n docker compose exec -T backend python manage.py check_tasks >> /var/log/crop-disease/check_tasks.log 2>&1
