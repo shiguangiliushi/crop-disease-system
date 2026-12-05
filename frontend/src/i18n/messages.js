@@ -2079,7 +2079,9 @@ export const zhCN = {
     subtitle: '查看平台用户、身份与活跃度，并在这里授予或取消专家称号',
     refresh: '刷新',
     statTotal: '用户总数',
-      statGuests: '另有 {count} 位试用账号',
+    statGuests: '另有 {count} 位试用账号',
+    // 第 553 批：真实 + 试用 = 总数（三个数必须相加自洽，见 AdminUsersView 的 loadStats）
+    statBreakdown: '真实 {real} 位 · 试用 {guests} 位',
     statStaff: '管理员',
     statExpert: '在岗专家',
     statNormal: '普通用户',
@@ -5756,7 +5758,9 @@ export const en = {
     subtitle: 'Review platform users, their roles and activity, and grant or revoke expert status here',
     refresh: 'Refresh',
     statTotal: 'Total users',
-      statGuests: '+{count} trial accounts',
+    statGuests: '+{count} trial accounts',
+    // 第 553 批：真实 + 试用 = 总数
+    statBreakdown: '{real} real · {guests} trial',
     statStaff: 'Admins',
     statExpert: 'Active experts',
     statNormal: 'Regular users',

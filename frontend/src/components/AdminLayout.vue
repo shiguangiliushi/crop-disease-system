@@ -126,6 +126,22 @@ const visibleNavItems = computed(() => navItems.filter((item) => {
   return true;
 }));
 
+/**
+ * 第 553 批：点「意见反馈」时把**角标的口径**带进页面。
+ *
+ * 角标数的是"全站待处理"（`/feedback/stats/?status=pending`），而反馈页的列表
+ * 跟随当前筛选 —— 两者不同源时就会出现"角标 31、列表 0 条"，看着像统计坏了。
+ * 这里让点击直接落到 `?status=pending`：角标数什么，列表就显示什么。
+ *
+ * ⚠️ 已经在该页时**不动地址栏**：否则用户正筛着"类型=bug"，点一下侧栏
+ *    就会被重置成"只看待处理"，他刚才的筛选白选了。
+ */
+const navTarget = (item) => {
+  if (item.to !== '/admin/feedback' || pendingFeedback.value <= 0) return item.to;
+  if (route.path === item.to) return item.to;
+  return { path: item.to, query: { status: 'pending' } };
+};
+
 /** 当前页名：优先用侧栏里那一条的文案，取不到再退回（不会露出 key 本身） */
 const currentLabel = computed(() => {
   const hit = navItems.find((item) => route.path === item.to || route.path.startsWith(`${item.to}/`));
@@ -211,7 +227,7 @@ const handleLogout = async () => {
         <RouterLink
           v-for="item in visibleNavItems"
           :key="item.to"
-          :to="item.to"
+          :to="navTarget(item)"
           class="admin-nav-item"
           :title="collapsed ? t(item.labelKey) : ''"
         >

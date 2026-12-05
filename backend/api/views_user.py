@@ -896,6 +896,17 @@ def _filter_admin_users(queryset, params):
     if guests_param in ('false', '0', 'no'):
         queryset = queryset.filter(is_guest=False)
 
+    # 第 553 批：`?guest=true` 只列**游客试用账号**。
+    #
+    # 起因：用户页统计卡原来用「全部 − 真实」推算游客数，差值里还夹着**已注销账号**
+    # （`soft_delete()` 之后 `is_deleted=True`，既不在"真实用户"里，也不该算作游客），
+    # 于是界面上出现"游客 5 位"而真实游客只有 2 位。要给出真数，后端就得能单独筛游客。
+    #
+    # 与 `include_guests=false` **互斥**：两个都传时以"排除游客"为准（更保守的口径）。
+    guest_param = (params.get('guest') or '').strip().lower()
+    if guest_param in ('true', '1', 'yes', 'only') and guests_param not in ('false', '0', 'no'):
+        queryset = queryset.filter(is_guest=True)
+
     role = (params.get('role') or '').strip().upper()
     if role in ADMIN_USER_ROLE_CHOICES:
         queryset = queryset.filter(role=role)
@@ -918,11 +929,13 @@ class AdminUserListView(ListAPIView):
     """
     管理端用户列表（第 76 批）
 
-    GET /api/admin/users/?search=&role=&status=&page=&page_size=
+    GET /api/admin/users/?search=&role=&status=&guest=&page=&page_size=
       · 仅管理员（IsAdminUser：is_staff=True）
       · search 走 SearchFilter，匹配 用户名 / 邮箱 / 姓名
       · role   ∈ ADMIN | EDITOR | USER
       · status ∈ active | disabled | expert | staff
+      · guest=true 只列游客试用账号（第 553 批）；include_guests=false 只看真实用户
+      · include_deleted / pending_deletion 是审计口径（账号范围下拉），见 `_filter_admin_users`
     """
 
     permission_classes = [IsUserAdmin]  # 第 124 批：USER_ADMIN 能力（原为 DRF IsAdminUser，只认 is_staff）

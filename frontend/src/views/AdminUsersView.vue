@@ -35,8 +35,10 @@
         <div>
           <div class="stat-tile-value">{{ stats.total }}</div>
           <div class="stat-tile-label">{{ t('adminUsers.statTotal') }}</div>
-          <div v-if="stats.guests" class="stat-tile-sub">
-            {{ t('adminUsers.statGuests', { count: stats.guests }) }}
+          <!-- 第 553 批：真实 + 试用 = 总数，写清三个数的关系（原来只写"另有 N 位试用"，
+               那个 N 还是"全部 − 真实"推算出来的，含已注销账号，线上出现过 5 位而实际只有 2 位） -->
+          <div v-if="stats.total" class="stat-tile-sub">
+            {{ t('adminUsers.statBreakdown', { real: stats.real, guests: stats.guests }) }}
           </div>
         </div>
       </div>
@@ -878,7 +880,7 @@ export default {
     // 第 89 批：默认每页条数与意见反馈管理页对齐（原来 20，两页一个 10 一个 20，观感不一致）
     const pageSize = ref(10);
     const filters = ref({ search: '', role: '', status: '', scope: '' });   // 第 144 批：scope = 账号范围
-    const stats = ref({ total: 0, guests: 0, staff: 0, expert: 0, normal: 0 });
+    const stats = ref({ total: 0, real: 0, guests: 0, staff: 0, expert: 0, normal: 0 });
     /** 第 100 批：后端排序（`?ordering=`），空串 = 默认按注册时间倒序 */
     const ordering = ref('');
 
@@ -1362,23 +1364,31 @@ export default {
 
     // 概览小卡：各用一次 page_size=1 的请求只取 count（与反馈管理页同一套路）
     //
-    // 第 447 批：**「用户总数」按"真实用户"计**，与系统健康页（real_users() 排除游客）
-    // 对齐；游客试用账号单独用小字显示。起因是两处数字 13 与 11 对不上，
-    // 演示时看着像统计坏了 —— 其实只是口径不同。
+    // 第 447 批：「用户总数」曾改成"只看真实用户"，想与系统健康页（real_users() 排除
+    // 游客）对齐；起因是两处数字 13 与 11 对不上，演示时看着像统计坏了。
+    //
+    // 第 553 批：**改回"与列表同一口径"，并把游客数改成真数**。
+    // 447 版有两个问题：
+    //   ① 卡片写 7、下面列表却有 9 行（默认列表含游客），同一页两个数；
+    //   ② 游客数用「全部 − 真实」推算，差值里混进**已注销账号**
+    //      （`is_deleted=True` 既不算真实用户、也不该算游客），
+    //      线上出现过"游客 5 位"而真实游客只有 2 位。
+    // 现在三个口径分别查：`全部`（默认 = 未注销，与列表条数一致）、`真实`、`游客`，
+    // 小字写"真实 X · 试用 Y"，且 X + Y 恒等于总数。
     const loadStats = async () => {
       try {
-        const [all, real, staff, expert, normal] = await Promise.all([
+        const [all, real, guests, staff, expert, normal] = await Promise.all([
           fetchAdminUsers({ page: 1, page_size: 1 }),
           fetchAdminUsers({ page: 1, page_size: 1, include_guests: 'false' }),
-          fetchAdminUsers({ page: 1, page_size: 1, status: 'staff', include_guests: 'false' }),
-          fetchAdminUsers({ page: 1, page_size: 1, status: 'expert', include_guests: 'false' }),
+          fetchAdminUsers({ page: 1, page_size: 1, guest: 'true' }),
+          fetchAdminUsers({ page: 1, page_size: 1, status: 'staff' }),
+          fetchAdminUsers({ page: 1, page_size: 1, status: 'expert' }),
           fetchAdminUsers({ page: 1, page_size: 1, role: 'USER', include_guests: 'false' }),
         ]);
-        const totalAll = all?.count || 0;
-        const totalReal = real?.count || 0;
         stats.value = {
-          total: totalReal,
-          guests: Math.max(totalAll - totalReal, 0),
+          total: all?.count || 0,
+          real: real?.count || 0,
+          guests: guests?.count || 0,
           staff: staff?.count || 0,
           expert: expert?.count || 0,
           normal: normal?.count || 0,

@@ -7891,6 +7891,70 @@ class AdminOrderingTests(TestCase):
         self.assertTrue(User.objects.filter(id=self.admin.id).exists(), '库还在')
 
 
+# ============================================================================
+# 第 553 批：用户页「游客」数字必须是真数
+# ============================================================================
+class AdminUserGuestScopeTests(TestCase):
+    """用户页统计卡的三个口径（总数 / 真实 / 游客）。
+
+    起因：统计卡原来用「全部 − 真实」推算游客数，差值里还夹着**已注销账号**
+    （`soft_delete()` 之后 `is_deleted=True`：既不在"真实用户"里，也不该算游客，
+    却在差值里顶了名额），线上因此出现"游客 5 位"而真实游客只有 2 位。
+    现在前端分别查三个口径，后端必须能单独筛游客 —— 这三条用例把口径钉住。
+    """
+
+    def setUp(self):
+        cache.clear()
+        self.admin = User.objects.create_user(
+            username='zz_scope_admin', password='pw12345678', is_staff=True, role='ADMIN',
+        )
+        self.real = User.objects.create_user(username='zz_scope_real', password='pw12345678')
+        self.guest = User.objects.create_user(
+            username='zz_scope_guest', password='pw12345678', is_guest=True,
+        )
+        self.deleted = User.objects.create_user(
+            username='zz_scope_deleted', password='pw12345678',
+        )
+        self.deleted.soft_delete(by=self.admin, reason='第 553 批用例')
+        self.client = APIClient()
+        self.client.force_authenticate(user=self.admin)
+
+    def _ids(self, params=None):
+        response = self.client.get('/api/admin/users/', {'page_size': 100, **(params or {})})
+        self.assertEqual(response.status_code, 200)
+        return [row['id'] for row in response.data['results']]
+
+    def _count(self, params=None):
+        response = self.client.get('/api/admin/users/', {'page_size': 1, **(params or {})})
+        self.assertEqual(response.status_code, 200)
+        return response.data['count']
+
+    def test_guest_filter_returns_only_guests(self):
+        ids = self._ids({'guest': 'true'})
+        self.assertIn(self.guest.id, ids)
+        self.assertNotIn(self.real.id, ids)
+        self.assertNotIn(self.deleted.id, ids, '已注销账号不该出现在任何默认列表口径里')
+
+    def test_real_only_excludes_guest_and_deleted(self):
+        ids = self._ids({'include_guests': 'false'})
+        self.assertIn(self.real.id, ids)
+        self.assertNotIn(self.guest.id, ids)
+        self.assertNotIn(self.deleted.id, ids)
+
+    def test_three_counts_add_up(self):
+        """总数（未注销）= 真实 + 游客 —— 统计卡的三个数字必须自洽"""
+        total = self._count()
+        real = self._count({'include_guests': 'false'})
+        guests = self._count({'guest': 'true'})
+        self.assertGreaterEqual(total, 3)
+        self.assertEqual(real + guests, total)
+
+    def test_guest_param_cannot_override_real_only(self):
+        """两个参数同时传时以 include_guests=false 为准（保守口径，不返回游客）"""
+        ids = self._ids({'guest': 'true', 'include_guests': 'false'})
+        self.assertNotIn(self.guest.id, ids)
+
+
 class BulkOperationTests(TestCase):
     """
     批量审核 / 批量流转反馈 / 批量删除用户（第 100 批）
