@@ -17,6 +17,8 @@ from unittest import mock
 
 from django.contrib.auth import get_user_model
 from django.core.files.uploadedfile import SimpleUploadedFile
+from contextlib import nullcontext as _nullcontext
+from django.core.cache import cache
 from django.test import TestCase, override_settings
 from PIL import Image
 from rest_framework.authtoken.models import Token
@@ -380,3 +382,143 @@ class HealthModelsTests(TestCase):
         self.assertIsNotNone(models, '健康检查必须带 models 块')
         for key in ('classifier_loaded', 'detector_configured', 'detector_loaded', 'detector_classes'):
             self.assertIn(key, models)
+
+
+class DetectQualityIntegrationTests(TestCase):
+    """识别接口带质量字段、且质量差也不拦截（第 577 批）"""
+
+    def setUp(self):
+        cache.clear()
+        self.user = get_user_model().objects.create_user(username='q_int', password='pw123456')
+        self.client = APIClient()
+        self.client.force_authenticate(user=self.user)
+
+    def _post(self):
+        from io import BytesIO
+
+        from PIL import Image
+
+        img = Image.new('RGB', (320, 320), (10, 10, 10))   # 很暗：会被判 dark
+        buffer = BytesIO()
+        img.save(buffer, format='JPEG')
+        buffer.seek(0)
+        buffer.name = 'dark.jpg'
+        return self.client.post('/api/detect/', {'image': buffer}, format='multipart')
+
+    def test_response_contains_quality_and_still_detects(self):
+        from .ai_service import AIService
+
+        # 用现有假检测器（不加载真实权重）；整图分类也换成固定返回值
+        AIService.detect_model = _FakeDetectModel(_FakeBoxes([[10, 10, 120, 120]], [0.9], [0]))
+        AIService.predict = lambda *a, **k: {
+            'status': 'success', 'identifier': 'healthy_plant', 'confidence': 0.9,
+        }
+        resp = self._post()
+        self.assertEqual(resp.status_code, 200, resp.content)
+        data = resp.data['data']
+        self.assertIn('quality', data)
+        self.assertIn(data['quality']['verdict'], ('dark', 'ok', 'flat', 'blurry'))
+        self.assertIn('detection', data, '质量差也必须照常返回识别结果（不拦截）')
+
+class ImageQualityTests(TestCase):
+    """上传图片质量预检（第 577 批）
+
+    三条必须守住的行为：
+      · 只提示、不拦截（质量差也照样识别）；
+      · 超硬上限直接拒绝（防压缩炸弹，2 vCPU 扛不住上亿像素）；
+      · 任何异常都放行（附加指标不能拖垮识别）。
+    """
+
+    def _image(self, size=(320, 320), color=128, noise=0, blur=False, gradient=False):
+        from io import BytesIO
+
+        from PIL import Image, ImageFilter
+
+        img = Image.new('RGB', size, (color, color, color))
+        if gradient:
+            # 平滑渐变：对比度足够高（不会被判 flat），但几乎没有高频细节（会被判 blurry）
+            pixels = img.load()
+            for x in range(size[0]):
+                v = int(255 * x / max(1, size[0] - 1))
+                for y in range(size[1]):
+                    pixels[x, y] = (v, v, v)
+        if noise:
+            import random
+
+            pixels = img.load()
+            rng = random.Random(42)
+            for x in range(0, size[0], 2):
+                for y in range(0, size[1], 2):
+                    v = max(0, min(255, color + rng.randint(-noise, noise)))
+                    pixels[x, y] = (v, v, v)
+        if blur:
+            img = img.filter(ImageFilter.GaussianBlur(radius=6))
+        buffer = BytesIO()
+        img.save(buffer, format='JPEG', quality=90)
+        buffer.seek(0)
+        return buffer
+
+    def _inspect(self, image, **overrides):
+        from django.test import override_settings
+
+        from .image_quality import inspect
+
+        import tempfile
+
+        with tempfile.NamedTemporaryFile(suffix='.jpg', delete=False) as handle:
+            handle.write(image.read())
+            path = handle.name
+        try:
+            with override_settings(**overrides) if overrides else _nullcontext():
+                return inspect(path)
+        finally:
+            import os
+
+            os.unlink(path)
+
+    def test_sharp_image_is_ok(self):
+        result = self._inspect(self._image(noise=120))
+        self.assertEqual(result['status'], 'success')
+        self.assertEqual(result['verdict'], 'ok')
+        self.assertGreater(result['metrics']['blur'], 0)
+
+    def test_blurry_image_is_flagged(self):
+        # 用"渐变 + 模糊"构造：有对比度（不是纯色）但没有细节 → 应当判 blurry
+        result = self._inspect(self._image(gradient=True, blur=True))
+        self.assertEqual(result['verdict'], 'blurry')
+        self.assertIn('blurry', result['hints'])
+
+    def test_dark_image_is_flagged(self):
+        result = self._inspect(self._image(color=5, noise=2))
+        self.assertIn('dark', result['hints'])
+
+    def test_solid_color_is_flagged_as_flat(self):
+        result = self._inspect(self._image(color=128))
+        self.assertEqual(result['verdict'], 'flat')
+
+    def test_oversized_pixels_are_hinted_not_rejected(self):
+        """超过 MAX_PIXELS 只标记 oversized，仍然给出结论（不拒绝）。"""
+        result = self._inspect(self._image(size=(400, 400), noise=120),
+                               IMAGE_QUALITY_MAX_PIXELS=1000)
+        self.assertIn('oversized', result['hints'])
+        self.assertEqual(result['status'], 'success')
+
+    def test_hard_limit_rejects(self):
+        """超过硬上限必须抛 ImageTooLarge（识别接口据此回 400）。"""
+        from .image_quality import ImageTooLarge
+
+        with self.assertRaises(ImageTooLarge):
+            self._inspect(self._image(size=(400, 400)),
+                          IMAGE_QUALITY_HARD_MAX_PIXELS=1000)
+
+    def test_corrupt_file_is_unreadable_not_crash(self):
+        from io import BytesIO
+
+        result = self._inspect(BytesIO(b'not an image at all'))
+        self.assertEqual(result['verdict'], 'unreadable')
+        self.assertEqual(result['status'], 'success')
+
+    def test_disabled_returns_ok(self):
+        result = self._inspect(self._image(color=5), IMAGE_QUALITY_ENABLED=False)
+        self.assertFalse(result['enabled'])
+        self.assertEqual(result['verdict'], 'ok')

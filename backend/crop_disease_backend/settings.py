@@ -987,6 +987,22 @@ LEAF_CLASSIFIER_ENABLED = os.environ.get('DJANGO_LEAF_CLASSIFIER', '0').lower() 
 #: 用裁图训练出来的模型（crop-disease-training/docs/裁图分类器.md）填这里。
 LEAF_CLASSIFIER_PATH = os.environ.get('DJANGO_LEAF_CLASSIFIER_PATH', '').strip()
 
+# ---------------------------------------------------------------------------
+# 上传图片质量预检（第 577 批）
+# ---------------------------------------------------------------------------
+# 只做提示、不拦截识别；解析失败直接放行（见 api/image_quality.py 的说明）。
+IMAGE_QUALITY_ENABLED = os.environ.get('DJANGO_IMAGE_QUALITY', '1').lower() in ('1', 'true', 'yes')
+#: 超过这个像素数只提示"图片过大"（JPEG 会用 draft 降级解码）
+IMAGE_QUALITY_MAX_PIXELS = int(os.environ.get('DJANGO_IMAGE_QUALITY_MAX_PIXELS') or 30_000_000)
+#: 超过这个像素数**直接拒绝**（防压缩炸弹：小文件解出上亿像素，2 核扛不住）
+IMAGE_QUALITY_HARD_MAX_PIXELS = int(
+    os.environ.get('DJANGO_IMAGE_QUALITY_HARD_MAX_PIXELS') or 80_000_000)
+#: 拉普拉斯方差下限（越小越模糊）；按真实图片分布可调
+IMAGE_QUALITY_BLUR_MIN = float(os.environ.get('DJANGO_IMAGE_QUALITY_BLUR_MIN') or 45)
+IMAGE_QUALITY_DARK_MAX = float(os.environ.get('DJANGO_IMAGE_QUALITY_DARK_MAX') or 40)
+IMAGE_QUALITY_BRIGHT_MIN = float(os.environ.get('DJANGO_IMAGE_QUALITY_BRIGHT_MIN') or 225)
+IMAGE_QUALITY_FLAT_MAX = float(os.environ.get('DJANGO_IMAGE_QUALITY_FLAT_MAX') or 8)
+
 #: 前端地址 —— 重置邮件里的链接要指回前端页面
 FRONTEND_BASE_URL = os.environ.get('FRONTEND_BASE_URL', 'http://127.0.0.1:5173')
 #: 重置链接有效期（秒）；Django 默认 3 天，这里收窄到 1 小时

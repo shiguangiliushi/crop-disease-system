@@ -933,6 +933,25 @@ class DetectView(APIView):
             if not os.path.exists(full_path):
                 raise Exception('文件保存失败')
 
+            # 第 577 批：图片质量预检（只提示、不拦截）。
+            # 超硬上限的图片连解码都不做，直接 400 —— 这是防"压缩炸弹"的关键一步：
+            # 20MB 的小文件可以解码成上亿像素，2 vCPU 会被拖死。
+            from .image_quality import ImageTooLarge, inspect as inspect_image
+
+            try:
+                quality = inspect_image(full_path)
+            except ImageTooLarge:
+                logger.warning('[detect] 图片尺寸超硬上限，拒绝处理：%s', full_path)
+                try:
+                    os.remove(full_path)   # 不留垃圾文件
+                except OSError:
+                    pass
+                views_guest.refund('detect', request)
+                return Response(
+                    {'error': '图片尺寸过大（像素太多），请压缩后再上传', 'retryable': False},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+
             # 调用AI服务进行检测
             ai_service = get_ai_service()
             if not ai_service or not ai_service.model:
@@ -1253,7 +1272,9 @@ class DetectView(APIView):
                 'status': 'success',
                 'data': {
                     'detection': detection_result,
-                    'history_id': history.id if history else None
+                    'history_id': history.id if history else None,
+                    # 第 577 批：质量提示（纯附加信息，前端据此建议重拍；不影响识别结论）
+                    'quality': quality,
                 }
             })
 

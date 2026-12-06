@@ -174,6 +174,13 @@ class HealthView(APIView):
         except Exception as exc:  # noqa: BLE001 —— 健康检查不能因为这里挂掉
             checks['models'] = {'error': f'{type(exc).__name__}: {exc}'}
 
+        # 第 577 批：质量预检的开关状态（关掉了要能看出来，否则"为什么没提示"没法查）
+        checks['image_quality'] = {
+            'enabled': bool(getattr(settings, 'IMAGE_QUALITY_ENABLED', True)),
+            'max_pixels': int(getattr(settings, 'IMAGE_QUALITY_MAX_PIXELS', 30_000_000)),
+            'hard_max_pixels': int(getattr(settings, 'IMAGE_QUALITY_HARD_MAX_PIXELS', 80_000_000)),
+        }
+
         if deep:
             mig_ok, mig_detail = _check_migrations()
             checks['migrations'] = {'ok': mig_ok, 'detail': mig_detail}

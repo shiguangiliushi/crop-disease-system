@@ -286,7 +286,18 @@
           </h5>
         </div>
         <div class="card-body">
-          <p v-if="detectionResult.leavesSummary && detectionResult.leavesSummary.top" class="leaves-conclusion">
+          <!-- 第 577 批：图片质量提示（只建议重拍，不阻止识别、也不改结论） -->
+        <el-alert
+          v-if="qualityHint"
+          type="warning"
+          :closable="false"
+          show-icon
+          class="quality-alert"
+          :title="t('detect.qualityTitle')"
+          :description="qualityHint"
+        />
+
+        <p v-if="detectionResult.leavesSummary && detectionResult.leavesSummary.top" class="leaves-conclusion">
             <i class="bi bi-check2-circle"></i>
             {{ t('detect.leavesConclusion', {
               disease: detectionResult.leavesSummary.top.disease || detectionResult.leavesSummary.top.identifier,
@@ -566,6 +577,20 @@ const isDetecting = ref(false);
 let detectStartedAt = 0;
 const MIN_SCAN_VISIBLE_MS = 1100;
 const detectionResult = ref(null);
+
+/**
+ * 质量提示文案（577 批）。
+ *
+ * verdict 为 ok、或后端关掉（enabled=false）时返回空串 → 不渲染提示条。
+ * 提示**不影响识别结论**，只说明这张图可能拍得不好、建议重拍。
+ */
+const qualityHint = computed(() => {
+  const quality = detectionResult.value?.quality;
+  if (!quality || quality.enabled === false) return '';
+  const hints = Array.isArray(quality.hints) ? quality.hints : [];
+  if (!hints.length || quality.verdict === 'ok') return '';
+  return hints.map((code) => t(`detect.quality.${code}`)).join('；');
+});
 
 // 第 194 批：追问抽屉的状态。三样都跟着"当前这条识别结果"走 ——
 // 换一张图重新识别后，抽屉里问的必须是新病害，不能把上一个病害的标识带过去。
@@ -1139,6 +1164,8 @@ const detectDisease = async () => {
       leaves: Array.isArray(detectionData.leaves) ? detectionData.leaves : [],
       // 552 批：多叶图的一句话结论（后端按叶片数 + 置信度汇总）
       leavesSummary: detectionData.leaves_summary || { total: 0, top: null, items: [] },
+      // 577 批：上传图质量预检（只提示、不拦截；后端关掉时为空对象）
+      quality: detectionData.quality || null,
       historyId: responseData.history_id,
       // 报告里的"检测时间"要用识别发生的时刻，不能用导出时刻
       timestamp: detectionData.timestamp || responseData.timestamp || new Date().toISOString(),
@@ -1539,6 +1566,10 @@ onMounted(() => {
 
 <style scoped>
 /* 539 批：逐叶结果列表 */
+.quality-alert {
+  margin: 8px 0;
+}
+
 .leaves-conclusion {
   font-weight: 600;
   color: #2e7d32;
