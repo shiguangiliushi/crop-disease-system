@@ -521,8 +521,10 @@ export default {
   box-shadow: var(--shadow-xs);
 }
 
-.kpi.is-ok { border-left-color: #1f8a5c; }
-.kpi.is-info { border-left-color: #3d7ea6; }
+.kpi.is-ok { border-left-color: var(--brand-600); }
+/* 第 582 批：原来 is-info 用蓝色、is-warn 用橙色，看板上绿/蓝/橙三种强调色并列，
+   像四个不同系统拼在一起。现在：中性/信息类统一品牌绿，**只有"有待处理"才用琥珀**。 */
+.kpi.is-info { border-left-color: var(--brand-400); }
 .kpi.is-warn { border-left-color: #d9922f; }
 
 .kpi-icon {
@@ -537,7 +539,7 @@ export default {
   background: var(--brand-100);
 }
 
-.kpi.is-info .kpi-icon { color: #2a6fdb; background: #e9f1fd; }
+.kpi.is-info .kpi-icon { color: var(--brand-700); background: var(--brand-100); }
 .kpi.is-warn .kpi-icon { color: #b8761b; background: #fdf3e3; }
 
 .kpi-value {

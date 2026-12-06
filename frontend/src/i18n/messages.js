@@ -2177,6 +2177,8 @@ export const zhCN = {
     goHandle: '去处理',
     loadFailed: '加载失败，请稍后重试',
     badgeHint: '{count} 项待处理',
+    summary: '共 {total} 项待处理，来自 {kinds} 类',
+    emptyHint: '备份、快照、待审内容都在阈值内；有新的待处理事项会自动出现在这里。',
   },
   adminUsers: {
     title: '用户管理',
@@ -6032,6 +6034,8 @@ export const en = {
     goHandle: 'Handle',
     loadFailed: 'Failed to load, please retry',
     badgeHint: '{count} items need attention',
+    summary: '{total} pending items across {kinds} categories',
+    emptyHint: 'Backups, snapshots and review queues are all within threshold; new items will show up here.',
   },
   adminUsers: {
 

@@ -110,6 +110,9 @@ const loadStats = async () => {
   }
 };
 
+/** 轮播是否需要翻页（可见张数 > 一屏展示数） */
+const canPage = computed(() => visibleSlides.value.length > Math.min(3, visibleSlides.value.length));
+
 onMounted(() => {
   loadAnnouncement();
   loadAlerts();
@@ -437,7 +440,9 @@ const popularCrops = computed(() => {
             </article>
           </slide>
 
-          <template #addons>
+          <!-- 第 582 批：只有"还有下一页"时才显示箭头。
+               原来两张卡时箭头也在、点了没反应，看着像坏了。 -->
+          <template v-if="canPage" #addons>
             <div class="hero-controls">
               <button type="button" class="hero-nav" :aria-label="t('home.prevSlide')" @click="$refs.carousel?.prev()">
                 <i class="bi bi-chevron-left"></i>

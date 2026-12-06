@@ -29,9 +29,16 @@
 
     <el-alert v-else-if="errorText" type="error" :title="errorText" :closable="false" show-icon />
 
-    <el-empty v-else-if="!items.length" :description="t('adminTodo.empty')" />
+    <el-empty v-else-if="!items.length" :description="t('adminTodo.empty')">
+      <template #description>
+        <p class="todo-empty-title">{{ t('adminTodo.empty') }}</p>
+        <p class="todo-empty-hint">{{ t('adminTodo.emptyHint') }}</p>
+      </template>
+    </el-empty>
 
     <div v-else class="todo-list">
+      <!-- 第 582 批：先给一句汇总。只有一条待办时，页面大片留白会像"没加载出来" -->
+      <p class="todo-summary">{{ t('adminTodo.summary', { total, kinds: items.length }) }}</p>
       <div v-for="item in items" :key="item.key" class="todo-item"
            :class="`is-${item.severity}`">
         <div class="todo-main">
@@ -63,6 +70,7 @@ const router = useRouter();
 
 const loading = ref(false);
 const items = ref([]);
+const total = ref(0);
 const errorText = ref('');
 
 //: 严重程度 → Element Plus 标签配色
@@ -82,9 +90,11 @@ const load = async () => {
   try {
     const data = await fetchAdminTodo();
     items.value = Array.isArray(data?.items) ? data.items : [];
+    total.value = Number(data?.total || 0);
   } catch (error) {
     errorText.value = formatApiError(error, t('adminTodo.loadFailed'));
     items.value = [];
+    total.value = 0;
   } finally {
     loading.value = false;
   }
@@ -116,6 +126,24 @@ defineExpose({ load });
   font-size: 0.82rem;
   color: var(--el-text-color-secondary, #909399);
 }
+.todo-summary {
+  margin: 0 0 10px;
+  font-size: 0.82rem;
+  color: var(--el-text-color-secondary, #909399);
+}
+
+.todo-empty-title {
+  margin: 0 0 4px;
+  font-size: 0.95rem;
+  color: var(--el-text-color-primary, #303133);
+}
+
+.todo-empty-hint {
+  margin: 0;
+  font-size: 0.8rem;
+  color: var(--el-text-color-secondary, #909399);
+}
+
 .todo-list {
   display: flex;
   flex-direction: column;
