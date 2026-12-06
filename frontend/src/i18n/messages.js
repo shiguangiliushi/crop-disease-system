@@ -2445,6 +2445,8 @@ export const zhCN = {
     expertTitleHint: '例：高级农艺师',
     expertSpecialtiesHint: '多个专长用「、」分隔',
     expertBio: '简介',
+    sortByActivity: '按活跃度',
+    sortByActivityHint: '按识别数从多到少排序；再点一次回到默认（注册时间倒序）',
   },
   profile: {
     back: '返回',
@@ -6296,6 +6298,8 @@ export const en = {
     expertTitleHint: 'e.g. Senior agronomist',
     expertSpecialtiesHint: 'Separate multiple specialties with a comma',
     expertBio: 'Bio',
+    sortByActivity: 'By activity',
+    sortByActivityHint: 'Sort by detections, high to low; click again to return to default',
   },
   profile: {
     back: 'Back',

@@ -29,6 +29,7 @@ import { locale, useI18n } from '@/i18n';  // 第 77 批：Element Plus 语言�
  * 日期选择器、分页器（"条/页"）、el-empty（"暂无数据"）、el-select 空态、
  * el-message-box 的按钮等**组件自带文案**仍然是中文。现在跟随 app_locale 切换。
  */
+const mobileMenuOpen = ref(false);
 const elementLocale = computed(() => (locale.value === 'en' ? enUs : zhCn));
 
 
@@ -515,6 +516,13 @@ onUnmounted(() => {
              · 导航项由 navItems 生成：标签用 navShort.*（紧凑），title 用 nav.* 全称；
              · ≥1200px 单行：放不下的项自动进「更多 ▾」（recomputeNav 实测宽度决定）；
              · <1200px 导航独占一行并换行，全部可见（此时"更多"自动消失）。 -->
+        <!-- 第 583 批：窄屏（<768px）导航收进抽屉。
+             原来 9 个导航项在手机上换行成两排，占掉近 200px 首屏高度。 -->
+        <button type="button" class="nav-burger" :aria-label="$t('nav.menu')"
+                :title="$t('nav.menu')" @click="mobileMenuOpen = true">
+          <i class="fas fa-bars"></i>
+        </button>
+
         <nav ref="navRef" class="navigation">
           <template v-for="(item, index) in visibleItems" :key="item.to">
             <span v-if="sepBefore(visibleItems, index)" class="nav-sep" aria-hidden="true"></span>
@@ -633,6 +641,20 @@ onUnmounted(() => {
           </template>
         </div>
       </div>
+
+      <!-- 窄屏导航抽屉（第 583 批）：只放导航项，语言/账号仍在顶栏，避免抽屉变成第二个菜单 -->
+      <el-drawer v-model="mobileMenuOpen" direction="ttb" size="auto" :with-header="false">
+        <nav class="mobile-nav">
+          <RouterLink
+            v-for="item in navItems"
+            :key="`m-${item.to}`"
+            :to="item.to"
+            class="mobile-nav-link"
+            :class="{ 'is-active': isNavActive(item.to) }"
+            @click="mobileMenuOpen = false"
+          >{{ item.fullLabel }}</RouterLink>
+        </nav>
+      </el-drawer>
     </header>
 
     <main class="main-content">
@@ -1480,4 +1502,60 @@ onUnmounted(() => {
   color: #fff;
   border-bottom-color: #fff;
 }
+
+/* ---------- 窄屏导航（第 583 批） ---------- */
+.nav-burger {
+  display: none;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 38px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--brand-700);
+  cursor: pointer;
+}
+
+.nav-burger:hover {
+  border-color: var(--brand-300);
+}
+
+.mobile-nav {
+  display: flex;
+  flex-direction: column;
+  padding: 8px 4px;
+}
+
+.mobile-nav-link {
+  padding: 12px 14px;
+  border-radius: var(--radius-sm);
+  font-size: 1rem;
+  color: var(--ink-800);
+  text-decoration: none;
+}
+
+.mobile-nav-link.is-active {
+  background: var(--brand-50);
+  color: var(--brand-700);
+  font-weight: 600;
+}
+
+@media (max-width: 767px) {
+  /* 导航收进抽屉：原来 9 项在手机上换两行，占掉近 200px 首屏 */
+  .navigation {
+    display: none;
+  }
+
+  .nav-burger {
+    display: inline-flex;
+    margin-left: auto;
+  }
+
+  /* 品牌文字在窄屏只留图标（原本就会截断成「智能农作物叶片病虫害...」） */
+  .brand-text {
+    display: none;
+  }
+}
+
 </style>

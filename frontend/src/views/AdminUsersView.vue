@@ -26,6 +26,12 @@
         <el-button plain :loading="exporting" @click="exportCsv">
           <i class="fas fa-file-csv"></i> {{ t('adminUsers.exportAction') }}
         </el-button>
+        <!-- 第 583 批：一键按活跃度倒序。默认仍按注册时间（审核新人更常用），
+             这里只是给"看谁在用"的场景少点一次表头 -->
+        <el-button plain :type="ordering === '-detections' ? 'primary' : ''"
+                   :title="t('adminUsers.sortByActivityHint')" @click="sortByActivity">
+          <i class="fas fa-arrow-down-wide-short"></i> {{ t('adminUsers.sortByActivity') }}
+        </el-button>
         <el-button plain :loading="loading" @click="reload">
           <i class="fas fa-sync-alt"></i> {{ t('adminUsers.refresh') }}
         </el-button>
@@ -1770,6 +1776,18 @@ export default {
     const fullName = (row) => [row?.last_name, row?.first_name].filter(Boolean).join(' ').trim();
 
     // -- 数据加载 ---------------------------------------------------------
+    /**
+     * 「按活跃度」快捷排序（第 583 批）
+     *
+     * 只在"识别数倒序"与"默认（注册时间倒序）"之间切换 —— 不引入第三种状态，
+     * 避免工具栏变成一个没人能预测的开关。
+     */
+    const sortByActivity = () => {
+      ordering.value = ordering.value === '-detections' ? '' : '-detections';
+      page.value = 1;
+      loadList();
+    };
+
     const buildParams = () => {
       const params = { page: page.value, page_size: pageSize.value };
       if (filters.value.search.trim()) params.search = filters.value.search.trim();
@@ -2091,7 +2109,7 @@ export default {
       canToggleStatus, statusBlockedReason, toggleStatus,
       suspendVisible, suspendTarget, suspendForm, suspendSubmitting, closeSuspendDialog,
       exporting, exportCsv, revoking, revokeTokens, onRowCommand, hasActivity, activityHasData, deletionBusy, cancelDeletion, purgeDeletion,
-      noteForm, noteSaving, saveNote, toggleRisk,
+      noteForm, noteSaving, saveNote, toggleRisk, sortByActivity, ordering,
       pointsVisible, pointsForm, pointsSaving, pointsTarget, openPoints, submitPoints,
       notifyVisible, notifyForm, notifySaving, notifyTarget, openNotify, submitNotify,
       // 第 100 批：批量删除 + 后端排序
