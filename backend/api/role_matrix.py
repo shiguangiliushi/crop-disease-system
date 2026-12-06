@@ -99,6 +99,10 @@ FULL_ADMIN_PAGES = ['/admin/health', '/admin/assistant']
 #:
 #: ⚠️ 例外：`ANY_AUTHENTICATED` 里那几条**任何登录用户**都能拿到 200（只是数据范围不同），
 #: 所以它们不是"门禁"，`RoleMatrixTests` 也不会拿它们去验 403 —— 见下面那个常量的说明。
+#: 第 576 批：「全局搜索」同样是"任何登录用户 200、结果按权限裁剪"的接口 ——
+#: 没 USER_ADMIN 就查不到用户、没对应内容模块就查不到该类内容（见 views_search）。
+#: 它不做 403 门禁，因此不写进 ENDPOINT_RULES。
+#
 #: 第 574 批：「待办」是**任何登录用户**都能拿到 200、但内容按模块裁剪的接口 ——
 #: 它不在 ENDPOINT_RULES 里做 403 门禁（与 `ANY_AUTHENTICATED` 同性质），
 #: 条目可见性由 `views_todo._content_items/_ops_items` 判定。

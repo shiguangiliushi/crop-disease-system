@@ -2154,6 +2154,16 @@ export const zhCN = {
     loadFailed: '加载失败，请稍后重试',
   },
 
+  cmdSearch: {
+    trigger: '搜索',
+    placeholder: '搜索用户 / 反馈 / 帖子 / 病害 / 新闻…',
+    hint: '输入至少 2 个字符。结果只包含你有权限查看的内容。',
+    empty: '没有匹配结果',
+    searching: '搜索中',
+    kbdMove: '选择',
+    kbdOpen: '打开',
+    kbdClose: '关闭',
+  },
   adminTodo: {
     title: '待办',
     subtitle: '只列出当前账号有权处理、且确实有待处理的事',
@@ -5985,6 +5995,16 @@ export const en = {
     capUserAdmin: 'User management',
     capBroadcast: 'Broadcast',
     loadFailed: 'Failed to load, please retry',
+  },
+  cmdSearch: {
+    trigger: 'Search',
+    placeholder: 'Search users / feedback / posts / pests / news…',
+    hint: 'Type at least 2 characters. Results only include what you may access.',
+    empty: 'No matches',
+    searching: 'Searching',
+    kbdMove: 'move',
+    kbdOpen: 'open',
+    kbdClose: 'close',
   },
   adminTodo: {
     title: 'To-do',

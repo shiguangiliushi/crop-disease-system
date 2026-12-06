@@ -15985,6 +15985,76 @@ class ModelStatusTests(TestCase):
         self.assertIn('loaded', data['model'])
 
 
+class AdminGlobalSearchTests(TestCase):
+    """全局搜索的权限裁剪（第 576 批）
+
+    搜索最容易出的事故是"越权看到别人的东西"，所以这几条钉的是
+    "没权限的类别根本不查"，而不是"查完再藏"。
+    """
+
+    def setUp(self):
+        cache.clear()
+        self.admin = User.objects.create_user(
+            username='gs_admin', password='pw123456', is_staff=True, is_superuser=True)
+        self.editor = User.objects.create_user(
+            username='gs_editor', password='pw123456', role='EDITOR')
+        self.plain = User.objects.create_user(username='gs_plain', password='pw123456')
+        self.target = User.objects.create_user(
+            username='gs_target', email='target@example.com', password='pw123456')
+
+    def _get(self, user, keyword='gs_'):
+        client = APIClient()
+        client.force_authenticate(user=user)
+        return client.get(f'/api/admin/search/?q={keyword}').data
+
+    def test_short_keyword_returns_empty(self):
+        data = self._get(self.admin, keyword='a')
+        self.assertEqual(data['groups'], [])
+        self.assertEqual(data['total'], 0)
+
+    def test_admin_searches_users(self):
+        data = self._get(self.admin, keyword='gs_target')
+        keys = {g['key'] for g in data['groups']}
+        self.assertIn('users', keys)
+        user_group = next(g for g in data['groups'] if g['key'] == 'users')
+        self.assertEqual(user_group['items'][0]['title'], 'gs_target')
+        # 邮箱必须脱敏：搜索结果常被截图
+        self.assertIn('***@example.com', user_group['items'][0]['subtitle'])
+        self.assertNotIn('target@example.com', user_group['items'][0]['subtitle'])
+
+    def test_editor_without_capability_cannot_search_users(self):
+        data = self._get(self.editor, keyword='gs_target')
+        keys = {g['key'] for g in data['groups']}
+        self.assertNotIn('users', keys, '编辑员没有 USER_ADMIN，不应查用户')
+        self.assertFalse(data['can_search_users'])
+
+    def test_editor_with_news_module_searches_news_only(self):
+        from .models import EditorModuleGrant, News
+
+        EditorModuleGrant.objects.create(user=self.editor, module='news')
+        News.objects.create(title='gs_作物新闻', content='x', is_published=True)
+
+        data = self._get(self.editor, keyword='gs_')
+        keys = {g['key'] for g in data['groups']}
+        self.assertIn('news', keys)
+        self.assertNotIn('users', keys)
+        self.assertNotIn('feedback', keys)
+
+    def test_response_never_leaks_credentials(self):
+        """搜索结果里不能出现密码/token 这类字段（整段 JSON 里都不该有）。"""
+        import json
+
+        data = self._get(self.admin, keyword='gs_target')
+        blob = json.dumps(data, ensure_ascii=False, default=str).lower()
+        for forbidden in ('password', 'token', 'pbkdf2', 'sha256'):
+            self.assertNotIn(forbidden, blob)
+
+    def test_plain_user_sees_nothing(self):
+        data = self._get(self.plain, keyword='gs_')
+        self.assertEqual(data['items'] if 'items' in data else data['groups'], [])
+        self.assertEqual(data['total'], 0)
+
+
 class AdminAuditExportTests(TestCase):
     """操作日志导出（第 575 批）：筛选必须与列表同口径。"""
 

@@ -26,9 +26,13 @@ import { useAuthStore } from '@/stores/auth';
 import { useI18n } from '@/i18n';
 import LanguageSwitcher from '@/components/LanguageSwitcher.vue';
 import { fetchFeedbackStats } from '@/api/feedback';
-import { fetchAdminTodo } from '@/api/adminTodo';   // 第 574 批：待办角标   //: 第 226 批：侧栏待处理角标
+import { fetchAdminTodo } from '@/api/adminTodo';   // 第 574 批：待办角标
+import AdminCommandPalette from '@/components/AdminCommandPalette.vue';   // 第 576 批：全局搜索面板
 
 const { t } = useI18n();
+
+//: 第 576 批：命令面板引用（侧栏按钮与 Ctrl+K 都能唤起）
+const palette = ref(null);
 const route = useRoute();
 const router = useRouter();
 const authStore = useAuthStore();
@@ -283,6 +287,13 @@ const handleLogout = async () => {
         <span>{{ t('myPermissions.title') }}</span>
       </RouterLink>
 
+      <!-- 第 576 批：全局搜索入口（Ctrl/⌘ + K 也能唤起） -->
+      <button type="button" class="admin-search-trigger" @click="palette?.open()">
+        <i class="fas fa-magnifying-glass"></i>
+        <span>{{ t('cmdSearch.trigger') }}</span>
+        <kbd>Ctrl K</kbd>
+      </button>
+
       <div class="admin-sidebar-foot">
         <RouterLink to="/" class="admin-exit" :title="t('adminLayout.backToSite')">
           <i class="fas fa-arrow-up-right-from-square"></i>
@@ -298,6 +309,9 @@ const handleLogout = async () => {
 
     <!-- 窄屏：抽屉遮罩 -->
     <div v-if="drawerOpen" class="admin-drawer-mask" @click="drawerOpen = false"></div>
+
+    <!-- 第 576 批：全局搜索面板（本身处理 Ctrl/⌘+K） -->
+    <AdminCommandPalette ref="palette" />
 
     <div class="admin-body">
       <header class="admin-topbar">
