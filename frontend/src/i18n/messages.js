@@ -2171,6 +2171,9 @@ export const zhCN = {
     fnNews: '新建 · 修改 · 删除新闻',
     fnPests: '新建 · 修改 · 删除词条 · 批量导入',
     fnFeedback: '回复反馈 · 批量流转状态',
+    roleAdmin: '系统管理员',
+    roleEditor: '信息编辑员',
+    roleUser: '普通用户',
   },
 
   cmdSearch: {
@@ -6049,6 +6052,9 @@ export const en = {
     fnNews: 'Create · edit · delete news',
     fnPests: 'Create · edit · delete entries · bulk import',
     fnFeedback: 'Reply to feedback · bulk status change',
+    roleAdmin: 'System administrator',
+    roleEditor: 'Editor',
+    roleUser: 'Regular user',
   },
   cmdSearch: {
     trigger: 'Search',
