@@ -50,7 +50,7 @@ const LOGIN_REASON_KEYS = {
 /** 早期版本把明文密码写进过 localStorage（第 35 批已废止），进页面顺手清掉 */
 const LEGACY_PASSWORD_KEY = 'saved_passwords';
 
-export function useLoginForm({ adminEntry = false } = {}) {
+export function useLoginForm({ adminEntry = false, initialUsername = '' } = {}) {
   const router = useRouter();
   const route = useRoute();
   const authStore = useAuthStore();
@@ -76,7 +76,8 @@ export function useLoginForm({ adminEntry = false } = {}) {
     }
   }
 
-  const username = ref('');
+  // 第 589 批：新标签页不再继承凭证，改用"上次登录的账号名"预填（只是文本，不是凭证）
+    const username = ref(String(initialUsername || ''));
   const password = ref('');
   const rememberMe = ref(false);
   const showPassword = ref(false);

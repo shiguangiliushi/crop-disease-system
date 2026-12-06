@@ -14,9 +14,14 @@ import { RouterLink } from 'vue-router';
 import AuthShell from '@/components/AuthShell.vue';
 import { useI18n } from '@/i18n';
 import { useLoginForm } from '@/composables/useLoginForm';
+import { getLastUsername } from '@/utils/authStorage';
 
 const { t } = useI18n();
-const form = useLoginForm({ adminEntry: false });
+const form = useLoginForm({
+  adminEntry: false,
+  // 第 589 批：新标签页不再继承凭证，但把上次登录的账号名预填好，少打一次字
+  initialUsername: getLastUsername(),
+});
 </script>
 
 <template>

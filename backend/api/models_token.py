@@ -29,6 +29,7 @@ DRF 自带的 `authtoken.Token` 是 `OneToOneField(user)`：**一个用户只能
 from __future__ import annotations
 
 import binascii
+import re
 import os
 
 from django.conf import settings
@@ -40,9 +41,32 @@ DEVICES = ('web', 'mobile', 'app')
 DEFAULT_DEVICE = 'web'
 
 
+#: `web#abcd1234` 这种"标签页级"设备标识：`#` 后面只允许短的小写字母数字
+_SLOT_RE = re.compile(r'^([a-z]{3,8})#([a-z0-9]{4,12})$')
+
+
 def normalize_device(raw) -> str:
-    """把客户端传来的 `device` 归一成 `DEVICES` 里的一个（不认识就当 web）。"""
+    """把客户端传来的 `device` 归一成设备 key。
+
+    第 589 批：**支持标签页级标识** `web#abcd1234`。
+
+    原来只认 `web` / `mobile` / `app` 三档，于是**同一个浏览器里两个标签页**
+    都算 `web`：在标签页 B 登录另一个账号时，`LoginView` 里
+    `filter(user=..., device='web').delete()` 会把……同一个用户在这台"web 设备"
+    上的旧凭证作废。不同账号之间本来不会互相影响，但实际使用路径是
+    "新标签页继承了上一份身份 → 先退出登录再登另一个号"，而退出登录删的是
+    **那张被继承的 token** —— 于是 A 标签页的管理员立刻掉线。
+
+    改成"每标签页一个设备 key"后：同一标签页重复登录仍然作废旧凭证
+    （安全语义不变），不同标签页互不影响。
+    """
     value = str(raw or '').strip().lower()
+    matched = _SLOT_RE.match(value)
+    if matched:
+        # 归一成 `web#abcd1234`：前缀仍是已知设备名，便于统计"哪端在线"
+        prefix = matched.group(1)
+        if prefix in DEVICES:
+            return f'{prefix}#{matched.group(2)}'
     for known in DEVICES:
         if value.startswith(known):
             return known

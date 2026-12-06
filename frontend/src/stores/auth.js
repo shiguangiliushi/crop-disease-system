@@ -5,7 +5,7 @@ import { t } from '@/i18n';  // 第 84 批：错误文案跟随语言
 // 身份读写统一走适配器：token/user 存在 sessionStorage（标签页隔离，互不顶掉），
 // localStorage 只留一份"最近一次登录的账号"作为新标签页的兜底。
 // 具体规则见 utils/authStorage.js 的模块注释。
-import { getIdentity, saveIdentity, clearIdentity, patchStoredUser } from '@/utils/authStorage';
+import { getDeviceId, getIdentity, saveIdentity, clearIdentity, patchStoredUser } from '@/utils/authStorage';
 // 第 439 批：游客试用（免登录 3 次识别 / 5 次问答）
 import { startGuestSession, fetchGuestQuota } from '@/api/guest';
 
@@ -271,9 +271,14 @@ const CONTENT_MODULES = [
       clearAuth();
       
       // 发起登录请求
-      // 第 231 批：`device: 'web'` —— 后端"每设备一张 token"，
+      // 第 589 批：`device: getDeviceId()` → `web#<标签页id>`。
+    // 第 231 批只把设备分成 web/mobile/app 三档，于是**同一浏览器两个标签页**
+    // 都算 web：在 B 标签页登录会作废 A 标签页的凭证（同设备轮换）。
+    // 带上标签页 id 后，同标签页重登仍作废旧凭证，不同标签页互不影响。
+    //
+    // 第 231 批背景：`device` —— 后端"每设备一张 token"，
       // 桌面登录不再把手机端那张凭证删掉（两端可以同时在线）
-      const response = await api.post('login/', { ...credentials, device: 'web' }, {
+      const response = await api.post('login/', { ...credentials, device: getDeviceId() }, {
         headers: {
           'X-Requested-With': 'XMLHttpRequest',
           'X-CSRFToken': getCookie('csrftoken'),

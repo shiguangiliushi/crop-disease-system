@@ -15378,6 +15378,44 @@ class AdminDetectionTests(APITestCase):
                          status.HTTP_404_NOT_FOUND)
 
 
+class PerTabDeviceTests(TestCase):
+    """每标签页一张凭证（第 589 批）
+
+    真实用法：同一浏览器里 A 标签页登录管理员、B 标签页登录另一个账号。
+    修之前 B 标签页会"继承"管理员的凭证，一退出登录就把那张 token 删掉，
+    A 标签页立刻掉线。改成每标签页一个设备 key 后互不影响。
+    """
+
+    def test_tab_device_keeps_suffix(self):
+        from .models_token import normalize_device
+
+        self.assertEqual(normalize_device('web#abcd1234'), 'web#abcd1234')
+        self.assertEqual(normalize_device('WEB#ABCD1234'), 'web#abcd1234')
+        # 非法/过长/未知前缀一律退回默认档，避免被塞任意字符串
+        self.assertEqual(normalize_device('web#toolongidentifier'), 'web')
+        self.assertEqual(normalize_device('hacker#abcd1234'), 'web')
+        self.assertEqual(normalize_device(''), 'web')
+
+    def test_two_tabs_issue_independent_tokens(self):
+        from .models_token import DeviceToken
+
+        user = User.objects.create_user(username='tab_user', password='x')
+        a = DeviceToken.issue(user, 'web#tabaaaa1')
+        b = DeviceToken.issue(user, 'web#tabbbbb2')
+        self.assertNotEqual(a.key, b.key)
+        self.assertEqual(DeviceToken.objects.filter(user=user).count(), 2)
+
+    def test_same_tab_relogin_rotates_only_that_tab(self):
+        from .models_token import DeviceToken
+
+        user = User.objects.create_user(username='tab_user2', password='x')
+        tab_a = DeviceToken.issue(user, 'web#tabaaaa1')
+        tab_b = DeviceToken.issue(user, 'web#tabbbbb2')
+        DeviceToken.objects.filter(user=user, device='web#tabaaaa1').delete()
+        self.assertFalse(DeviceToken.objects.filter(pk=tab_a.pk).exists())
+        self.assertTrue(DeviceToken.objects.filter(pk=tab_b.pk).exists())
+
+
 class RoleMatrixTests(APITestCase):
     """
     权限矩阵：**拿 api/role_matrix.py 的表去真请求每个接口**（第 178 批）

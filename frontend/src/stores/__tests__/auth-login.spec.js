@@ -47,7 +47,9 @@ describe('登录：三种响应形状都必须成功', () => {
 
     expect(result.token).toBe('TOK-A');
     expect(store.authToken).toBe('TOK-A');
-    expect(localStorage.getItem('auth_token')).toBe('TOK-A');
+    // 第 589 批：凭证只写 sessionStorage（localStorage 只留账号名，避免新标签页继承）
+    expect(sessionStorage.getItem('auth_token')).toBe('TOK-A');
+    expect(localStorage.getItem('auth_token')).toBeNull();
   });
 
   it('形状 B —— 客户端返回 AxiosResponse（多一层 .data）', async () => {
@@ -95,7 +97,8 @@ describe('注册：应支持"注册即登录"', () => {
 
     expect(result.token).toBe('TOK-REG');
     expect(store.authToken).toBe('TOK-REG');
-    expect(localStorage.getItem('auth_token')).toBe('TOK-REG');
+    expect(sessionStorage.getItem('auth_token')).toBe('TOK-REG');
+    expect(localStorage.getItem('auth_token')).toBeNull();
   });
 
   it('后端未签发 token（旧行为）时不报错，交由调用方跳登录页', async () => {

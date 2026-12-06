@@ -1,32 +1,37 @@
 /**
  * 登录身份的存储适配器
  *
- * ── 要解决的问题 ──
- * 浏览器里 **localStorage 是按「源」共享的**：同一站点下所有标签页共用同一份数据。
- * 原来项目把 token + user 只存在 localStorage（键名 `auth_token` / `user`），
- * 于是"整个浏览器只有一个身份"：
+ * ── 要解决的问题（第 589 批重写）──
+ * 浏览器里 **localStorage 按「源」共享**：同一站点所有标签页共用一份数据。
+ * 第 500 批曾把 token 同时写进 localStorage 当"最近登录账号"的镜像，
+ * 于是又冒出新的坑 —— **新标签页会"继承"上一个账号的凭证**：
  *
- *   标签页 A 登录管理员 → localStorage = 管理员
- *   标签页 B 登录普通用户 → localStorage = 普通用户（把管理员那份**覆盖**了）
- *   切回标签页 A 按 F5 → 应用启动时从 localStorage 重建身份 → A 变成了普通用户
- *   （再登录回管理员 → 标签页 B 刷新又变成管理员，如此来回）
+ *   标签页 A 登录管理员 → localStorage = 管理员 token
+ *   新开标签页 B（sessionStorage 是空的）→ 从 localStorage 恢复 → B 也是管理员
+ *   用户想登另一个账号，只能在 B 里点「退出登录」→ 后端按 token 删除
+ *   → **删掉的正是 A 正在用的那张** → A 立刻掉线、下一次请求 401。
  *
- * 而 sessionStorage 是**按标签页隔离**的：每个标签页各有一份，刷新保持不变，
- * 标签页之间互不影响 —— 这正是"同一浏览器分别登录两个账号"需要的东西。
+ * 这正是用户反馈的现象（"同一个浏览器里登录 admin，再开一个网页登 123456，
+ * admin 就被退出来了"，Edge / 联想浏览器都一样）。
  *
- * ── 本模块的规则 ──
- *   1. 身份（token + user）写入 **sessionStorage**：标签页内刷新后身份不变；
- *   2. 同时在 localStorage 留一份**镜像**，代表"最近一次成功登录的账号"，
- *      新标签页 / 重开浏览器时用它恢复登录（保持与改动前一致的便利性）；
- *   3. 读取时 **sessionStorage 优先**，只有它为空才回退 localStorage；
- *   4. 退出登录时两个存储一起清，避免"退出后新标签页又自动是登录态"。
+ * ── 现在的规则 ──
+ *   1. **身份（token + user）只放 sessionStorage**：每标签页各一份、互不影响；
+ *   2. localStorage 只留"上次登录的账号名"（`last_username`），用于登录框预填，
+ *      **不存任何凭证** —— 没有凭证就不会被别的标签页继承或删除；
+ *   3. 兼容迁移：老的 localStorage 里有 token 时，**只迁移一次**到当前标签页
+ *      （用 `auth_migrated` 标记），迁移后立刻从 localStorage 删掉凭证；
+ *   4. 退出登录只清当前标签页的 sessionStorage（服务端只吊销这张 token）。
  *
- * 键名沿用原有取值（`auth_token` / `user`），保证已有登录态平滑过渡。
+ * 代价：新开标签页需要重新登录一次。这是"同一浏览器两个账号"必须付的代价 ——
+ * 凭证若能跨标签页共享，就一定会被共享着删掉。账号名预填把这一步的摩擦降到最低。
  */
 
 export const TOKEN_KEY = 'auth_token';   // 与旧版本一致，勿随意改名
 export const USER_KEY = 'user';
 export const LEGACY_TOKEN_KEY = 'token'; // 历史遗留键，仅做只读兼容
+export const LAST_USERNAME_KEY = 'last_username';   // 只存账号名，供登录框预填
+export const MIGRATED_KEY = 'auth_migrated';        // 老 localStorage 凭证是否已迁移
+export const TAB_ID_KEY = 'auth_tab_id';            // 本标签页的随机 id（sessionStorage）
 
 /** 取存储对象；隐私模式/被禁用时访问本身就会抛错，这里统一兜住 */
 function sessionStore() {
@@ -85,21 +90,42 @@ function parseUser(raw) {
 export function getIdentity() {
   const session = sessionStore();
   const local = localStore();
+  if (!session) return { token: null, user: null, source: null };
 
-  const sessionToken = read(session, TOKEN_KEY) || read(session, LEGACY_TOKEN_KEY);
-  const localToken = read(local, TOKEN_KEY) || read(local, LEGACY_TOKEN_KEY);
+  migrateLegacyIdentity(session, local);
 
-  const token = sessionToken || localToken;
+  const token = read(session, TOKEN_KEY) || read(session, LEGACY_TOKEN_KEY);
   if (!token) return { token: null, user: null, source: null };
 
-  const source = sessionToken ? 'session' : 'local';
-  let user = parseUser(read(source === 'session' ? session : local, USER_KEY));
-  if (!user) {
-    // 容错：token 与 user 分处两个存储（历史数据/中途改动）时也要能读到
-    user = parseUser(read(source === 'session' ? local : session, USER_KEY));
+  const user = parseUser(read(session, USER_KEY));
+  return { token, user, source: 'session' };
+}
+
+/**
+ * 一次性迁移（第 589 批）
+ *
+ * 旧版本把 token 写进 localStorage。升级后**只在第一个打开的标签页**迁移，
+ * 并立刻从 localStorage 删除凭证 —— 否则后面每个新标签页都会"继承"这份身份，
+ * 又回到"退出一个全掉线"的老问题。
+ */
+function migrateLegacyIdentity(session, local) {
+  if (!local) return;
+  if (read(local, MIGRATED_KEY) === '1') return;
+
+  const legacyToken = read(local, TOKEN_KEY) || read(local, LEGACY_TOKEN_KEY);
+  if (legacyToken && !read(session, TOKEN_KEY)) {
+    write(session, TOKEN_KEY, legacyToken);
+    const legacyUser = read(local, USER_KEY);
+    if (legacyUser) write(session, USER_KEY, legacyUser);
+    // 账号名留作登录框预填
+    const parsed = parseUser(legacyUser);
+    if (parsed && parsed.username) write(local, LAST_USERNAME_KEY, parsed.username);
   }
 
-  return { token, user, source };
+  write(local, TOKEN_KEY, null);
+  write(local, USER_KEY, null);
+  write(local, LEGACY_TOKEN_KEY, null);
+  write(local, MIGRATED_KEY, '1');
 }
 
 /** 只取 token（多数调用点只需要它） */
@@ -117,22 +143,51 @@ export function getStoredUser() {
  * @param {{token: string|null, user: object|null}} identity
  */
 export function saveIdentity({ token = null, user = null } = {}) {
-  const userJson = user ? JSON.stringify(user) : null;
+  const session = sessionStore();
+  write(session, TOKEN_KEY, token);
+  write(session, USER_KEY, user ? JSON.stringify(user) : null);
 
-  write(sessionStore(), TOKEN_KEY, token);
-  write(sessionStore(), USER_KEY, userJson);
+  // localStorage 只留"上次登录的账号名"——无凭证，所以不会被别的标签页继承或删除
+  const local = localStore();
+  if (user && user.username) write(local, LAST_USERNAME_KEY, user.username);
+  write(local, TOKEN_KEY, null);
+  write(local, USER_KEY, null);
+  write(local, MIGRATED_KEY, '1');
+}
 
-  write(localStore(), TOKEN_KEY, token);
-  write(localStore(), USER_KEY, userJson);
+/** 上次登录的账号名（登录框预填用；不是凭证） */
+export function getLastUsername() {
+  return read(localStore(), LAST_USERNAME_KEY) || '';
+}
+
+/**
+ * 本标签页的设备标识（第 589 批）
+ *
+ * 后端按 `(用户, 设备)` 轮换凭证。若所有标签页都报 `web`，同一账号在两个标签页
+ * 各自登录会互相作废旧凭证；带上标签页 id 后互不影响。
+ * 形如 `web#a1b2c3d4`（后端 `normalize_device` 认这个格式，≤20 字符）。
+ */
+export function getDeviceId() {
+  const session = sessionStore();
+  if (!session) return 'web';
+  let tabId = read(session, TAB_ID_KEY);
+  if (!tabId) {
+    tabId = Math.random().toString(36).slice(2, 10).padEnd(8, '0');
+    write(session, TAB_ID_KEY, tabId);
+  }
+  return `web#${tabId}`;
 }
 
 /** 清除身份（两个存储都清） */
 export function clearIdentity() {
-  [sessionStore(), localStore()].forEach((store) => {
-    write(store, TOKEN_KEY, null);
-    write(store, USER_KEY, null);
-    write(store, LEGACY_TOKEN_KEY, null);
-  });
+  const session = sessionStore();
+  [TOKEN_KEY, USER_KEY, LEGACY_TOKEN_KEY].forEach((key) => write(session, key, null));
+
+  // 保留 last_username（下次登录预填），但绝不能留下任何凭证
+  const local = localStore();
+  write(local, TOKEN_KEY, null);
+  write(local, USER_KEY, null);
+  write(local, LEGACY_TOKEN_KEY, null);
 }
 
 /**
@@ -145,8 +200,6 @@ export function patchStoredUser(partial = {}) {
   if (!token) return null;
 
   const merged = { ...user, ...partial };
-  const userJson = JSON.stringify(merged);
-  write(sessionStore(), USER_KEY, userJson);
-  write(localStore(), USER_KEY, userJson);
+  write(sessionStore(), USER_KEY, JSON.stringify(merged));
   return merged;
 }
