@@ -39,8 +39,9 @@
         <h3>{{ t('myPermissions.identity') }}</h3>
         <el-descriptions :column="2" border size="small">
           <el-descriptions-item :label="t('myPermissions.role')">
-            {{ roleLabel(data.role, data.role_display) }}
-            <el-tag v-if="data.is_full_admin" size="small" type="danger" effect="plain">
+            {{ roleLabel(data.role, data.role_display, data.is_full_admin) }}
+            <!-- 第 588 批：全权身份已在上面那行体现，这里不再重复打同一个标签 -->
+            <el-tag v-if="data.is_full_admin && data.role !== 'ADMIN'" size="small" type="danger" effect="plain">
               {{ t('myPermissions.fullAdmin') }}
             </el-tag>
           </el-descriptions-item>
@@ -106,9 +107,21 @@ const loading = ref(false);
 const data = ref(null);
 const errorText = ref('');
 
-//: 角色 → 当前语言文案（后端 `role_display` 是 DB 里的英文 label，中文界面会漏英文）
+/**
+ * 角色 → 当前语言文案（第 588 批）
+ *
+ * 两个坑：
+ *   ① 后端 `role_display` 是 DB 里的英文 label，中文界面会漏英文；
+ *   ② `role` 字段是"账号类型"，与"是否全权管理员"**不是一回事** ——
+ *      superuser 的 `role` 可能还是默认的 `USER`，直接按 role 显示会出现
+ *      「普通用户 + 全权管理员」两个标签自相矛盾的画面。
+ * 所以：全权管理员优先按全权显示，其余按 role。
+ */
 const ROLE_KEYS = { ADMIN: 'myPermissions.roleAdmin', EDITOR: 'myPermissions.roleEditor', USER: 'myPermissions.roleUser' };
-const roleLabel = (role, fallback) => (ROLE_KEYS[role] ? t(ROLE_KEYS[role]) : (fallback || role || ''));
+const roleLabel = (role, fallback, isFullAdmin = false) => {
+  if (isFullAdmin) return t('myPermissions.fullAdmin');
+  return ROLE_KEYS[role] ? t(ROLE_KEYS[role]) : (fallback || role || '');
+};
 
 //: 能力代码 → 人话（后端只回代码）
 const capLabel = (cap) => ({
