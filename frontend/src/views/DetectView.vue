@@ -1201,6 +1201,9 @@ const detectDisease = async () => {
       leavesSummary: detectionData.leaves_summary || { total: 0, top: null, items: [] },
       // 577 批：上传图质量预检（只提示、不拦截；后端关掉时为空对象）
       quality: detectionData.quality || null,
+      // 587 批：逐叶与整图结论是否一致。前端**显式拷贝**——这个对象是手工组装的，
+      // 漏一个字段不会报错，只会让提示条永远不出现（第一次就是这样漏掉的）。
+      consistency: detectionData.consistency || null,
       historyId: responseData.history_id,
       // 报告里的"检测时间"要用识别发生的时刻，不能用导出时刻
       timestamp: detectionData.timestamp || responseData.timestamp || new Date().toISOString(),
