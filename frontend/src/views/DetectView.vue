@@ -1885,6 +1885,15 @@ textarea.form-control {
     box-shadow var(--dur) var(--ease);
 }
 
+/* 第 585 批：手机上上传区 260px 太高，把「开始识别」挤出首屏；
+   触摸屏也没有"拖拽"这一说，文案已同步改成"点击选择" */
+@media (max-width: 640px) {
+  .drop-zone {
+    min-height: 180px;
+    padding: 24px 16px;
+  }
+}
+
 .drop-zone:hover {
   border-color: var(--brand-400);
   background: var(--brand-50);

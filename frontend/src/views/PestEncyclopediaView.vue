@@ -1365,9 +1365,26 @@ margin: 0 0 1.5rem 0;
 }
 
 /* 搜索栏 */
+/* 第 585 批：补上 display:flex —— 原来只有 gap，手机上输入框与按钮各占一行且按钮偏左 */
 .search-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
   gap: 12px;
   margin-bottom: 26px;
+}
+
+@media (max-width: 640px) {
+  .search-bar input {
+    width: 100%;
+    max-width: none;
+  }
+
+  .search-bar button {
+    width: 100%;
+    justify-content: center;
+  }
 }
 
 /* 第 96 批：抓取未完成时的提示条（紧跟在搜索栏下方） */
