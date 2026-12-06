@@ -39,7 +39,7 @@
         <h3>{{ t('myPermissions.identity') }}</h3>
         <el-descriptions :column="2" border size="small">
           <el-descriptions-item :label="t('myPermissions.role')">
-            {{ data.role_display }}
+            {{ roleLabel(data.role, data.role_display) }}
             <el-tag v-if="data.is_full_admin" size="small" type="danger" effect="plain">
               {{ t('myPermissions.fullAdmin') }}
             </el-tag>
@@ -60,8 +60,8 @@
         <h3>{{ t('myPermissions.modules') }}</h3>
         <p v-if="!data.content_modules.length" class="muted">{{ t('myPermissions.noModules') }}</p>
         <div v-for="module in data.content_modules" :key="module.key" class="module-row">
-          <el-tag size="small" type="success" effect="plain">{{ module.label }}</el-tag>
-          <span class="module-functions">{{ module.functions.join(' · ') }}</span>
+          <el-tag size="small" type="success" effect="plain">{{ moduleLabel(module.key) }}</el-tag>
+          <span class="module-functions">{{ functionList(module).join(' · ') }}</span>
         </div>
       </section>
 
@@ -70,7 +70,7 @@
         <h3>{{ t('myPermissions.pages') }}</h3>
         <el-table :data="data.pages" size="small" class="perms-table">
           <el-table-column :label="t('myPermissions.colPage')" min-width="180">
-            <template #default="{ row }">{{ pageLabel(row.path) }}</template>
+            <template #default="{ row }">{{ pageLabel(row) }}</template>
           </el-table-column>
           <el-table-column :label="t('myPermissions.colAccess')" width="110">
             <template #default="{ row }">
@@ -84,7 +84,7 @@
           </el-table-column>
           <el-table-column :label="t('myPermissions.colReason')" min-width="200">
             <template #default="{ row }">
-              <span v-if="row.reason">{{ row.reason }}</span>
+              <span v-if="!row.allowed">{{ reasonText(row) }}</span>
               <span v-else class="muted">—</span>
             </template>
           </el-table-column>
@@ -100,11 +100,15 @@ import { useI18n } from '@/i18n';
 import { formatApiError } from '@/api/http';
 import { fetchMyPermissions } from '@/api/myPermissions';
 
-const { t } = useI18n();
+const { t, locale } = useI18n();
 
 const loading = ref(false);
 const data = ref(null);
 const errorText = ref('');
+
+//: 角色 → 当前语言文案（后端 `role_display` 是 DB 里的英文 label，中文界面会漏英文）
+const ROLE_KEYS = { ADMIN: 'myPermissions.roleAdmin', EDITOR: 'myPermissions.roleEditor', USER: 'myPermissions.roleUser' };
+const roleLabel = (role, fallback) => (ROLE_KEYS[role] ? t(ROLE_KEYS[role]) : (fallback || role || ''));
 
 //: 能力代码 → 人话（后端只回代码）
 const capLabel = (cap) => ({
@@ -113,20 +117,67 @@ const capLabel = (cap) => ({
   BROADCAST: t('myPermissions.capBroadcast'),
 }[cap] || cap);
 
-//: 路由路径 → 侧栏同款文案（找不到就显示原路径，不做假翻译）
-const pageLabel = (path) => {
-  const map = {
-    '/admin/dashboard': 'manage.dashboard',
-    '/admin/todo': 'adminTodo.title',
-    '/admin/users': 'manage.users',
-    '/admin/content': 'manage.content',
-    '/admin/news': 'manage.news',
-    '/admin/pests': 'manage.pests',
-    '/admin/feedback': 'manage.feedback',
-    '/admin/health': 'manage.health',
-    '/admin/assistant': 'manage.assistant',
-  };
-  return map[path] ? t(map[path]) : path;
+/**
+ * 页面名（第 588 批）
+ *
+ * 文案 key 由后端 `PAGE_LABEL_KEYS` 下发 —— 这里**不再手抄一份 path→文案 映射**。
+ * 之前前端自己维护映射，后端第 185 批删掉 `manage.health`、新增 `/admin/me` 之后，
+ * 页面上就直接漏出原始路径与 `manage.health` 这种键名。
+ * 找不到 key（后端新增了页面但前端还没翻译）时显示原路径，不做假翻译。
+ */
+const pageLabel = (row) => {
+  const key = row?.label_key;
+  if (key) {
+    const text = t(key);
+    if (text && text !== key) return text;
+  }
+  return row?.path || '';
+};
+
+//: 不能访问的原因：用后端给的结构化原因码 + i18n，英文界面不再漏中文
+const reasonText = (row) => {
+  if (row?.allowed) return '';
+  if (row.reason_code === 'capability') {
+    return t('myPermissions.reasonCapability', { cap: capLabel(row.reason_param) });
+  }
+  if (row.reason_code === 'module') {
+    return t('myPermissions.reasonModule', { module: moduleLabel(row.reason_param) });
+  }
+  if (row.reason_code === 'full_admin') return t('myPermissions.reasonFullAdmin');
+  return row?.reason || '';
+};
+
+//: 内容模块名（后端只回中文标签，这里按 key 取界面语言文案）
+const MODULE_KEYS = {
+  review: 'myPermissions.moduleReview',
+  forum: 'myPermissions.moduleForum',
+  news: 'myPermissions.moduleNews',
+  pests: 'myPermissions.modulePests',
+  feedback: 'myPermissions.moduleFeedback',
+};
+
+const moduleLabel = (key) => (MODULE_KEYS[key] ? t(MODULE_KEYS[key]) : (key || ''));
+
+/**
+ * 模块能做的事（第 588 批）
+ *
+ * 中文沿用后端从权限矩阵派生的 `functions`（**不手抄第二份**，表改了自动跟着变）。
+ * 英文没有对应译文，这里给一句概述 —— 宁可概述，也不要在英文界面里直接漏中文。
+ */
+const FUNCTIONS_SUMMARY = {
+  review: 'myPermissions.fnReview',
+  forum: 'myPermissions.fnForum',
+  news: 'myPermissions.fnNews',
+  pests: 'myPermissions.fnPests',
+  feedback: 'myPermissions.fnFeedback',
+};
+
+const functionList = (module) => {
+  const summaryKey = FUNCTIONS_SUMMARY[module.key];
+  if (locale.value === 'en' && summaryKey) {
+    return [t(summaryKey)];
+  }
+  return module.functions || [];
 };
 
 const load = async () => {

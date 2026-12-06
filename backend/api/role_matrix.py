@@ -76,6 +76,25 @@ CAPABILITY_PAGES = {
     'BROADCAST': ['/admin/health'],   # 第 186 批：版块管理成为「系统」页的页签
 }
 
+#: 页面路径 → 前端 i18n key（第 588 批）
+#:
+#: 为什么放在后端：这份页面清单是 `pages_of()` / 自查接口 / 文档生成共用的**唯一来源**，
+#: 前端若自己再维护一份 path→文案 的映射，就会出现"清单里加了一页、界面上显示原始路径"
+#: （`/admin/me` 与 `manage.health` 就是这么漏出来的）。
+PAGE_LABEL_KEYS = {
+    '/admin/dashboard': 'manage.dashboard',
+    '/admin/todo': 'adminTodo.title',
+    '/admin/me': 'myPermissions.title',
+    '/admin/users': 'manage.users',
+    '/admin/content': 'manage.content',
+    '/admin/news': 'manage.news',
+    '/admin/pests': 'manage.pests',
+    '/admin/feedback': 'manage.feedback',
+    # 第 185 批起"系统健康 + 操作日志"合并成侧栏一项「系统」，旧键 manage.health 已删
+    '/admin/health': 'manage.system',
+    '/admin/assistant': 'manage.assistant',
+}
+
 #: 任何能进后台的人都能看的页面（只读聚合，没有他人明细）
 COMMON_PAGES = ['/admin/dashboard', '/admin/todo', '/admin/me']
 

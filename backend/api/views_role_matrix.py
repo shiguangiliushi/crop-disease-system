@@ -70,6 +70,7 @@ class AdminMyPermissionsView(APIView):
             COMMON_PAGES,
             FULL_ADMIN_PAGES,
             MODULE_PAGES,
+            PAGE_LABEL_KEYS,
             module_functions,
         )
 
@@ -77,29 +78,56 @@ class AdminMyPermissionsView(APIView):
         modules = list(content_modules_of(user) or [])
 
         #: 页面 → 能否访问 + 原因（原因会显示在"我的权限"页上）
-        pages = []
+        #:
+        #: 第 588 批修两处"页面上看得见的错"：
+        #:   ① **同一页被多档覆盖时重复出现**（`/admin/content` 由 review 与 forum 两个模块
+        #:      各指一次；`/admin/health` 同时属于 BROADCAST 与全权管理员）。之前这里
+        #:      自己重写了一遍循环、没去重，页面上就出现两行「内容管理」「manage.health」。
+        #:   ② **原因只有中文**：英文界面上"需要「内容审核」模块"直接漏中文。
+        #:      改为给结构化原因码（code + param），文案由前端 i18n 渲染。
+        #:      `reason` 中文文本保留，给文档与旧调用方兜底。
+        pages_by_path = {}
+
+        def add_page(path, allowed, code='', param='', reason=''):
+            item = pages_by_path.get(path)
+            if item is None:
+                pages_by_path[path] = {
+                    'path': path,
+                    'label_key': PAGE_LABEL_KEYS.get(path, ''),
+                    'allowed': allowed,
+                    'reason_code': '' if allowed else code,
+                    'reason_param': '' if allowed else str(param),
+                    'reason': '' if allowed else reason,
+                }
+                return
+            # 同一页：任一路径给权限即算可访问（例如 BROADCAST 的「系统」页里能看到版块管理页签）
+            if allowed:
+                item['allowed'] = True
+                item['reason_code'] = ''
+                item['reason_param'] = ''
+                item['reason'] = ''
+
         for path in COMMON_PAGES:
-            pages.append({'path': path, 'allowed': True, 'reason': ''})
+            add_page(path, True)
+
         for capability, paths in CAPABILITY_PAGES.items():
             for path in paths:
                 allowed = has_capability(user, capability)
-                pages.append({
-                    'path': path, 'allowed': allowed,
-                    'reason': '' if allowed else f'需要 {capability} 能力',
-                })
+                add_page(path, allowed, 'capability', capability,
+                         f'需要 {capability} 能力')
+
         for module, paths in MODULE_PAGES.items():
             for path in paths:
                 allowed = module in modules
-                pages.append({
-                    'path': path, 'allowed': allowed,
-                    'reason': '' if allowed else f'需要「{MODULE_LABELS.get(module, module)}」模块',
-                })
+                add_page(path, allowed, 'module', module,
+                         f'需要「{MODULE_LABELS.get(module, module)}」模块')
+
         for path in FULL_ADMIN_PAGES:
             allowed = is_full_admin(user)
-            pages.append({
-                'path': path, 'allowed': allowed,
-                'reason': '' if allowed else '仅全权管理员',
-            })
+            add_page(path, allowed, 'full_admin', '',
+                     '仅全权管理员')
+
+        pages = list(pages_by_path.values())
 
         return Response({
             'role': user.role,
