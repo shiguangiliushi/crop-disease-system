@@ -13,7 +13,7 @@
  *
  * 版本号变了会在 activate 阶段清理旧缓存，避免旧产物一直占空间。
  */
-const VERSION = 'v2';   // v2：第 577 批换了站点图标（旧缓存里的 favicon 不会自动更新）
+const VERSION = 'v3';   // v3：站点图标换成高清版（换缓存名，老用户才会更新）
 const SHELL_CACHE = `crop-shell-${VERSION}`;
 const ASSET_CACHE = `crop-assets-${VERSION}`;
 
