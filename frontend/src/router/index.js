@@ -187,6 +187,19 @@ const router = createRouter({
       }
     },
     // 第 39 批：管理员数据看板
+    // 第 575 批：我的权限（任何能进后台的人都能看自己的权限与原因）
+    {
+      path: '/admin/me',
+      name: 'admin-me',
+      component: () => import('@/views/AdminMyPermissionsView.vue'),
+      meta: {
+        requiresAuth: true,
+        requiresAdmin: true,
+        adminArea: true,
+        title: '我的权限',
+        breadcrumb: ['管理', '我的权限'],
+      },
+    },
     // 第 574 批：运维待办（聚合"该做的事"）。条目由后端按模块授权下发，
     // 所以这里只要 requiresAdmin + CONTENT —— 编辑员进来只会看到自己模块的条目。
     {

@@ -9,6 +9,10 @@
         </div>
       </div>
       <div class="admin-hero-actions">
+        <!-- 第 575 批：按当前筛选导出 CSV（与列表同一套参数） -->
+        <el-button plain :loading="exporting" @click="exportCsv">
+          <i class="fas fa-file-csv"></i> {{ t('auditLog.exportAction') }}
+        </el-button>
         <el-button plain :loading="loading" @click="loadList">
           <i class="fas fa-sync-alt"></i> {{ t('common.refresh') }}
         </el-button>
@@ -135,7 +139,7 @@
  */
 import { computed, ref, watch } from 'vue';
 import { ElMessage } from 'element-plus';
-import { fetchAuditActions, fetchAuditLogs } from '@/api/audit';
+import { exportAuditLogs, fetchAuditActions, fetchAuditLogs } from '@/api/audit';
 import { formatApiError } from '@/api/http';
 import { formatTime } from '@/utils/date';
 import { useI18n } from '@/i18n';
@@ -186,6 +190,39 @@ export default {
         actions.value = Array.isArray(data) ? data : (data?.results || []);
       } catch (error) {
         console.warn('动作清单加载失败:', error);
+      }
+    };
+
+    // -- 导出（第 575 批）--------------------------------------------------
+    const exporting = ref(false);
+
+    /**
+     * 导出当前筛选结果。
+     *
+     * ⚠️ 必须去掉分页参数：列表参数里带 page/page_size，直接丢给导出接口
+     * 只会导出 20 条，而页面上写着"共 5000 条" —— 这种不一致比不导出更糟。
+     */
+    const exportCsv = async () => {
+      exporting.value = true;
+      try {
+        const params = { ...buildParams() };
+        delete params.page;
+        delete params.page_size;
+        const blob = await exportAuditLogs(params);
+        const stamp = new Date().toISOString().slice(0, 16).replace(/[:T]/g, '');
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = `audit-logs-${stamp}.csv`;
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        URL.revokeObjectURL(url);
+        ElMessage.success(t('auditLog.exportOk'));
+      } catch (error) {
+        ElMessage.error(formatApiError(error, t('auditLog.exportFailed')));
+      } finally {
+        exporting.value = false;
       }
     };
 
@@ -248,6 +285,7 @@ export default {
     }[type] || type || '—');
 
     return {
+      exporting, exportCsv,
       t,
       items, total, loading, page, pageSize, actions, filters, dateRange,
       loadList, applyFilter, handleSizeChange, resetFilters, hasFilter,

@@ -41,6 +41,8 @@ class AdminAuditLog(models.Model):
         ('user.note_update', '更新管理员备注'),
         ('user.points_adjust', '调整积分'),
         ('user.notify', '发送站内通知'),
+        ('expert.grant', '授予专家身份'),
+        ('expert.revoke', '取消专家身份'),
         ('user.role_change', '调整角色'),
         ('user.create_editor', '开通编辑员'),
         ('user.delete', '删除账号'),

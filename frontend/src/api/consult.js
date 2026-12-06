@@ -67,8 +67,11 @@ export function grantExpert(userId, payload = {}) {
 }
 
 /** 取消专家（仅管理员） */
-export function revokeExpert(userId) {
-  return http.delete(`consult/experts/${userId}/`).then((res) => res.data);
+export function revokeExpert(userId, reason = '') {
+  // 第 575 批：撤销要留原因（会写进审计日志、并通知被撤销人）
+  return http
+    .delete(`consult/experts/${userId}/`, { data: { reason } })
+    .then((res) => res.data);
 }
 
 /** 搜索用户（仅管理员，用于授予专家） */

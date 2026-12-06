@@ -77,7 +77,7 @@ CAPABILITY_PAGES = {
 }
 
 #: 任何能进后台的人都能看的页面（只读聚合，没有他人明细）
-COMMON_PAGES = ['/admin/dashboard', '/admin/todo']
+COMMON_PAGES = ['/admin/dashboard', '/admin/todo', '/admin/me']
 
 #: 仅全权管理员能看的页面
 #:

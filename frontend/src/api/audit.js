@@ -27,3 +27,18 @@ export function fetchAuditActions() {
 }
 
 export default { fetchAuditLogs, fetchAuditActions };
+
+/**
+ * 按当前筛选导出操作日志 CSV（第 575 批）。
+ *
+ * 参数与 `fetchAuditLogs` **完全相同**：后端两处共用同一个筛选函数，
+ * 各写一套迟早出现"页面 20 条、导出 300 条"。
+ *
+ * @param {object} params 同 `fetchAuditLogs`（action / search / start / end / actor / target_type）
+ * @returns {Promise<Blob>}
+ */
+export function exportAuditLogs(params = {}) {
+  return http
+    .get('/admin/audit-logs/export/', { params, responseType: 'blob' })
+    .then((res) => res.data);
+}

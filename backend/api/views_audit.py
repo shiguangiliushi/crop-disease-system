@@ -10,6 +10,7 @@
 而只看得见自己那部分的话，对账时反而会得出错误结论（"没人删过"）。
 """
 from django.contrib.auth import get_user_model
+from django.utils import timezone
 from django.utils.dateparse import parse_date
 from rest_framework import permissions, status
 from drf_spectacular.types import OpenApiTypes  # 第 389 批
@@ -59,6 +60,43 @@ def _serialize(log):
     }
 
 
+def _filter_audit_logs(queryset, params):
+    """操作日志的筛选（第 148 批的筛选 + 第 575 批抽出来给导出复用）。
+
+    ⚠️ 所有筛选都是"非法值忽略"而非 400 —— 地址栏手拼参数是审计时的常态，
+    报错会把人挡在门外；新增条件也必须遵守，否则页面会在拼错的参数上 500。
+    """
+    action = (params.get('action') or '').strip()
+    if action:
+        queryset = queryset.filter(action=action)
+
+    actor = (params.get('actor') or '').strip()
+    if actor.isdigit():
+        queryset = queryset.filter(actor_id=int(actor))
+
+    target_type = (params.get('target_type') or '').strip()
+    if target_type:
+        queryset = queryset.filter(target_type=target_type)
+
+    # 收 `start` / `end` 两个 YYYY-MM-DD（含当天），审计最常见的问法是"上周谁停用过账号"
+    start = _parse_date(params.get('start'))
+    if start:
+        queryset = queryset.filter(created_at__date__gte=start)
+    end = _parse_date(params.get('end'))
+    if end:
+        queryset = queryset.filter(created_at__date__lte=end)
+
+    search = (params.get('search') or '').strip()
+    if search:
+        from django.db.models import Q
+
+        queryset = queryset.filter(
+            Q(actor_repr__icontains=search) | Q(target_repr__icontains=search)
+            | Q(detail__icontains=search)
+        )
+    return queryset
+
+
 class AdminAuditLogListView(APIView):
     """管理操作日志列表（只读，仅全权管理员）"""
 
@@ -78,38 +116,8 @@ class AdminAuditLogListView(APIView):
             return Response({'detail': '只有管理员可以查看操作日志'},
                             status=status.HTTP_403_FORBIDDEN)
 
-        queryset = AdminAuditLog.objects.select_related('actor')
-
-        # 与其它管理列表一样：非法筛选值**忽略**，不让页面 500
-        action = (request.query_params.get('action') or '').strip()
-        if action:
-            queryset = queryset.filter(action=action)
-
-        actor = (request.query_params.get('actor') or '').strip()
-        if actor.isdigit():
-            queryset = queryset.filter(actor_id=int(actor))
-
-        target_type = (request.query_params.get('target_type') or '').strip()
-        if target_type:
-            queryset = queryset.filter(target_type=target_type)
-
-        # 第 148 批：时间范围（审计最常见的问法就是"上周谁停用过账号"）。
-        # 收 `start` / `end` 两个 **YYYY-MM-DD**；end 补到当天 23:59:59，
-        # 否则"查 3 月 1 日到 3 月 2 日"会把 3 月 2 日白天的记录漏掉（半年后才有人发现）。
-        start = _parse_date(request.query_params.get('start'))
-        if start:
-            queryset = queryset.filter(created_at__date__gte=start)
-        end = _parse_date(request.query_params.get('end'))
-        if end:
-            queryset = queryset.filter(created_at__date__lte=end)
-
-        search = (request.query_params.get('search') or '').strip()
-        if search:
-            from django.db.models import Q
-            queryset = queryset.filter(
-                Q(actor_repr__icontains=search) | Q(target_repr__icontains=search)
-                | Q(detail__icontains=search)
-            )
+        queryset = _filter_audit_logs(
+            AdminAuditLog.objects.select_related('actor'), request.query_params)
 
         paginator = CustomPagination()
         page = paginator.paginate_queryset(queryset, request, view=self)
@@ -134,3 +142,56 @@ class AdminAuditLogActionsView(APIView):
         return Response([
             {'value': value, 'label': label} for value, label in AdminAuditLog.ACTION_CHOICES
         ])
+
+
+class AdminAuditLogExportView(APIView):
+    """按当前筛选导出操作日志 CSV（第 575 批）。
+
+    `GET /api/admin/audit-logs/export/?action=&actor=&target_type=&start=&end=&search=`
+
+    ⚠️ 筛选逻辑与列表**共用同一个 `_filter_audit_logs()`** —— 两处各写一套，
+    迟早出现"页面 20 条、导出 300 条"。上限 5 万行（审计经常要全量，给宽一点），
+    导出本身也写一条审计（`export`）。
+    """
+
+    permission_classes = [permissions.IsAuthenticated]
+    MAX_ROWS = 50000
+
+    @extend_schema(request=None, responses={200: OpenApiTypes.OBJECT})
+    def get(self, request):
+        import csv
+        import io
+
+        from django.http import HttpResponse
+
+        from .audit import log_admin_action
+
+        if not is_full_admin(request.user):
+            return Response({'detail': '只有管理员可以导出操作日志'},
+                            status=status.HTTP_403_FORBIDDEN)
+
+        queryset = _filter_audit_logs(AdminAuditLog.objects.all(), request.query_params)
+        queryset = queryset.order_by('-created_at')[: self.MAX_ROWS]
+
+        buffer = io.StringIO()
+        writer = csv.writer(buffer)
+        writer.writerow(['时间', '操作人', '动作', '动作说明', '对象类型', '对象', 'IP', '详情'])
+        labels = dict(AdminAuditLog.ACTION_CHOICES)
+        count = 0
+        for log in queryset:
+            writer.writerow([
+                log.created_at.strftime('%Y-%m-%d %H:%M:%S') if log.created_at else '',
+                log.actor_repr or '', log.action, labels.get(log.action, log.action),
+                log.target_type or '', log.target_repr or '', log.ip or '', log.detail or '',
+            ])
+            count += 1
+
+        log_admin_action(
+            request.user, 'export', target=None,
+            detail=f'导出操作日志 {count} 条（条件：{dict(request.query_params)}）',
+            request=request,
+        )
+        stamp = timezone.localtime().strftime('%Y%m%d-%H%M')
+        response = HttpResponse('\ufeff' + buffer.getvalue(), content_type='text/csv; charset=utf-8')
+        response['Content-Disposition'] = f'attachment; filename="audit-logs-{stamp}.csv"'
+        return response

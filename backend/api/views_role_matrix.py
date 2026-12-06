@@ -38,3 +38,87 @@ class AdminRoleMatrixView(APIView):
             return Response({'detail': '只有用户管理员可以查看权限矩阵'},
                             status=403)
         return Response(matrix_payload())
+
+
+class AdminMyPermissionsView(APIView):
+    """`GET /api/admin/my-permissions/` —— 当前账号的权限自查（第 575 批）。
+
+    ## 为什么需要它
+    编辑员打开后台会发现有些按钮是灰的、有些页面根本没有，却没有任何地方能解释
+    "为什么"。把判定结果连同**原因**一起返回，比在文档里写一段矩阵更直接。
+
+    ## 口径
+    复用 `role_matrix` 的同一份数据（`MODULE_PAGES` / `CAPABILITY_PAGES` /
+    `COMMON_PAGES` / `FULL_ADMIN_PAGES`）与 `capabilities` 的唯一判定函数 ——
+    不重新发明一套，否则又会出现"页面说有权限、接口 403"。
+    """
+
+    permission_classes = [permissions.IsAuthenticated]
+
+    @extend_schema(request=None, responses={200: OpenApiTypes.OBJECT})
+    def get(self, request):
+        from .capabilities import (
+            CAP_CONTENT,
+            CONTENT_MODULES,
+            MODULE_LABELS,
+            content_modules_of,
+            has_capability,
+            is_full_admin,
+        )
+        from .role_matrix import (
+            CAPABILITY_PAGES,
+            COMMON_PAGES,
+            FULL_ADMIN_PAGES,
+            MODULE_PAGES,
+            module_functions,
+        )
+
+        user = request.user
+        modules = list(content_modules_of(user) or [])
+
+        #: 页面 → 能否访问 + 原因（原因会显示在"我的权限"页上）
+        pages = []
+        for path in COMMON_PAGES:
+            pages.append({'path': path, 'allowed': True, 'reason': ''})
+        for capability, paths in CAPABILITY_PAGES.items():
+            for path in paths:
+                allowed = has_capability(user, capability)
+                pages.append({
+                    'path': path, 'allowed': allowed,
+                    'reason': '' if allowed else f'需要 {capability} 能力',
+                })
+        for module, paths in MODULE_PAGES.items():
+            for path in paths:
+                allowed = module in modules
+                pages.append({
+                    'path': path, 'allowed': allowed,
+                    'reason': '' if allowed else f'需要「{MODULE_LABELS.get(module, module)}」模块',
+                })
+        for path in FULL_ADMIN_PAGES:
+            allowed = is_full_admin(user)
+            pages.append({
+                'path': path, 'allowed': allowed,
+                'reason': '' if allowed else '仅全权管理员',
+            })
+
+        return Response({
+            'role': user.role,
+            'role_display': user.get_role_display(),
+            'is_full_admin': is_full_admin(user),
+            'capabilities': [
+                name for name in ('CONTENT', 'USER_ADMIN', 'BROADCAST')
+                if has_capability(user, name)
+            ],
+            'content_modules': [
+                {'key': key, 'label': MODULE_LABELS.get(key, key),
+                 'functions': module_functions(key)}
+                for key in modules
+            ],
+            'all_modules': [
+                {'key': key, 'label': MODULE_LABELS.get(key, key)} for key in CONTENT_MODULES
+            ],
+            'pages': pages,
+            'can_manage_users': has_capability(user, 'USER_ADMIN'),
+            'can_broadcast': has_capability(user, 'BROADCAST'),
+            'can_use_content': has_capability(user, CAP_CONTENT),
+        })

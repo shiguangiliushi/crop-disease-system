@@ -15985,6 +15985,76 @@ class ModelStatusTests(TestCase):
         self.assertIn('loaded', data['model'])
 
 
+class AdminAuditExportTests(TestCase):
+    """操作日志导出（第 575 批）：筛选必须与列表同口径。"""
+
+    def setUp(self):
+        cache.clear()
+        self.admin = User.objects.create_user(
+            username='adx_admin', password='pw123456', is_staff=True, is_superuser=True)
+        self.target = User.objects.create_user(username='adx_target')
+        self.client = APIClient()
+        self.client.force_authenticate(user=self.admin)
+
+    def test_export_follows_action_filter(self):
+        from .audit import log_admin_action
+
+        log_admin_action(self.admin, 'user.suspend', target=self.target, detail='停用甲')
+        log_admin_action(self.admin, 'user.restore', target=self.target, detail='恢复乙')
+
+        resp = self.client.get('/api/admin/audit-logs/export/?action=user.suspend')
+        self.assertEqual(resp.status_code, 200)
+        body = resp.content.decode('utf-8-sig')
+        self.assertIn('停用甲', body)
+        self.assertNotIn('恢复乙', body)
+        self.assertIn('时间,操作人,动作', body.splitlines()[0])
+
+    def test_export_requires_full_admin(self):
+        plain = APIClient()
+        plain.force_authenticate(user=self.target)
+        self.assertEqual(plain.get('/api/admin/audit-logs/export/').status_code, 403)
+
+    def test_export_writes_its_own_audit(self):
+        self.client.get('/api/admin/audit-logs/export/')
+        self.assertTrue(
+            AdminAuditLog.objects.filter(action='export', detail__contains='导出操作日志').exists())
+
+
+class AdminMyPermissionsTests(TestCase):
+    """我的权限自查（第 575 批）"""
+
+    def setUp(self):
+        cache.clear()
+        self.editor = User.objects.create_user(
+            username='perm_editor', role='EDITOR', password='pw123456')
+        self.admin = User.objects.create_user(
+            username='perm_admin', password='pw123456', is_staff=True, is_superuser=True)
+
+    def _get(self, user):
+        client = APIClient()
+        client.force_authenticate(user=user)
+        return client.get('/api/admin/my-permissions/').data
+
+    def test_editor_sees_modules_and_denied_pages_with_reason(self):
+        from .models import EditorModuleGrant
+
+        EditorModuleGrant.objects.create(user=self.editor, module='news')
+        data = self._get(self.editor)
+
+        self.assertFalse(data['is_full_admin'])
+        self.assertEqual([m['key'] for m in data['content_modules']], ['news'])
+        denied = [p for p in data['pages'] if not p['allowed']]
+        self.assertTrue(denied)
+        # 每条被拒的页面都要说明原因，否则"为什么灰的"还是答不上
+        self.assertTrue(all(p['reason'] for p in denied))
+
+    def test_full_admin_sees_everything_allowed(self):
+        data = self._get(self.admin)
+        self.assertTrue(data['is_full_admin'])
+        self.assertEqual(len(data['capabilities']), 3)
+        self.assertTrue(all(p['allowed'] for p in data['pages']))
+
+
 class AdminTodoTests(TestCase):
     """运维待办聚合（第 574 批）
 

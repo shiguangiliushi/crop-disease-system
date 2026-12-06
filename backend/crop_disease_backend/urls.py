@@ -93,6 +93,7 @@ AdminUserCreateEditorView = import_view('api.views_user', 'AdminUserCreateEditor
 AdminUserStatusView = import_view('api.views_user', 'AdminUserStatusView')
 # 第 146 批：管理操作日志（只读，仅全权管理员）
 AdminAuditLogListView = import_view('api.views_audit', 'AdminAuditLogListView')
+AdminAuditLogExportView = import_view('api.views_audit', 'AdminAuditLogExportView')
 AdminAuditLogActionsView = import_view('api.views_audit', 'AdminAuditLogActionsView')
 # 第 157 批：系统健康（复用 check_env 的检查，仅全权管理员）
 AdminHealthView = import_view('api.views_system_health', 'AdminHealthView')
@@ -106,6 +107,7 @@ AdminThresholdView = import_view('api.views_thresholds', 'AdminThresholdView')
 AdminQualityMetricsView = import_view('api.views_quality', 'AdminQualityMetricsView')
 # 第 179 批：权限矩阵（给"开通编辑员"对话框用，与自查命令同一份数据）
 AdminRoleMatrixView = import_view('api.views_role_matrix', 'AdminRoleMatrixView')
+AdminMyPermissionsView = import_view('api.views_role_matrix', 'AdminMyPermissionsView')
 # 第 149 批：控制台的评论管理（全局列表 + 软删/硬删/批量软删）
 AdminCommentListView = import_view('api.views_comments_admin', 'AdminCommentListView')
 AdminCommentSoftDeleteView = import_view('api.views_comments_admin', 'AdminCommentSoftDeleteView')
@@ -512,6 +514,8 @@ path('feedback/export-csv/', FeedbackView.as_view({'get': 'export_csv'}),
     path('admin/thresholds/', AdminThresholdView.as_view(), name='admin-thresholds'),
     path('admin/quality-metrics/', AdminQualityMetricsView.as_view(), name='admin-quality-metrics'),
     path('admin/role-matrix/', AdminRoleMatrixView.as_view(), name='admin-role-matrix'),
+    path('admin/my-permissions/', AdminMyPermissionsView.as_view(),
+         name='admin-my-permissions'),
     # 第 172 批：控制台「识别记录」—— 跨用户看识别历史（USER_ADMIN 能力；
     # 删除不可逆，仅全权管理员）。注意路径与农户端的 `history/` 不是一回事：
     # 那边只看自己的记录。
@@ -526,6 +530,8 @@ path('feedback/export-csv/', FeedbackView.as_view({'get': 'export_csv'}),
     path('admin/detections/<int:pk>/', AdminDetectionDeleteView.as_view(),
          name='admin-detection-delete'),
     path('admin/audit-logs/', AdminAuditLogListView.as_view(), name='admin-audit-logs'),
+    path('admin/audit-logs/export/', AdminAuditLogExportView.as_view(),
+         name='admin-audit-logs-export'),
     path('admin/audit-logs/actions/', AdminAuditLogActionsView.as_view(),
          name='admin-audit-log-actions'),
     path('admin/users/create-editor/', AdminUserCreateEditorView.as_view(),

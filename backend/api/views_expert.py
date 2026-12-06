@@ -487,6 +487,14 @@ class ExpertListView(APIView):
                 'granted_by': request.user,
             },
         )
+        # 第 575 批：授予同样留痕（此前只有通知）
+        from .audit import log_admin_action
+        log_admin_action(
+            request.user, 'expert.grant', target=user,
+            detail=f'授予专家身份（职称：{profile.title or "专家"}）',
+            request=request,
+        )
+
         # 通知被授予人
         try:
             from .views_notify import notify
@@ -514,8 +522,19 @@ class ExpertListView(APIView):
             # 幂等：重复点"取消"不该报错，但也不该重复发通知
             return Response({'detail': '该用户当前不是专家', 'changed': False})
 
+        reason = (request.data.get('reason') or '').strip() if hasattr(request, 'data') else ''
+
         profile.is_active = False
         profile.save(update_fields=['is_active'])
+
+        # 第 575 批：撤销是提权类动作，必须留痕（此前只发通知、不写审计）
+        from .audit import log_admin_action
+        log_admin_action(
+            request.user, 'expert.revoke', target=profile.user,
+            detail=(f'取消专家身份（原因：{reason}）' if reason
+                    else '取消专家身份（未填原因）'),
+            request=request,
+        )
 
         # 通知被取消人（与"授予"对称；此前只发授予通知，被取消的人毫无感知）
         try:
@@ -525,7 +544,8 @@ class ExpertListView(APIView):
                 type='system',
                 title='你的平台专家身份已被取消',
                 title_en='Your expert status has been revoked',
-                message='如有疑问请联系管理员。你之前已回答的咨询内容仍会保留。',
+                message=(f'原因：{reason}。' if reason else '')
+                        + '如有疑问请联系管理员。你之前已回答的咨询内容仍会保留。',
                 url='/consult',
                 actor=request.user,
             )

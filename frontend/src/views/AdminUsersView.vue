@@ -422,6 +422,16 @@
         </el-descriptions>
 
         <!-- 第 517 批：活动聚合 —— 一个弹窗看清"这个账号最近在干什么" -->
+        <!-- 第 575 批：抽屉里直接编辑专家信息 / 撤销（撤销必须填原因） -->
+        <div v-if="detail.is_expert" class="expert-actions">
+          <el-button size="small" plain @click="openExpertEdit(detail)">
+            <i class="fas fa-pen"></i> {{ t('adminUsers.expertEdit') }}
+          </el-button>
+          <el-button size="small" type="danger" plain @click="doRevoke(detail)">
+            <i class="fas fa-user-minus"></i> {{ t('adminUsers.revokeExpertAction') }}
+          </el-button>
+        </div>
+
         <h4 class="detail-section">{{ t('adminUsers.activityTimeline') }}</h4>
         <template v-if="activity">
           <!-- 全部为 0 时折叠成一行：空账号打开抽屉先看到 8 个 0，等于噪音（第 569 批） -->
@@ -530,6 +540,27 @@
           <i class="fas fa-right-from-bracket"></i> {{ t('adminUsers.revokeAction') }}
         </el-button>
         <el-button @click="detailVisible = false">{{ t('adminUsers.close') }}</el-button>
+      </template>
+    </el-dialog>
+
+    <!-- 编辑专家信息（第 575 批） -->
+    <el-dialog v-model="editingExpert" :title="t('adminUsers.expertEdit')" width="440px">
+      <el-form label-position="top">
+        <el-form-item :label="t('adminUsers.fieldExpertTitle')">
+          <el-input v-model="expertForm.title" maxlength="40" show-word-limit
+                    :placeholder="t('adminUsers.expertTitleHint')" />
+        </el-form-item>
+        <el-form-item :label="t('adminUsers.fieldExpertSpecialties')">
+          <el-input v-model="expertForm.specialties" maxlength="200" show-word-limit
+                    :placeholder="t('adminUsers.expertSpecialtiesHint')" />
+        </el-form-item>
+        <el-form-item :label="t('adminUsers.expertBio')">
+          <el-input v-model="expertForm.bio" type="textarea" :rows="2" maxlength="200" show-word-limit />
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="editingExpert = false">{{ t('common.cancel') }}</el-button>
+        <el-button type="primary" @click="submitExpertEdit(detail)">{{ t('common.save') }}</el-button>
       </template>
     </el-dialog>
 
@@ -1961,25 +1992,78 @@ export default {
       }
     };
 
+    /**
+     * 撤销专家（第 575 批：必须填原因）
+     *
+     * 撤销是提权类动作：原因会写进审计日志，并随站内通知发给被撤销的人 ——
+     * 不给原因等于"突然被降权且没人解释"。
+     */
     const doRevoke = async (row) => {
+      let reason = '';
       try {
-        await ElMessageBox.confirm(
-          t('adminUsers.revokeConfirm', { name: row.username }),
-          t('adminUsers.revokeAction'),
-          { type: 'warning', confirmButtonText: t('adminUsers.revokeAction'), cancelButtonText: t('common.cancel') },
+        const result = await ElMessageBox.prompt(
+          t('adminUsers.revokeReasonPrompt', { name: row.username }),
+          t('adminUsers.revokeExpertAction'),
+          {
+            type: 'warning',
+            inputType: 'textarea',
+            inputPlaceholder: t('adminUsers.revokeReasonHint'),
+            inputValidator: (value) => (value && value.trim().length >= 2)
+              || t('adminUsers.revokeReasonRequired'),
+            confirmButtonText: t('adminUsers.revokeExpertAction'),
+            cancelButtonText: t('common.cancel'),
+          },
         );
+        reason = (result.value || '').trim();
       } catch {
-        return; // 用户点了取消
+        return;
       }
+      await revokeExpertWithReason(row, reason);
+    };
+
+    /** 真正调用撤销接口（菜单与抽屉共用） */
+    const revokeExpertWithReason = async (row, reason) => {
       try {
-        await revokeExpert(row.id);
-        ElMessage.success(t('adminUsers.revokeOk'));
+        const data = await revokeExpert(row.id, reason);
+        ElMessage.success(data?.detail || t('adminUsers.revokeOk'));
         await reload();
         if (detail.value?.id === row.id) {
-          detail.value = await fetchAdminUser(row.id);
+          detail.value = { ...detail.value, is_expert: false, expert_title: '', expert_specialties: [] };
         }
       } catch (error) {
         ElMessage.error(formatApiError(error, t('adminUsers.revokeFailed')));
+      }
+    };
+
+    /** 抽屉里"编辑专家信息"：复用授予接口的 update_or_create 语义 */
+    const editingExpert = ref(false);
+    const expertForm = ref({ title: '', specialties: '', bio: '' });
+
+    const openExpertEdit = (row) => {
+      editingExpert.value = true;
+      expertForm.value = {
+        title: row.expert_title || '',
+        specialties: (row.expert_specialties || []).join('、'),
+        bio: row.expert_bio || '',
+      };
+    };
+
+    const submitExpertEdit = async (row) => {
+      try {
+        await grantExpert(row.id, {
+          title: expertForm.value.title.trim(),
+          specialties: expertForm.value.specialties.trim(),
+          bio: expertForm.value.bio.trim(),
+        });
+        ElMessage.success(t('adminUsers.expertSaved'));
+        editingExpert.value = false;
+        await reload();
+        if (detail.value?.id === row.id) {
+          const fresh = await fetchAdminUser(row.id);
+          detail.value = fresh;
+        }
+      } catch (error) {
+        ElMessage.error(formatApiError(error, t('adminUsers.expertSaveFailed')));
       }
     };
 
@@ -1991,6 +2075,7 @@ export default {
     // 注意：不再用 onMounted(reload)，由上面的 watch 统一负责（避免重复加载）
 
     return {
+      openExpertEdit, submitExpertEdit, editingExpert, expertForm, revokeExpertWithReason,
       t,
       loading, items, total, page, pageSize, filters, stats,
       detailVisible, detailLoading, detail, activity, exportingActivity, exportActivity,

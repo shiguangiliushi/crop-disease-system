@@ -277,6 +277,12 @@ const handleLogout = async () => {
         </RouterLink>
       </nav>
 
+      <!-- 第 575 批：我的权限（任何能进后台的人都能看；不参与角色矩阵的页面校验） -->
+      <RouterLink to="/admin/me" class="admin-me-link">
+        <i class="fas fa-user-shield"></i>
+        <span>{{ t('myPermissions.title') }}</span>
+      </RouterLink>
+
       <div class="admin-sidebar-foot">
         <RouterLink to="/" class="admin-exit" :title="t('adminLayout.backToSite')">
           <i class="fas fa-arrow-up-right-from-square"></i>
