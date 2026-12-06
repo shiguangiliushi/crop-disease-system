@@ -1385,6 +1385,18 @@ margin: 0 0 1.5rem 0;
     width: 100%;
     justify-content: center;
   }
+
+@media (max-width: 640px) {
+  /* 第 585 批：全宽按钮上去掉渐变与大阴影，避免像一块发光的胶囊 */
+  .search-bar button {
+    background: var(--brand-600);
+    box-shadow: none;
+  }
+
+  .search-bar button:hover {
+    transform: none;
+  }
+}
 }
 
 /* 第 96 批：抓取未完成时的提示条（紧跟在搜索栏下方） */
