@@ -187,6 +187,21 @@ const router = createRouter({
       }
     },
     // 第 39 批：管理员数据看板
+    // 第 574 批：运维待办（聚合"该做的事"）。条目由后端按模块授权下发，
+    // 所以这里只要 requiresAdmin + CONTENT —— 编辑员进来只会看到自己模块的条目。
+    {
+      path: '/admin/todo',
+      name: 'admin-todo',
+      component: () => import('@/views/AdminTodoView.vue'),
+      meta: {
+        requiresAuth: true,
+        requiresAdmin: true,
+        capability: 'CONTENT',
+        adminArea: true,
+        title: '待办',
+        breadcrumb: ['管理', '待办'],
+      },
+    },
     {
       path: '/admin/dashboard',
       name: 'admin-dashboard',

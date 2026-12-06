@@ -388,6 +388,7 @@ export const zhCN = {
     notifications: '通知中心',
     'content-review': '内容审核',
     'admin-dashboard': '数据看板',
+  'admin-todo': '待办',
     'admin-users': '用户管理',
     messages: '私信',
     alerts: '病害预警',
@@ -2126,6 +2127,14 @@ export const zhCN = {
    * 角色名走前端映射而不是后端的 role_display —— 后端的 choices 文案是写死的英文，
    * 切换语言不会变（与内容审核页的敏感词分类同一处理方式）。
    */
+  adminTodo: {
+    title: '待办',
+    subtitle: '只列出当前账号有权处理、且确实有待处理的事',
+    empty: '没有待办 —— 需要处理的都处理完了',
+    goHandle: '去处理',
+    loadFailed: '加载失败，请稍后重试',
+    badgeHint: '{count} 项待处理',
+  },
   adminUsers: {
     title: '用户管理',
     subtitle: '查看平台用户、身份与活跃度，并在这里授予或取消专家称号',
@@ -4248,6 +4257,7 @@ export const en = {
     notifications: 'Notifications',
     'content-review': 'Content review',
     'admin-dashboard': 'Dashboard',
+  'admin-todo': 'To-do',
     'admin-users': 'User management',
     messages: 'Messages',
     alerts: 'Outbreak alerts',
@@ -5915,7 +5925,16 @@ export const en = {
     revokedOk: 'Expert status revoked',
     revokeFailed: 'Could not revoke expert status',
   },
+  adminTodo: {
+    title: 'To-do',
+    subtitle: 'Only items you can act on and that are actually pending',
+    empty: 'Nothing pending — everything is handled',
+    goHandle: 'Handle',
+    loadFailed: 'Failed to load, please retry',
+    badgeHint: '{count} items need attention',
+  },
   adminUsers: {
+
     title: 'User management',
     subtitle: 'Review platform users, their roles and activity, and grant or revoke expert status here',
     refresh: 'Refresh',

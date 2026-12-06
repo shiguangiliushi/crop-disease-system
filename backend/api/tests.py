@@ -15985,6 +15985,75 @@ class ModelStatusTests(TestCase):
         self.assertIn('loaded', data['model'])
 
 
+class AdminTodoTests(TestCase):
+    """运维待办聚合（第 574 批）
+
+    权限口径是"按模块发条目"：编辑员只看到自己模块里的待办，
+    运维类（备份/快照）只给全权管理员。这三条钉住这个口径。
+    """
+
+    def setUp(self):
+        cache.clear()
+        self.admin = User.objects.create_user(
+            username='todo_admin', password='pw123456', is_staff=True, is_superuser=True)
+        self.editor = User.objects.create_user(
+            username='todo_editor', password='pw123456', role='EDITOR')
+        self.plain = User.objects.create_user(username='todo_plain', password='pw123456')
+        self.client_admin = APIClient()
+        self.client_admin.force_authenticate(user=self.admin)
+        self.client_editor = APIClient()
+        self.client_editor.force_authenticate(user=self.editor)
+        self.client_plain = APIClient()
+        self.client_plain.force_authenticate(user=self.plain)
+
+    def test_requires_login(self):
+        self.assertIn(APIClient().get('/api/admin/todo/').status_code, (401, 403))
+
+    def test_admin_sees_content_and_ops_items(self):
+        from .models import Feedback
+
+        Feedback.objects.create(user=self.plain, category='suggestion', suggestion='x')
+        data = self.client_admin.get('/api/admin/todo/').data
+        keys = {item['key'] for item in data['items']}
+        self.assertIn('feedback_pending', keys)
+        # 运维项即使为 0 也不会出现（items 只给 count>0），但键集合里允许有
+        self.assertIsInstance(data['total'], int)
+        self.assertGreaterEqual(data['total'], 1)
+
+    def test_editor_without_modules_sees_nothing_from_content(self):
+        data = self.client_editor.get('/api/admin/todo/').data
+        keys = {item['key'] for item in data['items']}
+        self.assertNotIn('posts_pending', keys, '未被授权论坛模块就不该出现')
+        self.assertNotIn('feedback_pending', keys)
+        # 运维项永不给编辑员
+        self.assertNotIn('backup_stale', keys)
+        self.assertEqual(data['total'], 0)
+
+    def test_editor_with_forum_module_sees_pending_posts(self):
+        from .capabilities import MODULE_FORUM
+
+        from .models import EditorModuleGrant
+
+        EditorModuleGrant.objects.create(user=self.editor, module=MODULE_FORUM)
+
+        # 造一条待审帖 —— 接口只返回 count > 0 的条目
+        from .models_forum import ForumBoard, Post
+
+        board = ForumBoard.objects.create(name='todo_board', order=1)
+        Post.objects.create(
+            title='待审帖', content='内容', author=self.plain, board=board, status='pending')
+
+        data = self.client_editor.get('/api/admin/todo/').data
+        keys = {item['key'] for item in data['items']}
+        self.assertIn('posts_pending', keys)
+        self.assertNotIn('backup_stale', keys, '运维项只给全权管理员')
+
+    def test_plain_user_gets_no_items(self):
+        data = self.client_plain.get('/api/admin/todo/').data
+        self.assertEqual(data['items'], [])
+        self.assertEqual(data['total'], 0)
+
+
 class AdminUserRiskFiltersTests(TestCase):
     """快捷风控筛选（第 572 批）"""
 

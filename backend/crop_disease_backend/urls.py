@@ -98,6 +98,7 @@ AdminAuditLogActionsView = import_view('api.views_audit', 'AdminAuditLogActionsV
 AdminHealthView = import_view('api.views_system_health', 'AdminHealthView')
 # 第 448 批：数据一致性对账 + 定时任务状态（都只读，仅全权管理员）
 AdminConsistencyView = import_view('api.views_consistency', 'AdminConsistencyView')
+AdminTodoView = import_view('api.views_todo', 'AdminTodoView')
 AdminTaskStatusView = import_view('api.views_consistency', 'AdminTaskStatusView')
 # 第 450 批：识别置信度阈值（管理端在线调整 + 审计）
 AdminThresholdView = import_view('api.views_thresholds', 'AdminThresholdView')
@@ -506,6 +507,7 @@ path('feedback/export-csv/', FeedbackView.as_view({'get': 'export_csv'}),
     # 第 157 批：系统健康（与操作日志同档：会暴露部署细节，仅全权管理员）
     path('admin/health/', AdminHealthView.as_view(), name='admin-health'),
     path('admin/consistency/', AdminConsistencyView.as_view(), name='admin-consistency'),
+    path('admin/todo/', AdminTodoView.as_view(), name='admin-todo'),
     path('admin/task-status/', AdminTaskStatusView.as_view(), name='admin-task-status'),
     path('admin/thresholds/', AdminThresholdView.as_view(), name='admin-thresholds'),
     path('admin/quality-metrics/', AdminQualityMetricsView.as_view(), name='admin-quality-metrics'),

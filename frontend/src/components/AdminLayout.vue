@@ -25,7 +25,8 @@ import { RouterLink, useRoute, useRouter } from 'vue-router';
 import { useAuthStore } from '@/stores/auth';
 import { useI18n } from '@/i18n';
 import LanguageSwitcher from '@/components/LanguageSwitcher.vue';
-import { fetchFeedbackStats } from '@/api/feedback';   //: 第 226 批：侧栏待处理角标
+import { fetchFeedbackStats } from '@/api/feedback';
+import { fetchAdminTodo } from '@/api/adminTodo';   // 第 574 批：待办角标   //: 第 226 批：侧栏待处理角标
 
 const { t } = useI18n();
 const route = useRoute();
@@ -45,6 +46,8 @@ const navItems = [
   // 数据看板：只读、聚合数字（没有用户明细），任何能进后台的人都可看
   { to: '/admin/dashboard', icon: 'fas fa-chart-line', labelKey: 'manage.dashboard',
     capability: authStore.CAP_CONTENT },
+  { to: '/admin/todo', icon: 'fas fa-list-check', labelKey: 'adminTodo.title',
+    capability: authStore.CAP_CONTENT, badge: 'todo' },
   { to: '/admin/users', icon: 'fas fa-users-gear', labelKey: 'manage.users',
     capability: authStore.CAP_USER_ADMIN },
   // 第 172 批：识别记录（跨用户的全局视图）原先**单独占一项** —— 记录里带用户身份
@@ -82,7 +85,7 @@ const navItems = [
   { to: '/admin/pests', icon: 'fas fa-book-medical', labelKey: 'manage.pests',
     capability: authStore.CAP_CONTENT, module: authStore.MODULE_PESTS },
   { to: '/admin/feedback', icon: 'fas fa-comment-dots', labelKey: 'manage.feedback',
-    capability: authStore.CAP_CONTENT, module: authStore.MODULE_FEEDBACK },
+    capability: authStore.CAP_CONTENT, module: authStore.MODULE_FEEDBACK, badge: 'feedback' },
   // 第 140 批的「版块管理」原先是这里的一项（BROADCAST）。
   // 第 186 批：它已成为「系统」页的**版块管理页签**（`/admin/health?tab=boards`），
   // 侧栏不再单列 —— 与第 183/184 批对「内容管理」「用户管理」的处理一致：
@@ -107,6 +110,30 @@ const pendingFeedback = ref(0);
 
 //: vite.config.ts 的 define 注入；未定义时（如单元测试）回落 dev
 const appVersion = typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : 'dev';
+
+//: 第 574 批：待办总数（侧栏角标）。编辑员看自己模块，全权管理员看全部
+const todoTotal = ref(0);
+
+const fetchTodoTotal = async () => {
+  if (!authStore.hasCapability(authStore.CAP_CONTENT)) return;
+  try {
+    const data = await fetchAdminTodo();
+    todoTotal.value = Number(data?.total || 0);
+  } catch {
+    todoTotal.value = 0;   // 角标失败不该打扰使用
+  }
+};
+
+/** 导航项角标数字（0 = 不渲染） */
+const badgeCount = (item) => {
+  if (item.badge === 'feedback') return pendingFeedback.value;
+  if (item.badge === 'todo') return todoTotal.value;
+  return 0;
+};
+
+const badgeTitle = (item) => (item.badge === 'todo'
+  ? t('adminTodo.badgeHint', { count: todoTotal.value })
+  : t('adminLayout.feedbackBadgeHint', { count: pendingFeedback.value }));
 
 const fetchPendingFeedback = async () => {
   if (!authStore.hasCapability(authStore.CAP_CONTENT)) return;
@@ -173,11 +200,13 @@ const roleLabel = computed(() => {
 // 窄屏抽屉：<1024px 时侧栏收起来，点顶部条的菜单键展开
 const drawerOpen = ref(false);
 onMounted(fetchPendingFeedback);
+onMounted(fetchTodoTotal);
 
 watch(() => route.fullPath, () => {
   drawerOpen.value = false;
   //: 第 226 批：从反馈页回来时角标要跟着更新（刚处理完的那几条不该还算"待处理"）
   fetchPendingFeedback();
+  fetchTodoTotal();
 });
 
 // ============================================================================
@@ -241,11 +270,10 @@ const handleLogout = async () => {
                管理员得主动点进去才知道有没有新东西。 -->
           <!-- 角标恒为"全站待处理"，与列表当前筛选无关；hover 说清楚，
                免得被当成"列表里应该有这么多条" -->
-          <span
-            v-if="item.to === '/admin/feedback' && pendingFeedback > 0"
-            class="admin-nav-badge"
-            :title="t('adminLayout.feedbackBadgeHint', { count: pendingFeedback })"
-          >{{ pendingFeedback }}</span>
+          <!-- 第 574 批：角标通用化（feedback 用待处理反馈数，todo 用待办总数） -->
+          <span v-if="badgeCount(item) > 0" class="admin-nav-badge" :title="badgeTitle(item)">
+            {{ badgeCount(item) }}
+          </span>
         </RouterLink>
       </nav>
 
