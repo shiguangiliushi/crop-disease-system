@@ -40,10 +40,7 @@
         <el-descriptions :column="2" border size="small">
           <el-descriptions-item :label="t('myPermissions.role')">
             {{ roleLabel(data.role, data.role_display, data.is_full_admin) }}
-            <!-- 第 588 批：全权身份已在上面那行体现，这里不再重复打同一个标签 -->
-            <el-tag v-if="data.is_full_admin && data.role !== 'ADMIN'" size="small" type="danger" effect="plain">
-              {{ t('myPermissions.fullAdmin') }}
-            </el-tag>
+
           </el-descriptions-item>
           <el-descriptions-item :label="t('myPermissions.capabilities')">
             <template v-if="data.capabilities.length">
