@@ -2506,4 +2506,14 @@ export default {
   font-weight: 600;
   color: #33475b;
 }
+/* 586-USERS-MOBILE */
+@media (max-width: 640px) {
+  /* 第 586 批：四张统计卡在手机上排成一列要滚很久，改两列 */
+  .admin-stats,
+  .stat-grid,
+  .stats-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 8px;
+  }
+}
 </style>
