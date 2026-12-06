@@ -2051,6 +2051,7 @@ class AdminUserRevokeTokensView(APIView):
 
     permission_classes = [IsUserAdmin]
 
+    @extend_schema(request=None, responses={200: OpenApiTypes.OBJECT})
     def post(self, request, user_id):
         from .models_token import DeviceToken, revoke_all
 
@@ -2153,6 +2154,7 @@ class AdminUserCancelDeletionView(APIView):
 
     permission_classes = [IsUserAdmin]
 
+    @extend_schema(request=None, responses={200: OpenApiTypes.OBJECT})
     def post(self, request, user_id):
         from django.utils import timezone
 
@@ -2194,6 +2196,7 @@ class AdminUserPurgeDeletionView(APIView):
 
     permission_classes = [IsUserAdmin]
 
+    @extend_schema(request=None, responses={200: OpenApiTypes.OBJECT})
     def post(self, request, user_id):
         from django.core.files.storage import default_storage
         from django.db import transaction
@@ -2251,6 +2254,7 @@ class AdminUserAdminNoteView(APIView):
     MAX_TAG_LENGTH = 20
     MAX_NOTE_LENGTH = 2000
 
+    @extend_schema(request=None, responses={200: OpenApiTypes.OBJECT})
     def put(self, request, user_id):
         user = get_object_or_404(_admin_user_queryset(), pk=user_id)
 
@@ -2304,6 +2308,7 @@ class AdminUserPointsAdjustView(APIView):
     permission_classes = [IsUserAdmin]
     MAX_ABS_DELTA = 10000
 
+    @extend_schema(request=None, responses={200: OpenApiTypes.OBJECT})
     def post(self, request, user_id):
         from .models_points import PointLog
         from .services_points import award_points
@@ -2359,6 +2364,7 @@ class AdminUserNotifyView(APIView):
     MAX_TITLE = 60
     MAX_MESSAGE = 500
 
+    @extend_schema(request=None, responses={200: OpenApiTypes.OBJECT})
     def post(self, request, user_id):
         from .views_notify import notify
 

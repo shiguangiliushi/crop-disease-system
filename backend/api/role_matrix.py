@@ -77,7 +77,7 @@ CAPABILITY_PAGES = {
 }
 
 #: 任何能进后台的人都能看的页面（只读聚合，没有他人明细）
-COMMON_PAGES = ['/admin/dashboard']
+COMMON_PAGES = ['/admin/dashboard', '/admin/todo']
 
 #: 仅全权管理员能看的页面
 #:
@@ -99,6 +99,9 @@ FULL_ADMIN_PAGES = ['/admin/health', '/admin/assistant']
 #:
 #: ⚠️ 例外：`ANY_AUTHENTICATED` 里那几条**任何登录用户**都能拿到 200（只是数据范围不同），
 #: 所以它们不是"门禁"，`RoleMatrixTests` 也不会拿它们去验 403 —— 见下面那个常量的说明。
+#: 第 574 批：「待办」是**任何登录用户**都能拿到 200、但内容按模块裁剪的接口 ——
+#: 它不在 ENDPOINT_RULES 里做 403 门禁（与 `ANY_AUTHENTICATED` 同性质），
+#: 条目可见性由 `views_todo._content_items/_ops_items` 判定。
 ENDPOINT_RULES = (
     # -- 内容审核 / 论坛交流（这两个模块在"评论与帖子管理"上是**或**的关系）--
     ('GET', '/api/admin/comments/', ('review', 'forum'), '控制台评论列表（跨帖子）'),

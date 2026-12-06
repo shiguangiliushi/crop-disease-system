@@ -33,6 +33,8 @@ from pathlib import Path
 
 from django.utils import timezone
 from rest_framework.response import Response
+from drf_spectacular.types import OpenApiTypes
+from drf_spectacular.utils import extend_schema
 from rest_framework.views import APIView
 
 from .capabilities import (
@@ -179,6 +181,7 @@ class AdminTodoView(APIView):
     `items` 只包含当前账号有权处理的条目（见模块级说明）。
     """
 
+    @extend_schema(request=None, responses={200: OpenApiTypes.OBJECT})
     def get(self, request):
             # 这里不用 IsUserAdmin：编辑员也该看到"自己模块里有多少要处理"。
         # 每条目的可见性在 _content_items / _ops_items 里按模块判定。
