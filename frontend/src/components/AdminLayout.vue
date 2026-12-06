@@ -542,6 +542,58 @@ const handleLogout = async () => {
   color: rgba(255, 255, 255, 0.45);
 }
 
+/* ---------- 侧栏底部：我的权限 / 全局搜索 / 返回用户端 ---------- */
+/* 第 581 批：这两个块此前**从来没有被写进样式**（加代码时判断条件看的是模板里的类名，
+   于是 CSS 一直没加上），结果搜索按钮在深绿侧栏上渲染成"白底黑字"的一块补丁。 */
+.admin-me-link {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 10px 12px 0;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm, 8px);
+  font-size: 0.82rem;
+  color: rgba(255, 255, 255, 0.72);
+  text-decoration: none;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.admin-me-link:hover,
+.admin-me-link.router-link-active {
+  background: rgba(255, 255, 255, 0.08);
+  color: #fff;
+}
+
+.admin-search-trigger {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 8px 12px 0;
+  padding: 8px 10px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: var(--radius-sm, 8px);
+  background: rgba(255, 255, 255, 0.06);
+  font-size: 0.8rem;
+  color: rgba(255, 255, 255, 0.78);
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.admin-search-trigger:hover {
+  background: rgba(255, 255, 255, 0.12);
+  border-color: rgba(255, 255, 255, 0.3);
+  color: #fff;
+}
+
+.admin-search-trigger kbd {
+  margin-left: auto;
+  padding: 0 4px;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  border-radius: 3px;
+  font-size: 0.68rem;
+  color: rgba(255, 255, 255, 0.7);
+}
+
 /* ---------- 右半：顶部条 + 内容 ---------- */
 .admin-body {
   flex: 1;
