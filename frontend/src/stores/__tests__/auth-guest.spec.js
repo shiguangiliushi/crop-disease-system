@@ -63,8 +63,9 @@ describe('游客试用：开身份', () => {
     expect(store.isGuest).toBe(true);
     expect(store.quota.detect_left).toBe(3);
     // 两个存储都要有：新标签页不该再开一个新账号
+    // 第 589 批：凭证只写 sessionStorage；localStorage 里不得留凭证
     expect(sessionStorage.getItem('auth_token')).toBe('GUEST-TOK');
-    expect(localStorage.getItem('auth_token')).toBe('GUEST-TOK');
+    expect(localStorage.getItem('auth_token')).toBeNull();
   });
 
   it('试用被关闭（403）时返回 false，且不写入任何身份', async () => {
