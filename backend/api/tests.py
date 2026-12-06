@@ -15985,6 +15985,57 @@ class ModelStatusTests(TestCase):
         self.assertIn('loaded', data['model'])
 
 
+class PublicStatsTests(TestCase):
+    """公开统计：只给可核对的事实（第 580 批）
+
+    重点不是"数字对不对"，而是**不泄露运营数据**：识别记录数/用户数/发帖数
+    一律不出现 —— 那些会随运营波动，也不该成为公开接口的一部分。
+    """
+
+    def setUp(self):
+        cache.clear()
+        from .models import PestInfo
+
+        PestInfo.objects.create(name='番茄早疫病', crop_type='番茄', english_identifier='t1')
+        PestInfo.objects.create(name='玉米锈病', crop_type='玉米', english_identifier='t2')
+        PestInfo.objects.create(name='苹果黑星病', crop_type='苹果', english_identifier='t3')
+
+    def tearDown(self):
+        cache.clear()
+
+    def test_anonymous_can_read(self):
+        resp = APIClient().get('/api/public/stats/')
+        self.assertEqual(resp.status_code, 200)
+        data = resp.data
+        self.assertEqual(data['pest_count'], 3)
+        self.assertEqual(data['crop_count'], 3)
+        self.assertEqual(data['detector_classes'], 17)
+        self.assertTrue(data['image_processed_locally'])
+
+    def test_does_not_leak_operational_data(self):
+        body = str(APIClient().get('/api/public/stats/').data).lower()
+        for forbidden in ('user', 'detection_count', 'post_count', 'token'):
+            self.assertNotIn(forbidden, body)
+
+    def test_result_is_cached(self):
+        client = APIClient()
+        first = client.get('/api/public/stats/').data
+
+        from .models import PestInfo
+
+        PestInfo.objects.create(name='新词条', crop_type='葡萄', english_identifier='t4')
+        second = client.get('/api/public/stats/').data
+        self.assertEqual(first['pest_count'], second['pest_count'], '10 分钟内应命中缓存')
+
+    def test_collect_stats_matches_db(self):
+        from .views_public_stats import collect_stats
+
+        stats = collect_stats()
+        from .models import PestInfo
+
+        self.assertEqual(stats['pest_count'], PestInfo.objects.count())
+
+
 class AdminGlobalSearchTests(TestCase):
     """全局搜索的权限裁剪（第 576 批）
 

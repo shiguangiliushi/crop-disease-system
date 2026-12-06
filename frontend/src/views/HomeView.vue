@@ -23,6 +23,7 @@ import { useRouter } from 'vue-router';
 import { fetchLatestAnnouncement } from '@/api/notify';  // 第 37 批：首页公告横幅
 import { fetchAlerts } from '@/api/alert';  // 第 46 批：首页病害预警提示条
 import { useI18n } from '@/i18n';  // 第 57 批：多语言（首页此前漏接）
+import { fetchPublicStats } from '@/api/publicStats';  // 第 580 批：可信数据条
 import { useLocalized } from '@/utils/localized';  // 第 72 批：预警文案/热门作物的英文内容
 
 const { t, tl } = useI18n();
@@ -99,9 +100,20 @@ const loadAlerts = async () => {
   }
 };
 
+// 第 580 批：首页数据条（数字来自接口，不手写）
+const stats = ref(null);
+const loadStats = async () => {
+  try {
+    stats.value = await fetchPublicStats();
+  } catch {
+    stats.value = null;   // 数字条是附加信息，失败就不显示
+  }
+};
+
 onMounted(() => {
   loadAnnouncement();
   loadAlerts();
+  loadStats();
 });
 
 const router = useRouter();
@@ -436,6 +448,34 @@ const popularCrops = computed(() => {
             </div>
           </template>
         </carousel>
+      </div>
+    </section>
+
+    <!--
+      可信数据条（第 580 批）
+      ----------------------------------------------------------------
+      首页此前全是文案、没有一个可核对的数字；答辩被问"到底覆盖多少"时只能口头说。
+      这里四个数字全部来自 /api/public/stats/（词条/作物数实时查库），
+      第三个是"图片只在本站服务器处理"这一可验证承诺。
+    -->
+    <section v-if="stats" class="facts">
+      <div class="facts-inner">
+        <div class="fact">
+          <span class="fact-num">{{ stats.pest_count }}</span>
+          <span class="fact-label">{{ t('home.factPests') }}</span>
+        </div>
+        <div class="fact">
+          <span class="fact-num">{{ stats.crop_count }}</span>
+          <span class="fact-label">{{ t('home.factCrops') }}</span>
+        </div>
+        <div class="fact">
+          <span class="fact-num">{{ stats.detector_classes }}</span>
+          <span class="fact-label">{{ t('home.factDetector') }}</span>
+        </div>
+        <div class="fact fact--note">
+          <i class="fas fa-shield-halved"></i>
+          <span class="fact-label">{{ t('home.factPrivacy') }}</span>
+        </div>
       </div>
     </section>
 
@@ -959,6 +999,60 @@ const popularCrops = computed(() => {
   background: var(--gradient-brand);
   border-color: transparent;
   color: #fff;
+}
+
+/* ---------------- 可信数据条（第 580 批） ---------------- */
+.facts {
+  margin: 8px 0 32px;
+}
+
+.facts-inner {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  max-width: 1080px;
+  margin: 0 auto;
+  padding: 18px 20px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+}
+
+.fact {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  text-align: center;
+}
+
+.fact-num {
+  font-size: 1.6rem;
+  font-weight: 700;
+  color: var(--brand-700);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
+}
+
+.fact-label {
+  font-size: 0.8rem;
+  color: var(--ink-500);
+}
+
+.fact--note {
+  justify-content: center;
+  gap: 6px;
+  color: var(--brand-600);
+}
+
+.fact--note i {
+  font-size: 1.1rem;
+}
+
+@media (max-width: 720px) {
+  .facts-inner {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 
 /* ---------------- 核心功能 ---------------- */

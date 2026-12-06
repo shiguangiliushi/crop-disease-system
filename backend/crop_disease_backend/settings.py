@@ -974,6 +974,10 @@ FEEDBACK_REPLY_EMAIL = os.environ.get('DJANGO_FEEDBACK_REPLY_EMAIL', 'true').low
 DETECT_MODEL_PATH = os.environ.get('DJANGO_DETECT_MODEL_PATH', '').strip()
 #: 检测置信度阈值：低于它的框不当作叶片
 DETECT_MODEL_CONF = float(os.environ.get('DJANGO_DETECT_MODEL_CONF', '0.35'))
+
+#: 叶片检测器覆盖的类别数（第 580 批）。**只用于对外口径**（首页"17 类可逐叶定位"）；
+#: 与权重实际类别数不一致时，以 /api/health/ 的 detector_classes 为准（那条真读模型）。
+DETECTOR_CLASSES = int(os.environ.get('DJANGO_DETECTOR_CLASSES') or 17)
 #: 单张图最多处理几片叶（每片都要跑一次分类模型，CPU 上约 0.4 s/片）
 DETECT_MAX_LEAVES = int(os.environ.get('DJANGO_DETECT_MAX_LEAVES', '8'))
 

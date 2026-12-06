@@ -18,8 +18,10 @@
  * 样式是**全局的**（非 scoped，四个页面共用一套表单控件规范），类名统一 `auth-` 前缀。
  * 说明：`auth-` 是第 116 批从 `cs-`（console shell）改过来的 —— 名字得跟用途一致。
  */
+import { computed, onMounted, ref } from 'vue';
 import { RouterLink } from 'vue-router';
 import { useI18n } from '@/i18n';
+import { fetchPublicStats } from '@/api/publicStats';
 // 第 53 批：登录/注册页是 bareLayout（没有顶栏），语言切换器必须也放进来 ——
 // 否则"英文用户还没登录就无法切语言"，而登录页恰恰是他们的第一屏。
 import LanguageSwitcher from '@/components/LanguageSwitcher.vue';
@@ -37,6 +39,32 @@ defineProps({
 });
 
 const { t } = useI18n();
+
+/**
+ * 公开统计（第 580 批）
+ *
+ * 文案里的数字必须来自接口 —— 写死会出现"词条变成 38 条了、文案还写 38 种"这种
+ * 对不上的情况（答辩时最容易被追问的点）。接口失败时退回不带数字的表述。
+ */
+const stats = ref(null);
+
+const statsReady = computed(() => Boolean(stats.value?.pest_count && stats.value?.crop_count));
+
+const statsSummary = computed(() => (statsReady.value
+  ? t('auth.asideDesc', { pests: stats.value.pest_count, crops: stats.value.crop_count })
+  : t('auth.asideDescFallback')));
+
+const statsSupport = computed(() => (statsReady.value
+  ? t('auth.internalSupport', { pests: stats.value.pest_count, crops: stats.value.crop_count })
+  : t('auth.internalSupportFallback')));
+
+onMounted(async () => {
+  try {
+    stats.value = await fetchPublicStats();
+  } catch {
+    stats.value = null;   // 数字是附加信息，失败不打扰登录
+  }
+});
 
 /** 左侧那四条（图标 + i18n key），顺序就是"打开 App 会先做什么" */
 const highlights = [
@@ -80,7 +108,8 @@ const currentYear = new Date().getFullYear();
 
         <div class="auth-hero-intro">
           <h2>{{ t('auth.asideTitle') }}</h2>
-          <p>{{ t('auth.asideDesc') }}</p>
+          <!-- 第 580 批：词条数/作物数来自 /api/public/stats/，不再手写在文案里 -->
+          <p>{{ statsSummary }}</p>
         </div>
 
         <ul class="auth-chips">
@@ -95,7 +124,7 @@ const currentYear = new Date().getFullYear();
 
         <div class="auth-hero-foot">
           <span><i class="fas fa-bolt"></i> {{ t('auth.serviceTime') }}</span>
-          <span><i class="fas fa-seedling"></i> {{ t('auth.internalSupport') }}</span>
+          <span><i class="fas fa-seedling"></i> {{ statsSupport }}</span>
         </div>
       </section>
 

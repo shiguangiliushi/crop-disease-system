@@ -602,6 +602,10 @@ export const zhCN = {
     diseaseGrapeLeafBlight: '叶枯病',
     diseaseGrapeEsca: '黑麻疹病',
     diseaseGrapeBlackRot: '黑腐病',
+    factPests: '条病害词条',
+    factCrops: '种作物覆盖',
+    factDetector: '类叶片可定位',
+    factPrivacy: '图片只在本站服务器处理，不外传',
   },
   auth: {
     // 第 116 批：这一块是**农户侧**（/login /register /forgot-password /reset-password）。
@@ -736,7 +740,7 @@ export const zhCN = {
     // 那是给坐席看的，而打开这一屏的人是农户。现在按"农户想知道什么"重写。
     asideBadge: 'AI 病害识别 · 免费使用',
     asideTitle: '叶子出了什么问题？拍张照片就知道',
-    asideDesc: '上传叶片照片，几秒内给出病害名称、置信度与防治方法；配套 38 种常见作物病害百科，拿不准的时候还能查查防治要点。',
+    asideDesc: '上传叶片照片，几秒内给出病害名称、置信度与防治方法；配套 {pests} 条病害词条、覆盖 {crops} 种作物，拿不准的时候还能查查防治要点。',
     featureQueue: '拍照识别',
     featureQueueDesc: '上传叶片照片，自动识别病害类型与置信度',
     featureTicket: '防治方法',
@@ -746,10 +750,12 @@ export const zhCN = {
     featureDashboard: '识别记录',
     featureDashboardDesc: '历次结果自动保存，跟踪作物健康变化',
     serviceTime: '7×24 小时随时可用',
-    internalSupport: '已收录 38 种常见作物病害',
+    internalSupport: '已收录 {pests} 条病害词条 · 覆盖 {crops} 种作物',
     accountHint: '登录后即可使用病害识别、百科查询等全部功能',
     // 页脚那句免责说明（改前这里是「用户端 v1.0」这种内部版本号，C 端页面不需要）
     footerNote: '识别结果仅供参考，实际防治请以当地植保部门意见和农药标签为准。',
+    asideDescFallback: '上传叶片照片，几秒内给出病害名称、置信度与防治方法，并附上可查的病害防治要点。',
+    internalSupportFallback: '已收录常见作物病害词条',
   },
   // ==========================================================================
   // 管理端（/admin/login）
@@ -4504,6 +4510,10 @@ export const en = {
     diseaseGrapeLeafBlight: 'Grape leaf blight',
     diseaseGrapeEsca: 'Grape black measles (esca)',
     diseaseGrapeBlackRot: 'Grape black rot',
+    factPests: 'disease entries',
+    factCrops: 'crops covered',
+    factDetector: 'leaf classes located',
+    factPrivacy: 'Images are processed on this server only',
   },
   auth: {
     welcome: 'Welcome back',
@@ -4637,6 +4647,8 @@ export const en = {
     internalSupport: '38 common crop diseases covered',
     accountHint: 'Sign in to use disease detection, the wiki and everything else',
     footerNote: 'Results are for reference only — follow local plant-protection guidance and pesticide labels.',
+    asideDescFallback: 'Upload a leaf photo and get the disease name, confidence and control measures in seconds, with searchable encyclopedia entries.',
+    internalSupportFallback: 'Crop disease entries documented',
   },
   // 管理端（/admin/login）—— 第 116 批新增、第 119 批定稿：独立页面，文案只在这里
   adminAuth: {
