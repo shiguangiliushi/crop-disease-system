@@ -141,3 +141,61 @@ class DetectApiLeavesSummaryTests(TestCase):
         self.assertEqual(response.status_code, 200)
         item = response.data['data']['items'][0]
         self.assertEqual(item['leaves_summary']['top']['identifier'], 'Tomato___Early_blight')
+
+
+class ConsistencyTests(TestCase):
+    """逐叶与整图结论一致性（第 587 批）
+
+    这不是"哪个模型对"的判断，而是**如实标注冲突**：
+    同一屏出现"逐叶说黑腐病、整图说健康"时，页面要提示人工复核。
+    """
+
+    def _summary(self, identifier, disease, conf=0.9):
+        return {'total': 1, 'top': {'identifier': identifier, 'disease': disease,
+                                    'count': 1, 'avg_confidence': conf}, 'items': []}
+
+    def test_same_disease_agrees(self):
+        from .leaves import build_consistency
+
+        result = build_consistency(self._summary('Grape___Black_rot', '葡萄黑腐病'),
+                                   '葡萄黑腐病', 'Grape___Black_rot', 0.88)
+        self.assertTrue(result['agree'])
+
+    def test_leaf_disease_vs_image_healthy_conflicts(self):
+        from .leaves import build_consistency
+
+        result = build_consistency(self._summary('Grape___Black_rot', '葡萄黑腐病'),
+                                   '未检测到明显病斑，植株看起来健康', 'Healthy_Leaf', 0.9)
+        self.assertFalse(result['agree'])
+        self.assertTrue(result['image_healthy'])
+        self.assertFalse(result['leaf_healthy'])
+        self.assertEqual(result['leaf_disease'], '葡萄黑腐病')
+
+    def test_both_healthy_agrees(self):
+        from .leaves import build_consistency
+
+        result = build_consistency(self._summary('Healthy_Leaf', '健康叶片'), '健康', 'Healthy', 0.9)
+        self.assertTrue(result['agree'])
+
+    def test_two_diseases_conflict(self):
+        from .leaves import build_consistency
+
+        result = build_consistency(self._summary('Tomato___Early_blight', '番茄早疫病'),
+                                   '葡萄黑腐病', 'Grape___Black_rot', 0.7)
+        self.assertFalse(result['agree'])
+        self.assertFalse(result['leaf_healthy'])
+        self.assertFalse(result['image_healthy'])
+
+    def test_no_leaf_result_returns_none(self):
+        from .leaves import build_consistency
+
+        self.assertIsNone(build_consistency({'total': 0, 'top': None, 'items': []}, '葡萄黑腐病'))
+        self.assertIsNone(build_consistency(None, '葡萄黑腐病'))
+
+    def test_name_variants_same_disease_agree(self):
+        from .leaves import build_consistency
+
+        # 标识不同但中文名相同 —— 词条映射差异不该被当成冲突
+        result = build_consistency(self._summary('Grape___Black_rot', '葡萄黑腐病'),
+                                   '葡萄黑腐病', 'Grape_Black_rot_alt', 0.6)
+        self.assertTrue(result['agree'])

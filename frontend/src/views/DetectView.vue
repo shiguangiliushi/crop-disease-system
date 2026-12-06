@@ -278,6 +278,27 @@
 
       <!-- 539 批：逐叶结果（两段式）。主标签用检测器判定 —— 它在同分布样本上训练；
            分类器判定降为参考，并注明两者不一致时的取舍理由。 -->
+      <!-- 第 587 批：逐叶与整图结论不一致时**明说**，而不是让两个相反结论并排挂着 -->
+      <el-alert
+        v-if="consistencyConflict"
+        type="warning"
+        show-icon
+        :closable="false"
+        class="consistency-alert"
+      >
+        <template #title>{{ t('detect.consistencyTitle') }}</template>
+        <span class="consistency-desc">
+          {{
+            t('detect.consistencyDesc', {
+              leaf: consistencyConflict.leaf_disease || consistencyConflict.leaf_identifier,
+              leafConf: Math.round((consistencyConflict.leaf_confidence || 0) * 100),
+              image: consistencyConflict.image_disease || consistencyConflict.image_identifier,
+              imageConf: Math.round((consistencyConflict.image_confidence || 0) * 100),
+            })
+          }}
+        </span>
+      </el-alert>
+
       <div v-if="detectionResult.leaves && detectionResult.leaves.length" class="card mb-4 leaves-card">
         <div class="card-header">
           <h5 class="mb-0">
@@ -1569,6 +1590,12 @@ const formatPreventionText = (text) => {
 /* 第 74 批：进入页面时恢复上次的识别结果（刷新 / 后台标签被回收后的兜底）。
    注意组件被 <keep-alive include="DetectView"> 缓存，onMounted 只在首次挂载触发，
    因此这里不会在站内来回切换时重复弹提示。 */
+const consistencyConflict = computed(() => {
+  const c = detectionResult.value?.consistency;
+  if (!c || c.agree !== false) return null;
+  return c;
+});
+
 onMounted(() => {
   restoreResult();
   // 第 91 批：纠错下拉的候选列表（只在需要时才用，提前拉好避免用户点开等）
@@ -2610,6 +2637,12 @@ textarea.form-control {
   color: var(--ink-700);
 }
 
+
+.consistency-alert {
+  margin-bottom: 16px;
+}
+
+.consistency-desc {
+  line-height: 1.7;
+}
 </style>
-
-

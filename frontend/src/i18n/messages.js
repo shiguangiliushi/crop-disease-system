@@ -3043,6 +3043,8 @@ export const zhCN = {
     'quality.flat': '图片接近空白，几乎没有细节',
     'quality.unreadable': '这个文件无法解析为图片',
     resultLabel: '识别结论',
+    consistencyTitle: '逐叶与整图结论不一致，建议人工复核',
+    consistencyDesc: '逐叶判定 {leaf}（{leafConf}%），整图判定 {image}（{imageConf}%）。两者冲突时以人工经验与当地植保意见为准；也可换一张更清晰的叶片近景重拍。',
   },
   assistant: {
     relatedTitle: '同作物的其他病害',
@@ -6889,6 +6891,8 @@ export const en = {
     'quality.flat': 'The photo looks blank or has almost no detail',
     'quality.unreadable': 'The file could not be decoded as an image',
     resultLabel: 'Result',
+    consistencyTitle: 'Leaf-level and whole-image results disagree — please verify manually',
+    consistencyDesc: 'Leaves: {leaf} ({leafConf}%); whole image: {image} ({imageConf}%). Trust field experience and local plant-protection advice; try a clearer close-up if needed.',
   },
   assistant: {
     relatedTitle: 'Other diseases for this crop',

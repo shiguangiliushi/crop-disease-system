@@ -70,3 +70,65 @@ def summarize_leaves(leaves) -> dict:
     # 先比票数，再比平均置信度（同样的票数时，判得更稳的那个排前面）
     items.sort(key=lambda item: (item['count'], item['avg_confidence']), reverse=True)
     return {'total': len(leaves), 'top': items[0], 'items': items}
+
+
+#: 视为"健康/无病斑"的标识（整图模型里健康类的标识形如 `Healthy_xxx`）
+HEALTHY_HINTS = ('healthy', '健康')
+
+
+def _is_healthy(*labels: str) -> bool:
+    """标签是否表示"健康/未检出"（大小写与中英文都覆盖）。"""
+    text = ' '.join(str(x or '') for x in labels).lower()
+    return any(hint in text for hint in HEALTHY_HINTS)
+
+
+def build_consistency(leaves_summary: dict, image_disease: str, image_identifier: str = '',
+                      image_confidence=None) -> dict | None:
+    """逐叶结论与整图结论是否一致（第 587 批）。
+
+    ==================================================================
+    为什么需要这个字段
+    ==================================================================
+    552 批已经让"逐叶结论"作为主展示，但实测仍会出现**同一屏两个相反结论**：
+
+        逐叶检测：葡萄黑腐病 ×1（平均置信度 91%）
+        整图分类：未检测到明显病斑，植株看起来健康（把握较大 90%）
+
+    农业场景里，"模型自己说两者不一致"远比"强行给一个结论"可信：
+    用户可以据此换一张更清晰的近景、或按人工经验复核。所以这里不做取舍，
+    只把冲突**显式标出来**，由前端提示。
+
+    返回 None 表示无法判断（没有逐叶结果，或逐叶没给出识别标签）——
+    这种情况前端不提示，避免无谓告警。
+    """
+    top = (leaves_summary or {}).get('top') or {}
+    leaf_identifier = (top.get('identifier') or '').strip()
+    leaf_disease = (top.get('disease') or '').strip()
+    if not leaf_identifier and not leaf_disease:
+        return None
+
+    image_identifier = (image_identifier or '').strip()
+    image_disease = (image_disease or '').strip()
+
+    leaf_healthy = _is_healthy(leaf_identifier, leaf_disease)
+    image_healthy = _is_healthy(image_identifier, image_disease)
+
+    # 两边都判健康、或两边指向同一类 → 一致
+    same_identifier = bool(leaf_identifier) and leaf_identifier.lower() == image_identifier.lower()
+    agree = (leaf_healthy and image_healthy) or same_identifier
+
+    # 同一病害的中文名可能因词条不同而略有差异，名字相同也算一致
+    if not agree and leaf_disease and image_disease and leaf_disease == image_disease:
+        agree = True
+
+    return {
+        'agree': agree,
+        'leaf_identifier': leaf_identifier,
+        'leaf_disease': leaf_disease,
+        'leaf_confidence': top.get('avg_confidence'),
+        'image_identifier': image_identifier,
+        'image_disease': image_disease,
+        'image_confidence': image_confidence,
+        'leaf_healthy': leaf_healthy,
+        'image_healthy': image_healthy,
+    }

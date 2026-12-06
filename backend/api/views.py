@@ -1208,9 +1208,17 @@ class DetectView(APIView):
                     # 552 批：多叶图里整图结论常与逐叶结果矛盾（实测 8 片叶全说番茄早疫，
                     # 整图却判葡萄黑腐）。给前端一句话汇总，让它能"以逐叶为准"展示，
                     # 同时保留整图字段不动 —— 检测器只覆盖 17 类，其余 22 类还要靠整图。
-                    from .leaves import summarize_leaves
+                    from .leaves import build_consistency, summarize_leaves
 
                     detection_result['leaves_summary'] = summarize_leaves(leaves)
+                    # 587 批：逐叶与整图结论是否一致。不做取舍，只把冲突标出来，
+                    # 让页面提示"建议人工复核"——比强行给一个结论更可信。
+                    detection_result['consistency'] = build_consistency(
+                        detection_result['leaves_summary'],
+                        disease_name,
+                        disease_identifier,
+                        confidence,
+                    )
 
             except Exception as e:
                 logger.error(f'AI模型检测失败: {str(e)}', exc_info=True)
