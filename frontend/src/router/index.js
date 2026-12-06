@@ -291,7 +291,8 @@ const router = createRouter({
     {
       path: '/reminders',
       name: 'task-reminders',
-      component: () => import('@/views/TaskRemindersView.vue'),
+      // 第 584 批：农事提醒并入「种植日历」页签；旧地址保留重定向，老链接不失效
+      redirect: (to) => ({ path: '/calendar', query: { ...to.query, tab: 'reminders' } }),
       meta: { requiresAuth: true, title: '农事提醒', breadcrumb: ['农事提醒'] }
     },
     {

@@ -1,5 +1,18 @@
 <template>
   <div class="calendar-page">
+    <!-- 第 584 批：原「农事提醒」并入本页页签（/reminders 仍重定向到这里） -->
+    <div class="calendar-tabs">
+      <button type="button" class="calendar-tab" :class="{ 'is-active': activeTab !== 'reminders' }"
+              @click="switchTab('calendar')">
+        <i class="fas fa-calendar-days"></i> {{ t('calendar.tabCalendar') }}
+      </button>
+      <button type="button" class="calendar-tab" :class="{ 'is-active': activeTab === 'reminders' }"
+              @click="switchTab('reminders')">
+        <i class="fas fa-bell"></i> {{ t('calendar.tabReminders') }}
+      </button>
+    </div>
+
+    <div v-show="activeTab !== 'reminders'">
     <!-- 页头 -->
     <header class="admin-hero">
       <div class="admin-hero-main">
@@ -263,11 +276,17 @@
         </div>
       </template>
     </el-dialog>
+    </div>
+
+    <div v-show="activeTab === 'reminders'">
+      <TaskRemindersView />
+    </div>
   </div>
 </template>
 
 <script>
 import ReferenceNote from '@/components/ReferenceNote.vue'
+import TaskRemindersView from '@/views/TaskRemindersView.vue'   // 第 584 批：并入页签
 /**
  * 种植日历（第 47 批）
  * ------------------------------------------------------------------
@@ -276,7 +295,8 @@ import ReferenceNote from '@/components/ReferenceNote.vue'
  * ③ 去年这个时候：my_history —— 当前用户在这个月份识别过的病害。
  * 页面底部会显示 source_note，明确区分"模板"和"站内统计"两类内容。
  */
-import { computed, onMounted, ref } from 'vue';
+import { computed, onMounted, ref, watch } from 'vue';
+import { useRoute, useRouter } from 'vue-router';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import { createCalendarTask, deleteCalendarTask, fetchCalendar } from '@/api/calendar';
 import { formatApiError } from '@/api/http';
@@ -286,7 +306,7 @@ import { useLocalized } from '@/utils/localized';  // 第 72 批：内容数据�
 
 export default {
   name: 'CalendarView',
-  components: { ReferenceNote },
+  components: { ReferenceNote, TaskRemindersView },
   setup() {
     const authStore = useAuthStore();
     const { t, locale } = useI18n();
@@ -307,7 +327,24 @@ export default {
     const loading = ref(false);
     const saving = ref(false);
     const month = ref(new Date().getMonth() + 1);
-    const crop = ref('all');
+    // 第 584 批：本页两个页签（农事日历 / 我的提醒）。`?tab=reminders` 直达提醒。
+const route = useRoute();
+const router = useRouter();
+const activeTab = ref(route.query.tab === 'reminders' ? 'reminders' : 'calendar');
+
+const switchTab = (tab) => {
+  activeTab.value = tab;
+  const query = { ...route.query };
+  if (tab === 'reminders') query.tab = 'reminders';
+  else delete query.tab;
+  router.replace({ query }).catch(() => {});
+};
+
+watch(() => route.query.tab, (tab) => {
+  activeTab.value = tab === 'reminders' ? 'reminders' : 'calendar';
+});
+
+const crop = ref('all');
     const crops = ref([]);
     const myCrops = ref([]);
     const taskGroups = ref([]);
@@ -531,6 +568,8 @@ export default {
       //: 第 216 批：月历网格
       dayActivity, myDays, weekdayLabels, monthGrid, activitySummary,
       load, changeMonth, jumpMonth, filterByCrop, openAddDialog, submitTask, removeTask,
+      //: 第 584 批：页签（农事日历 / 我的提醒）
+      activeTab, switchTab,
     };
   },
 };
@@ -1014,6 +1053,35 @@ a.pest-stat:hover {
 
 .calendar-source i {
   margin-right: 4px;
+}
+
+.calendar-tabs {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 14px;
+}
+
+.calendar-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  font-size: 0.88rem;
+  color: var(--ink-600);
+  cursor: pointer;
+}
+
+.calendar-tab:hover {
+  border-color: var(--brand-300);
+}
+
+.calendar-tab.is-active {
+  background: var(--brand-600);
+  border-color: var(--brand-600);
+  color: #fff;
 }
 
 .full-width {

@@ -3935,6 +3935,8 @@ export const zhCN = {
     typeHarvest: '采收',
     typeWinter: '越冬管理',
     typeOther: '其它',
+    tabCalendar: '农事日历',
+    tabReminders: '我的提醒',
   },
   /**
    * 用户内容的译文状态（第 85 批）
@@ -7768,6 +7770,8 @@ export const en = {
     typeHarvest: 'Harvest',
     typeWinter: 'Overwintering',
     typeOther: 'Other',
+    tabCalendar: 'Farm calendar',
+    tabReminders: 'My reminders',
   },
   /** 用户内容的译文状态（第 85 批）—— 与 zh-CN 的 trans 一一对应 */
   trans: {
