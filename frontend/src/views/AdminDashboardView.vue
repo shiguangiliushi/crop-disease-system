@@ -502,6 +502,24 @@ export default {
 }
 
 /* KPI */
+@media (max-width: 640px) {
+  /* 第 586 批：手机上 KPI 一列排下来要滚 1000px 才看到图表，改两列 */
+  .kpi-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 8px;
+  }
+
+  .kpi {
+    padding: 10px 12px;
+  }
+
+  .kpi-icon {
+    width: 30px;
+    height: 30px;
+    font-size: 14px;
+  }
+}
+
 .kpi-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));

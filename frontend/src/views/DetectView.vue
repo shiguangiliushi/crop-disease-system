@@ -345,8 +345,14 @@
           >
             <div class="row">
               <div class="col-md-12">
-                <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
-                  <h4 class="mb-0 detect-disease-name">{{ localizedField(disease, 'name') }}</h4>
+                <!-- 第 586 批：结论区做成一个"结果头"——
+                     病名最大、置信度靠右、下面一句话说清"该怎么办"，
+                     原来三者混在普通文本流里，眼睛没有落点 -->
+                <div class="result-head">
+                  <div class="result-head-main">
+                    <span class="result-head-label">{{ t('detect.resultLabel') }}</span>
+                    <h4 class="detect-disease-name">{{ localizedField(disease, 'name') }}</h4>
+                  </div>
                   <!-- #8 置信度说人话：数字徽章之外给出可读判断，并说明仅供参考 -->
                   <span class="confidence-chip" :class="`is-${confidenceLevel(disease.confidence)}`">
                     <i class="bi" :class="confidenceIcon(disease.confidence)"></i>
@@ -393,14 +399,22 @@
                   </el-button>
                 </div>
 
-                <div class="mb-4">
-                  <h5 class="border-bottom pb-2"><i class="bi bi-exclamation-triangle me-2"></i>{{ t('detect.symptoms') }}</h5>
-                  <p class="ms-4">{{ localizedField(disease, 'symptoms') || t('detect.noSymptoms') }}</p>
-                </div>
+                <!-- 第 586 批：症状与防治并排（≥992px），手机上仍上下堆叠。
+                     原来两段长文纵向排，一屏只能看到"症状"，防治要滚很远。 -->
+                <div class="result-sections">
+                  <section class="result-section">
+                    <h5 class="result-section-title">
+                      <i class="bi bi-exclamation-triangle"></i> {{ t('detect.symptoms') }}
+                    </h5>
+                    <p>{{ localizedField(disease, 'symptoms') || t('detect.noSymptoms') }}</p>
+                  </section>
 
-                <div class="mb-4">
-                  <h5 class="border-bottom pb-2"><i class="bi bi-shield-check me-2"></i>{{ t('detect.prevention') }}</h5>
-                  <div class="ms-4" v-html="formatPreventionText(localizedField(disease, 'prevention') || t('detect.noPrevention'))"></div>
+                  <section class="result-section">
+                    <h5 class="result-section-title">
+                      <i class="bi bi-shield-check"></i> {{ t('detect.prevention') }}
+                    </h5>
+                    <div v-html="formatPreventionText(localizedField(disease, 'prevention') || t('detect.noPrevention'))"></div>
+                  </section>
                 </div>
 
                 <div class="mt-4 pt-3 border-top">
@@ -2531,6 +2545,69 @@ textarea.form-control {
   border: 1px solid #ffe0a3;
   color: #8a5a00;
   font-size: 13px;
+}
+
+
+/* ---------- 识别结果：结论头 + 两栏（第 586 批） ---------- */
+.result-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+  padding: 14px 16px;
+  margin-bottom: 10px;
+  border: 1px solid var(--brand-100);
+  border-left: 3px solid var(--brand-600);
+  border-radius: var(--radius);
+  background: linear-gradient(150deg, #ffffff, #f1f9f4);
+}
+
+.result-head-label {
+  display: block;
+  margin-bottom: 2px;
+  font-size: 0.75rem;
+  letter-spacing: 0.04em;
+  color: var(--ink-500);
+}
+
+.detect-disease-name {
+  margin: 0;
+  font-size: 1.5rem;
+  font-weight: 700;
+  color: var(--brand-800);
+  line-height: 1.25;
+}
+
+.result-sections {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 18px;
+  margin: 14px 0 8px;
+}
+
+@media (min-width: 992px) {
+  .result-sections {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr);
+  }
+}
+
+.result-section-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding-bottom: 6px;
+  margin-bottom: 10px;
+  border-bottom: 1px solid var(--border);
+  font-size: 1rem;
+  color: var(--brand-700);
+}
+
+.result-section p,
+.result-section div {
+  margin: 0;
+  line-height: 1.75;
+  color: var(--ink-700);
 }
 
 </style>

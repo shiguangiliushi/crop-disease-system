@@ -3042,6 +3042,7 @@ export const zhCN = {
     'quality.bright': '图片过曝，避免强光直射或开闪光灯',
     'quality.flat': '图片接近空白，几乎没有细节',
     'quality.unreadable': '这个文件无法解析为图片',
+    resultLabel: '识别结论',
   },
   assistant: {
     relatedTitle: '同作物的其他病害',
@@ -6887,6 +6888,7 @@ export const en = {
     'quality.bright': 'The photo is overexposed; avoid direct sunlight or flash',
     'quality.flat': 'The photo looks blank or has almost no detail',
     'quality.unreadable': 'The file could not be decoded as an image',
+    resultLabel: 'Result',
   },
   assistant: {
     relatedTitle: 'Other diseases for this crop',

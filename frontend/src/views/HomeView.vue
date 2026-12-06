@@ -499,6 +499,8 @@ const popularCrops = computed(() => {
           :style="{ '--card-color': feature.color, '--card-rgb': feature.colorRgb }"
           @click="navigateTo(feature.path)"
         >
+          <!-- 第 586 批：加序号，把"四个功能"读成一条场景流 -->
+          <span class="feature-step">{{ String(index + 1).padStart(2, '0') }}</span>
           <div class="feature-icon" v-html="feature.svg"></div>
           <h3>{{ t(feature.titleKey) }}</h3>
           <p>{{ t(feature.descKey) }}</p>
@@ -1324,6 +1326,21 @@ const popularCrops = computed(() => {
     grid-template-columns: 1fr;
   }
 }
-</style>
 
+/* ---------- 核心功能序号（第 586 批） ---------- */
+.feature-card {
+  position: relative;
+}
+
+.feature-step {
+  position: absolute;
+  top: 14px;
+  right: 16px;
+  font-size: 0.8rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: var(--ink-300);
+  font-variant-numeric: tabular-nums;
+}
+</style>
 

@@ -338,7 +338,7 @@ const handleLogout = async () => {
 
         <nav class="admin-crumb" :aria-label="t('adminLayout.title')">
           <RouterLink to="/admin/dashboard" class="admin-crumb-root">{{ t('adminLayout.title') }}</RouterLink>
-          <i class="fas fa-angle-right" aria-hidden="true"></i>
+          <i class="fas fa-angle-right admin-crumb-sep" aria-hidden="true"></i>
           <span class="admin-crumb-current">{{ currentLabel }}</span>
         </nav>
 
