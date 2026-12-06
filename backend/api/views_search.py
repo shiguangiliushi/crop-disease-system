@@ -56,6 +56,10 @@ PER_GROUP = 5
 MAX_TOTAL = 25
 
 
+#: 角色 → 中文（`get_role_display()` 是英文，中文后台里混排会显得像 bug）
+_ROLE_LABELS_ZH = {'ADMIN': '管理员', 'EDITOR': '信息编辑员', 'USER': '普通用户'}
+
+
 def _mask_email(email: str) -> str:
     """邮箱脱敏：`ab***@example.com`。
 
@@ -79,7 +83,8 @@ def _user_items(keyword: str) -> list[dict]:
     items = []
     for user in rows:
         subtitle = ' · '.join(filter(None, [
-            user.get_role_display(), _mask_email(user.email),
+            _ROLE_LABELS_ZH.get(user.role, user.get_role_display()),
+            _mask_email(user.email),
         ]))
         items.append({
             'title': user.username,
