@@ -905,4 +905,30 @@ const handleLogout = async () => {
     padding: 8px 11px;
   }
 }
+/* 586-ADMIN-MOBILE */
+@media (max-width: 640px) {
+  /* 面包屑只留当前页：原来"管理后台 > 用户…"被挤成两行 */
+  .admin-crumb-root,
+  .admin-crumb-sep {
+    display: none;
+  }
+
+  .admin-crumb {
+    min-width: 0;
+  }
+
+  .admin-topbar {
+    height: 54px;
+    padding: 0 10px;
+    gap: 6px;
+  }
+
+  .admin-topbar-actions {
+    gap: 4px;
+  }
+
+  .admin-content {
+    padding: 12px;
+  }
+}
 </style>
