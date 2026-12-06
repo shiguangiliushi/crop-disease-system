@@ -442,7 +442,7 @@ const popularCrops = computed(() => {
     <!-- 核心功能 -->
     <section class="section features">
       <header class="section-head">
-        <h2 class="section-title"><i class="bi bi-stars"></i> {{ t('home.coreFeatures') }}</h2>
+        <h2 class="section-title"><i class="bi bi-grid-3x3-gap"></i> {{ t('home.coreFeatures') }}</h2>
         <p class="section-subtitle">{{ t('home.coreFeaturesDesc') }}</p>
       </header>
 
@@ -850,7 +850,7 @@ const popularCrops = computed(() => {
   width: 44%;
   max-width: 170px;
   color: var(--brand-700, #1f6343);
-  opacity: 0.14;
+  opacity: 0.1;
   pointer-events: none;
 }
 

@@ -1325,11 +1325,12 @@ margin: 0 0 1.5rem 0;
 }
 
 .page-banner p {
-  max-width: 760px;
-  margin: 0 auto;
+  /* 第 579 批：760 → 620，避免最后一行只剩"长。"两个字（孤字观感最差） */
+  max-width: 620px;
   font-size: 15px;
   line-height: 1.9;
-  color: rgba(255, 255, 255, 0.85);
+  color: rgba(255, 255, 255, 0.9);
+  text-wrap: pretty;
 }
 
 /* 作物筛选：胶囊按钮 */

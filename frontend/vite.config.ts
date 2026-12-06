@@ -72,6 +72,13 @@ export default defineConfig({
     }
   },
   build: {
+    // ⚠️ 第 579 批：关掉 CSS 分包。
+    // 默认分包会把 bootstrap 单独切成一个 css 文件，而产物里的 <link> 顺序是
+    // vendor → element-plus → index → icons → bootstrap —— bootstrap 排在最后，
+    // 于是 bootstrap-theme.css 里 `!important` 的品牌覆盖（.text-primary 等）
+    // 被 bootstrap 默认蓝盖回去（历史页标题是蓝色的由来）。
+    // 单文件后 CSS 顺序 = import 顺序（bootstrap 在前、覆盖在后）。
+    cssCodeSplit: false,
     outDir: 'dist',
     assetsDir: 'assets',
     sourcemap: true,

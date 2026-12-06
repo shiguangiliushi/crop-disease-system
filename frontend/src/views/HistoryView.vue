@@ -79,7 +79,7 @@
           </h5>
         </div>
         <div class="card-body p-3">
-          <DiseaseStatistics :all-users="adminAllUsers" />
+          <DiseaseStatistics :all-users="adminAllUsers" :show-header="false" />
         </div>
       </div>
     </div>

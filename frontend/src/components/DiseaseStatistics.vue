@@ -1,6 +1,8 @@
 <template>
   <div class="disease-statistics">
-    <div class="page-header">
+    <!-- 第 579 批：嵌入历史页时关掉内部标题（页面上已有「病害统计概览」），
+         否则一页里出现两个"病害统计"大标题，层级混乱 -->
+    <div v-if="showHeader" class="page-header">
       <h1>{{ t('stats.title') }}</h1>
       <p class="current-time">{{ t('stats.currentTime') }}{{ currentTime }}</p>
     </div>
@@ -49,6 +51,7 @@ import { useI18n } from '@/i18n';  // 第 62 批：多语言
 import { useLocalized } from '@/utils/localized';  // 第 77 批：内容数据（病害名/作物名）多语言
 
 const { t, locale } = useI18n();
+
 const { localizedField } = useLocalized();
 
 /**
@@ -142,6 +145,11 @@ const props = defineProps({
   allUsers: {
     type: Boolean,
     default: false,
+  },
+  /** 是否显示组件自己的标题区（第 579 批：嵌入历史页时关掉，避免两个大标题） */
+  showHeader: {
+    type: Boolean,
+    default: true,
   },
 });
 
