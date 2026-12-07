@@ -79,3 +79,24 @@ class NoSourceGuidanceTests(TestCase):
             prompts.degrade_text('no_source', 'fr'),
             prompts.degrade_text('no_source', 'zh'),
         )
+
+class ErrorTextTests(TestCase):
+    """异常兜底话术不得透出厂商错误原文（第 595 批）。
+
+    线上实测用户看到的是：`（AI 助手暂时不可用：HTTP 401：{"error": ...}）`
+    —— 既看不懂，又把端点与错误结构暴露给用户。
+    """
+
+    def test_error_text_uses_friendly_hint(self):
+        text = prompts.degrade_text('error_plain', 'zh', reason=prompts.error_hint('auth', 'zh'))
+        self.assertIn('服务密钥配置有误', text)
+        for leaked in ('HTTP 401', '{"error"', 'api key', 'traceback'):
+            self.assertNotIn(leaked, text)
+
+    def test_error_hint_covers_llm_kinds(self):
+        """`llm.ERROR_KINDS` 里每一种都要有对应话术（否则回落到 other）。"""
+        from api.assistant import llm
+
+        for kind in llm.ERROR_KINDS:
+            for lang in ('zh', 'en'):
+                self.assertTrue(prompts.error_hint(kind, lang), f'{kind}/{lang} 缺少话术')

@@ -734,7 +734,14 @@ def ask(*, user, question: str, session: AssistantSession | None = None,
                     answer, reason, citations = prompts.degrade_text('no_source', prepared.lang), 'no_source', []
     except Exception as exc:  # noqa: BLE001 —— 兜底：任何意外都要变成可读回答
         logger.exception('助手链路出现未预期错误')
-        answer = f'（AI 助手暂时不可用：{exc}）'
+        # 第 595 批：这里原来把 `str(exc)` 直接拼进用户可见的答案 ——
+        # 线上实测显示成了 `（AI 助手暂时不可用：HTTP 401：{"error": ...}）`，
+        # 既看不懂，又把厂商的端点/错误结构暴露给了用户。
+        # 与 `llm_error` 分支保持同一口径：技术原因只进日志，用户只看到可行动的一句话。
+        answer = prompts.degrade_text(
+            'error_plain', prepared.lang,
+            reason=prompts.error_hint(llm.error_kind(exc), prepared.lang),
+        )
         reason = 'llm_error'
 
     # ── ⑧ 落库（单事务：用户消息与助手消息要么都写、要么都不写）──────────
@@ -909,7 +916,11 @@ def ask_stream(*, user, question: str, session: AssistantSession | None = None,
         logger.exception('助手流式链路出现未预期错误')
         error_reason = 'llm_error'
         if not pieces:
-            text = f'（AI 助手暂时不可用：{exc}）'
+            # 第 595 批：同同步路径 —— 不把异常原文透给用户
+            text = prompts.degrade_text(
+                'error_plain', prepared.lang,
+                reason=prompts.error_hint(llm.error_kind(exc), prepared.lang),
+            )
             pieces = [text]
             yield _sse('delta', {'text': text})
         else:

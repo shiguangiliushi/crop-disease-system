@@ -139,7 +139,11 @@ def _quality_metrics(answers, *, limit: int = CITATION_SCAN_LIMIT) -> dict:
             non_degraded += 1
             if usage.get('dosage_missing'):
                 dosage_missing += 1
-        if citations:
+        # 第 595 批：**降级回答不进引用统计**。
+        # 线上实测：24 条"有引用"里 11 条是 `llm_error` 兜底文本
+        # （"（AI 助手暂时不可用：…）"），它们带着候选来源但没有正文可引用，
+        # 于是"引用支撑率 54%"看起来像"模型一半不引用"，其实是分母错了。
+        if citations and not row.get('degraded'):
             with_citations += 1
             if usage.get('citation_marked'):
                 citation_used += 1

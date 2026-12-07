@@ -304,6 +304,9 @@ DEGRADE_TEXT = {
         'session_full': ('这次会话已经攒了 {limit} 条消息，请新开会话继续问'
                          '（之前的问答还在「问答历史」里，随时能翻回去看）。'),
         'error': '（AI 助手暂时不可用：{reason}。以下为该病害的档案原文，仅供参考）\n\n{body}',
+        # 第 595 批：异常兜底（连词条原文都拿不到时）用这一条 ——
+        # 原来的 'error' 模板要求 {body}，没有可用档案时会抛 KeyError。
+        'error_plain': '（AI 助手暂时不可用：{reason}。请稍后再试。）',
     },
     'en': {
         'no_llm': ('(The AI assistant is temporarily unavailable. The archive text below is shown '
@@ -324,6 +327,8 @@ DEGRADE_TEXT = {
                          'conversation to keep asking (your earlier Q&A stays in “History”).'),
         'error': ('(The AI assistant is temporarily unavailable: {reason}. The archive text below '
                   'is shown for reference only.)\n\n{body}'),
+        'error_plain': ('(The AI assistant is temporarily unavailable: {reason}. '
+                        'Please try again later.)'),
     },
 }
 

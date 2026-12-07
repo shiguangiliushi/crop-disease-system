@@ -79,3 +79,31 @@ class QualityMetricsTests(TestCase):
         result = _quality_metrics(_FakeAnswers(rows))
         self.assertEqual(result['citation_answers'], 0)
         self.assertEqual(result['diagnostic_rows'], 0)
+
+class DegradedCitationTests(TestCase):
+    """降级回答不进引用统计（第 595 批）。
+
+    线上实测：24 条"有引用"的答案里 11 条是 `llm_error` 兜底文本
+    （"（AI 助手暂时不可用：…）"），它们带着候选来源但没有正文可引用。
+    把它们算进分母，会把"引用支撑率"压到 54%，看起来像"模型一半不引用"，
+    实际是分母错了。
+    """
+
+    def test_degraded_rows_excluded_from_citation_rate(self):
+        rows = [
+            # 正常回答：正文用了引用
+            {'citations': [{'n': 1}], 'usage': {'citation_marked': True}, 'degraded': False},
+            # 降级兜底文本：有候选来源，但没有正文可引用 → 不进分母
+            {'citations': [{'n': 1}], 'usage': {}, 'degraded': True},
+            {'citations': [{'n': 1}, {'n': 2}], 'usage': {}, 'degraded': True},
+        ]
+        result = _quality_metrics(_FakeAnswers(rows))
+        self.assertEqual(result['citation_answers'], 1)
+        self.assertEqual(result['citation_used'], 1)
+        self.assertEqual(result['citation_used_rate'], 1.0)
+
+    def test_all_degraded_gives_zero_denominator(self):
+        rows = [{'citations': [{'n': 1}], 'usage': {}, 'degraded': True}]
+        result = _quality_metrics(_FakeAnswers(rows))
+        self.assertEqual(result['citation_answers'], 0)
+        self.assertEqual(result['citation_used_rate'], 0.0)
