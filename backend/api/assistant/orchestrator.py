@@ -42,6 +42,7 @@ from ..sensitive import mask_text  # 第 362 批：输出侧敏感词兜底
 from ..models_assistant import AssistantMessage, AssistantSession
 from . import context as context_builder
 from . import guard, llm, prompts, vision
+from . import dosage
 from .retriever import detect_intent, detect_intents, search
 from .title import build_title  # 第 251 批：会话标题（病害 · 意图）
 
@@ -297,6 +298,9 @@ class Prepared:
     #: 第 230 批：要**落盘**的图片文件（压缩后存到用户消息的 `image` 字段）。
     #: 只有看图成功时才有值 —— 认不出来的图存下来没有意义。
     image_file: object = None
+    #: 第 593 批：本次喂给模型的**知识原文**（输出侧用药字段校验要用）。
+    #: 放在 Prepared 上而不是各调用点自己拼 —— 两条生成路径必须看到同一份上下文。
+    knowledge_text: str = ''
 
 
 def _prepare(*, user, question: str, session: AssistantSession | None,
@@ -426,6 +430,7 @@ def _prepare(*, user, question: str, session: AssistantSession | None,
             prepared.question, knowledge_text, intents, code, history=history,
         )
         prepared.citations = [c.as_dict() for c in built.citations[:MAX_CITATIONS]]
+        prepared.knowledge_text = knowledge_text
         prepared.prompt_version = prompts.PROMPT_VERSION
     return prepared
 
@@ -699,8 +704,15 @@ def ask(*, user, question: str, session: AssistantSession | None = None,
                 answer = mask_text(answer)
                 # 第 212 批：只有一个来源时，正文里的 `【1】` 只留一次
                 answer, collapsed = _collapse_single_source(answer, citations)
+                # 第 593 批：用药字段的代码侧校验 —— 提示词管不住时兜底。
+                # 只在"词条里有该字段、回答里没写"时追加一句提醒，并记进 usage 供看板统计。
+                answer, dosage_missing = dosage.append_notice(
+        answer, prepared.knowledge_text, lang=prepared.lang,
+    )
                 if collapsed:
                     usage['single_source_collapsed'] = True
+                if dosage_missing:
+                    usage['dosage_missing'] = dosage_missing
                 if not answer:
                     answer, reason, citations = prompts.degrade_text('no_source', prepared.lang), 'no_source', []
     except Exception as exc:  # noqa: BLE001 —— 兜底：任何意外都要变成可读回答
@@ -912,8 +924,15 @@ def ask_stream(*, user, question: str, session: AssistantSession | None = None,
         #    这样流式界面与落库内容一致。流式时用户此前已看到带 10 处标记的增量文本，
         #    收尾会整体替换成折叠后的版本（前端本来就是"最后以 done 的内容为准"）。
         answer, collapsed = _collapse_single_source(answer, citations)
+        # 第 593 批：用药字段的代码侧校验 —— 提示词管不住时兜底。
+        # 只在"词条里有该字段、回答里没写"时追加一句提醒，并记进 usage 供看板统计。
+        answer, dosage_missing = dosage.append_notice(
+        answer, prepared.knowledge_text, lang=prepared.lang,
+    )
         if collapsed:
             usage['single_source_collapsed'] = True
+        if dosage_missing:
+            usage['dosage_missing'] = dosage_missing
     else:
         # 与同步路径同一处置（第 207 批）：有候选却一个都没标 → **不冒充有来源**。
         # 但**降级文本**（`no_llm` / `llm_error` 那种"档案原文"）不同：它不是模型生成的，
