@@ -56,6 +56,10 @@ class EvalCase:
     pest_identifier: str = ''
     #: 期望的最小命中层级：'top1' / 'top3' / 'none'（'none' 用于"应当拒答"的用例）
     min_level: str = 'top3'
+    #: **不允许出现**在 top-k 里的词条（第 591 批）。
+    #: 用于"问番茄别答土豆"这类跨作物错误 —— 只靠 expect 判不出来：
+    #: 命中正确的第 1 条、第 2 条却是另一个作物，用户照样会照着打错药。
+    forbid: list[str] = field(default_factory=list)
 
 
 #: 固定评测集。新增用例时**写清 note 来源**，不要写成互相抄的近义句 ——
@@ -130,16 +134,25 @@ EVAL_CASES: list[EvalCase] = [
         min_level='top1',
     ),
 
+    # ── 跨作物：问番茄不能答土豆（第 591 批）────────────────────────────
+    EvalCase(
+        question='番茄叶子背面长白毛，用什么药',
+        expect=['tomato_late_blight'],
+        forbid=['potato_late_blight'],
+        note='来源: 词条锚点（番茄/马铃薯晚疫病同名，防止跨作物误答）',
+    ),
+    EvalCase(
+        question='马铃薯叶子有褐色斑点还有轮纹',
+        expect=['potato_early_blight', 'potato_late_blight'],
+        forbid=['tomato_late_blight', 'tomato_early_blight'],
+        note='来源: 词条锚点（同科两种病害 + 两个作物，最容易串）',
+    ),
+
     # ── 口语/别名：不能因为用户没说学名就拒答 ──────────────────────────
     EvalCase(
         question='西红柿叶子背面长白毛',
         expect=['tomato___late_blight'],
         note='来源: 词条锚点（口语别名展开 + 症状描述）',
-    ),
-    EvalCase(
-        question='马铃薯叶子有褐色斑点还有轮纹',
-        expect=['potato___early_blight'],
-        note='来源: 词条锚点（症状描述）',
     ),
 ]
 
@@ -176,6 +189,9 @@ def evaluate(search_fn, *, top_k: int = 3) -> dict:
         ids = [norm_identifier(getattr(h.pest, 'english_identifier', '')) for h in hits[:top_k]]
         expect = {norm_identifier(x) for x in case.expect}
 
+        forbidden = {norm_identifier(x) for x in case.forbid}
+        violated = [i for i in ids if i in forbidden]
+
         if not ids:
             level = 'none'
         elif ids[0] in expect:
@@ -190,6 +206,7 @@ def evaluate(search_fn, *, top_k: int = 3) -> dict:
             'expect': case.expect,
             'got': ids,
             'level': level,
+            'violated': violated,
             'note': case.note,
             'pest_identifier': case.pest_identifier,
         })
@@ -198,6 +215,7 @@ def evaluate(search_fn, *, top_k: int = 3) -> dict:
     top1 = sum(1 for r in rows if r['level'] == 'top1')
     top3 = sum(1 for r in rows if r['level'] in ('top1', 'top3'))
     none = sum(1 for r in rows if r['level'] == 'none')
+    violations = sum(1 for r in rows if r['violated'])
 
     summary = {
         'total': total,
@@ -208,6 +226,7 @@ def evaluate(search_fn, *, top_k: int = 3) -> dict:
         'top1_rate': round(top1 / total, 4) if total else 0.0,
         'top3_rate': round(top3 / total, 4) if total else 0.0,
         'no_hit_rate': round(none / total, 4) if total else 0.0,
+        'violations': violations,
     }
     return {'cases': rows, 'summary': summary}
 
@@ -222,6 +241,8 @@ def failures(result: dict) -> list[dict]:
             or (case.min_level == 'top3' and level in ('top1', 'top3'))
             or (case.min_level == 'none' and level == 'none')
         )
+        if row.get('violated'):
+            ok = False
         if not ok:
             out.append({**row, 'min_level': case.min_level})
     return out

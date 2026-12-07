@@ -449,7 +449,7 @@ def _time_note(code: str) -> str:
             '回答发病规律、预防时机与用药窗口时考虑当前季节，不要编造具体日期。')
 
 
-def build_messages(question: str, knowledge: str, intent: str = 'general',
+def build_messages(question: str, knowledge: str, intent='general',
                    lang: str = DEFAULT_LANG, history: list[dict] | None = None) -> list[dict]:
     """拼出 `messages`。`knowledge` 为空时要走降级（见 orchestrator），不在这里兜。
 
@@ -462,8 +462,18 @@ def build_messages(question: str, knowledge: str, intent: str = 'general',
        而引用校验只认本轮检索到的【序号】，结果就是答案里出现无效序号。
     """
     code = normalize_lang(lang)
-    focus = (FOCUS_BY_INTENT.get(code) or FOCUS_BY_INTENT[DEFAULT_LANG]).get(
-        intent, FOCUS_BY_INTENT[code]['general'])
+    table = FOCUS_BY_INTENT.get(code) or FOCUS_BY_INTENT[DEFAULT_LANG]
+
+    # 第 591 批：`intent` 可以是 list（"用什么药、怎么预防"同时问了两件事）。
+    # 多意图时把各自的侧重**都拼进去**，只保留一次 general 兜底 ——
+    # 否则拼出两段互相冲突的指令，模型会按最后一句走、前半句白写。
+    intents = [intent] if isinstance(intent, str) else list(intent or [])
+    lines = []
+    for item in intents:
+        text = table.get(item)
+        if text and text not in lines:
+            lines.append(text)
+    focus = '\n'.join(lines) if lines else table['general']
     messages = [{'role': 'system', 'content': SYSTEM_PROMPTS[code] + _time_note(code)}]
     messages.extend(history or [])
     messages.append({'role': 'user', 'content': USER_TEMPLATES[code].format(

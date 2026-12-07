@@ -42,6 +42,13 @@ INTENT_HINTS = {
     '管理': ('care', ('管理', '栽培', '养护', '种植', '施肥', '浇水', '修剪')),
 }
 
+#: 跨作物降权分值（第 591 批）。
+#:
+#: 取值依据：作物命中本身只加 4~6 分，词条名命中加 10+ 分/处；罚 8 分足以让
+#: "同名不同作物"的条目掉到同作物条目之后，又不至于把只靠症状命中的正确条目
+#: 全部归零（那类条目通常 1~8 分，所以降权后仍可能 >0，只是排在后面）。
+CROSS_CROP_PENALTY = 8
+
 #: 病害口语别名 —— 农户不会说学名，说的是"叶子烂了""长白毛"。
 #:
 #: 第 360 批：`no_source` 榜里最常见的就是这类问题 —— 词条叫「番茄晚疫病」，
@@ -150,13 +157,29 @@ def _tokens(text: str) -> list[str]:
     return result
 
 
-def detect_intent(question: str) -> str:
-    """粗判意图（symptom / chemical / occurrence / prevention / care / general）。"""
+def detect_intents(question: str) -> list[str]:
+    """意图识别（第 591 批：**多标签**）。
+
+    原来只返回第一个命中的意图，于是"晚疫病用什么药、怎么预防"只会走 `chemical`，
+    预防那半句被丢掉 —— 提示词的侧重与上下文裁剪都只按一个意图来。
+
+    现在返回**全部命中**的意图（顺序 = `INTENT_HINTS` 的声明顺序，稳定可测）；
+    一条都没命中时返回 `['general']`（调用方不必判空）。
+
+    ⚠️ 顺序有意义：`orchestrator` 用第一个生成会话标题，
+       所以首个命中项必须保持原有语义（声明序：用药 > 症状 > 规律 > 预防 > 管理）。
+    """
     text = (question or '')
+    found = []
     for _label, (code, keywords) in INTENT_HINTS.items():
-        if any(word in text for word in keywords):
-            return code
-    return 'general'
+        if any(word in text for word in keywords) and code not in found:
+            found.append(code)
+    return found or ['general']
+
+
+def detect_intent(question: str) -> str:
+    """单意图（兼容旧调用点）：取 `detect_intents` 的第一个。"""
+    return detect_intents(question)[0]
 
 
 def normalize_crops(question: str) -> list[str]:
@@ -277,6 +300,15 @@ def search(question: str, *, pest_identifier: str = '', top_k: int = 5) -> list[
         if body_score:
             score += body_score
             why.append(f'正文命中（{body_score} 处）')
+
+        # ── 跨作物降权（第 591 批）──────────────────────────────────────
+        # 问题里明确提到作物时，指向**别的作物**的词条要压下去：
+        # 「番茄晚疫病用什么药」曾把「马铃薯晚疫病」顶到第 2 —— 用户看到的是
+        # "问番茄、答土豆"。锚点（识别结果直连）不降权：那是模型刚判定的结果。
+        if crops and pest.crop_type and pest.crop_type not in crops and pest is not anchor:
+            score -= CROSS_CROP_PENALTY
+            if score > 0:
+                why.append('跨作物降权（问题提到' + '、'.join(crops) + '）')
 
         if score <= 0:
             continue

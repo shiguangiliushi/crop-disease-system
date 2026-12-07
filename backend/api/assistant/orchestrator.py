@@ -42,7 +42,7 @@ from ..sensitive import mask_text  # 第 362 批：输出侧敏感词兜底
 from ..models_assistant import AssistantMessage, AssistantSession
 from . import context as context_builder
 from . import guard, llm, prompts, vision
-from .retriever import detect_intent, search
+from .retriever import detect_intent, detect_intents, search
 from .title import build_title  # 第 251 批：会话标题（病害 · 意图）
 
 logger = logging.getLogger(__name__)
@@ -378,7 +378,10 @@ def _prepare(*, user, question: str, session: AssistantSession | None,
         prepared.image_file = image
     query = _contextual_query(prepared.question, history)
 
-    intent = detect_intent(query)
+    # 第 591 批：多意图。`intent` 仍取第一个（会话标题用），
+    # `intents` 全量传给提示词 —— "用什么药、怎么预防"两半都要有侧重。
+    intents = detect_intents(query)
+    intent = intents[0]   # 会话标题只用主意图；提示词拿全量 intents
     from django.conf import settings as django_settings
 
     hits = search(query, pest_identifier=pest_identifier,
@@ -420,7 +423,7 @@ def _prepare(*, user, question: str, session: AssistantSession | None,
         # ⚠️ 传给模型的是**用户原话** `prepared.question`，不是补全后的 `query`：
         #    补全句里有上一轮的问题，模型会把它当成"这句也是用户说的"而重复回答。
         prepared.messages = prompts.build_messages(
-            prepared.question, knowledge_text, intent, code, history=history,
+            prepared.question, knowledge_text, intents, code, history=history,
         )
         prepared.citations = [c.as_dict() for c in built.citations[:MAX_CITATIONS]]
         prepared.prompt_version = prompts.PROMPT_VERSION
