@@ -162,6 +162,43 @@ def _guard_reply(result: guard.GuardResult, lang: str) -> tuple[str, str]:
     return prompts.degrade_text('no_source', lang), 'no_source'
 
 
+#: 指代式追问的特征词（用户以为系统知道"这个病"是什么）
+_ANCHORLESS_HINTS = (
+    '这个病', '这种病', '该病', '这病', '它', '这个病害', '这株', '这片叶', '上面那片',
+    '刚才那个', '刚刚那个', '前面那个', '这个', '这种情况',
+)
+
+
+def _is_anchorless_followup(question: str) -> bool:
+    """是不是"指代式追问但没有锚点"（第 598 批）。
+
+    判据刻意收紧：必须**同时**满足
+      ① 出现指代词（这个病 / 它 / 这片叶 …）；
+      ② 问题里**没有**作物名与病害名（否则文本本身就能检索到，不需要锚点）。
+    这样"番茄晚疫病用什么药"不会被误判，而"这个病用什么药？"会被识别。
+    """
+    text = (question or '').strip()
+    if not text or not any(hint in text for hint in _ANCHORLESS_HINTS):
+        return False
+
+    from ..models import PestInfo
+    from .retriever import normalize_crops, search
+
+    if normalize_crops(text):
+        return False
+    # 点名词条名 → 靠文本自己能答，不需要锚点。
+    # 先查库里的词条名（确定性高），再退回检索命中（覆盖别名词/英文名）。
+    names = PestInfo.objects.values_list('name', flat=True)
+    if any(name and name in text for name in names):
+        return False
+    try:
+        if search(text, top_k=1):
+            return False
+    except Exception:  # noqa: BLE001 —— 检索异常不应阻断判断
+        pass
+    return True
+
+
 def _get_or_create_session(*, user, session, question, pest_identifier):
     """拿到会话：显式传入 > 新建。同时按识别结果绑定 `pest`。"""
     if session is not None:
@@ -348,6 +385,21 @@ def _prepare(*, user, question: str, session: AssistantSession | None,
     )
     prepared = Prepared(session=session, question=guard_result.question or question, lang=code)
 
+    # ── 会话级锚点（第 598 批）──────────────────────────────────────────
+    # 问题：从识别页带着病害进来（会话 `pest` 已绑定），但**追问**往往不再传
+    # `pest_identifier` —— 于是"那用什么药？"又变成无锚点检索，答不上来。
+    # 反过来，会话一开始没有锚点（用户自己点进助手问"这个病用什么药？"），
+    # 后面某条带了锚点，也该**补绑**到会话上，供后续追问复用。
+    if not pest_identifier and session.pest_id:
+        pest_identifier = getattr(session.pest, 'english_identifier', '') or ''
+    elif pest_identifier and not session.pest_id:
+        from ..pest_lookup import find_pest_info
+
+        _pest, _why = find_pest_info(pest_identifier)
+        if _pest is not None:
+            session.pest = _pest
+            session.save(update_fields=['pest'])
+
     if not guard_result.ok:
         prepared.early_answer, prepared.early_reason = _guard_reply(guard_result, code)
         return prepared
@@ -384,6 +436,10 @@ def _prepare(*, user, question: str, session: AssistantSession | None,
             pest_identifier = pest_identifier or (
                 getattr(vision_result.pest, 'english_identifier', '') or vision_result.identifier
             )
+            # 第 598 批：看图得出的锚点同样回写会话，后面追问不必再传
+            if session.pest_id != getattr(vision_result.pest, 'pk', None):
+                session.pest = vision_result.pest
+                session.save(update_fields=['pest'])
         # 第 230 批：看图成功才把图存下来（认不出来的图留着没意义）
         prepared.image_file = image
     query = _contextual_query(prepared.question, history)
@@ -417,6 +473,13 @@ def _prepare(*, user, question: str, session: AssistantSession | None,
 
     if built.is_empty:
         # 无来源不回答：农业场景答错药是事故，不是体验问题
+        # 第 598 批：指代式追问（"这个病用什么药？"）在**没有锚点**时，
+        # 笼统的"没匹配到、换个说法"帮不上忙 —— 用户以为系统知道"这个病"。
+        # 单独给一段话术，直接告诉他怎么补上下文。
+        if not pest_identifier and _is_anchorless_followup(prepared.question):
+            prepared.early_answer = prompts.degrade_text('no_anchor', code)
+            prepared.early_reason = 'no_anchor'
+            return prepared
         prepared.early_answer = prompts.degrade_text('no_source', code)
         prepared.early_reason = 'no_source'
         if vision_result is not None:

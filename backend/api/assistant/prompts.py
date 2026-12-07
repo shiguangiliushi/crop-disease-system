@@ -297,6 +297,14 @@ DEGRADE_TEXT = {
             '· 或者直接上传一张叶片近景照片，我来帮你看。\n'
             '也欢迎咨询当地植保站。（已收录的作物与病害可在「病害百科」里浏览。）'
         ),
+        # 第 598 批：指代式追问但**没有上下文**（"这个病用什么药？"）。
+        # 与 no_source 的区别：不是库里没有，而是系统不知道该指哪个病。
+        'no_anchor': (
+            '您说的「这个病」我这边还没有对应的识别结果，所以不知道该查哪一条。可以：\n'
+            '· 先到「识别」页拍一张叶片照片，或从历史记录里点开那条结果；\n'
+            '· 或者直接说出作物和病害名（例如「番茄晚疫病用什么药」）；\n'
+            '· 也可以在提问时附上一张叶片近景照片。'
+        ),
         'sensitive': '您的问题包含不允许的词汇（{words}），请修改后重试。',
         'empty': '请先输入您的问题。',
         'too_long': '问题太长了（上限 {limit} 字），请精简后再问。',
@@ -318,6 +326,13 @@ DEGRADE_TEXT = {
             '· or upload a close-up photo of the leaf and I will take a look.\n'
             'You can also consult your local plant protection station. '
             '(Browse the crops and diseases we do cover in the Disease Encyclopedia.)'
+        ),
+        'no_anchor': (
+            'There is no recognition result attached to "this disease", so I do not know '
+            'which entry to look up. You can:\n'
+            '· run a detection on the Detect page (or open a past result from History);\n'
+            '· name the crop and disease directly (e.g. "how to treat tomato late blight");\n'
+            '· or attach a close-up photo of the leaf to your question.'
         ),
         'sensitive': 'Your question contains disallowed words ({words}). Please rephrase it and try again.',
         'empty': 'Please type your question first.',
