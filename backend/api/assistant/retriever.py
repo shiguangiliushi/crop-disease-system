@@ -195,6 +195,70 @@ def normalize_crops(question: str) -> list[str]:
     return found
 
 
+#: 作物级提问里允许出现的"废话"（去掉作物名之后剩下的部分）
+_CROP_ONLY_NOISE = (
+    '呢', '的', '吗', '吧', '啊', '呀', '有哪些', '有什么', '什么病', '什么病害', '有哪些病',
+    '病害', '疾病', '怎么', '怎么办', '如何', '防治', '介绍', '说说', '讲讲', '一下',
+    '都', '呢', '？', '?', '。', '.', '，', ',', '、', '！', '!',
+)
+
+
+def is_crop_only(question: str) -> list[str]:
+    """判断是不是"只报了作物"的提问（第 592 批），返回命中的作物列表。
+
+    真实提问里有 `🌽呢` / `🍇呢` / `番茄呢` 这种 —— 用户没说问什么，只说作物。
+    原来靠滑窗随便撞到该作物的某条词条（实测 `🌽呢` 命中灰斑病），
+    答出来像"随口挑了一条"。
+
+    判据：展开 emoji 与别名后，把作物名与常见虚词都抹掉，若**剩不下有意义的字**
+    （≤1 个字），就当作物级提问 —— 此时应当返回**该作物的全部词条**，
+    让模型能回答"这个作物有哪些常见病害"。
+    """
+    text = expand_emoji((question or '').strip())
+    crops = normalize_crops(text)
+    if not crops:
+        return []
+
+    rest = text
+    for crop in crops:
+        rest = rest.replace(crop, ' ')
+    for alias, canonical in CROP_ALIASES.items():
+        if canonical in crops:
+            rest = rest.replace(alias, ' ')
+    for word in _CROP_ONLY_NOISE:
+        rest = rest.replace(word, ' ')
+    rest = rest.strip(' \t\r\n·，,。.？?！!、')
+
+    return crops if len(rest) <= 1 else []
+
+
+def _popularity_map() -> dict:
+    """词条热度：按站内识别次数（第 592 批）。
+
+    作物级提问要"先讲最常见的"，但 38 条语料没有标注常见度 ——
+    站内识别记录是唯一客观信号（与「热门病害」榜同一口径）。
+    查不到记录的词条热度为 0，按 id 兜底，结果稳定可复现。
+    2 分钟缓存：同一进程里连续提问不必重复聚合。
+    """
+    from django.core.cache import cache
+    from django.db.models import Count
+
+    from ..models import DetectionHistory
+
+    cached = cache.get('assistant_pest_popularity')
+    if cached is not None:
+        return cached
+
+    rows = (
+        DetectionHistory.objects.exclude(pest_info__isnull=True)
+        .values('pest_info_id')
+        .annotate(n=Count('id'))
+    )
+    mapping = {row['pest_info_id']: row['n'] for row in rows}
+    cache.set('assistant_pest_popularity', mapping, 120)
+    return mapping
+
+
 def search(question: str, *, pest_identifier: str = '', top_k: int = 5) -> list[Hit]:
     """检索最相关的词条。
 
@@ -217,6 +281,22 @@ def search(question: str, *, pest_identifier: str = '', top_k: int = 5) -> list[
 
     tokens = _tokens(question)
     crops = normalize_crops(question)
+
+    # 第 592 批：只报了作物（🌽呢 / 番茄呢）→ 返回该作物全部词条，
+    # 按站内识别热度排序。这种提问没有"目标病害"，任何单一词条都是瞎猜。
+    crop_only = is_crop_only(question)
+    if crop_only:
+        popularity = _popularity_map()
+        pool = [
+            p for p in PestInfo.objects.filter(crop_type__in=crop_only)
+        ]
+        pool.sort(key=lambda p: (-popularity.get(p.pk, 0), p.pk))
+        return [
+            Hit(pest=p, score=20 - index, why='作物级提问（按站内识别热度排序）',
+                matched_terms=[p.crop_type],
+                is_healthy=(p.english_identifier or '').endswith('_healthy'))
+            for index, p in enumerate(pool[:max(1, top_k)])
+        ]
 
     # 识别结果直连：优先级最高
     anchor: PestInfo | None = None

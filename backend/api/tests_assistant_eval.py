@@ -139,3 +139,55 @@ class IntentAndCrossCropTests(TestCase):
         row = next(r for r in result['cases'] if r['question'] == case.question)
         self.assertTrue(row['violated'])
         self.assertIn(row['question'], {r['question'] for r in eval_set.failures(result)})
+
+class CropOnlyQueryTests(TestCase):
+    """作物级提问（第 592 批）：`🌽呢` / `番茄呢` 这类只报了作物的问法。
+
+    之前靠滑窗随便撞到一条词条，答出来像"随口挑了一条"；
+    现在应当返回**该作物的全部词条**（按站内识别热度排序），
+    让模型能回答"这个作物有哪些常见病害"。
+    """
+
+    def setUp(self):
+        from api.models import PestInfo
+
+        for identifier, name, crop in [
+            ('corn_common_rust', '玉米普通锈病', '玉米'),
+            ('corn_northern_leaf_blight', '玉米北方叶枯病', '玉米'),
+            ('tomato_late_blight', '番茄晚疫病', '番茄'),
+        ]:
+            PestInfo.objects.create(
+                name=name, crop_type=crop, english_identifier=identifier,
+                symptoms='叶片有斑点', description='常见病害',
+            )
+
+    def test_detect_crop_only_questions(self):
+        from api.assistant.retriever import is_crop_only
+
+        self.assertEqual(is_crop_only('🌽呢'), ['玉米'])
+        self.assertEqual(is_crop_only('玉米呢'), ['玉米'])
+        self.assertEqual(is_crop_only('玉米有哪些病害'), ['玉米'])
+        # 带了病害名就不是作物级提问 —— 这个边界最容易写错
+        self.assertEqual(is_crop_only('玉米锈病'), [])
+        self.assertEqual(is_crop_only('番茄叶子长白毛'), [])
+
+    def test_crop_only_returns_all_entries_of_that_crop(self):
+        from api.assistant.retriever import search
+
+        hits = search('🌽呢', top_k=8)
+        crops = {h.pest.crop_type for h in hits}
+        self.assertEqual(crops, {'玉米'}, '作物级提问只能返回该作物的词条')
+        identifiers = {h.pest.english_identifier for h in hits}
+        self.assertEqual(identifiers, {'corn_common_rust', 'corn_northern_leaf_blight'})
+
+    def test_crop_only_respects_top_k(self):
+        from api.assistant.retriever import search
+
+        self.assertEqual(len(search('🌽呢', top_k=1)), 1)
+
+    def test_crop_only_explains_why(self):
+        from api.assistant.retriever import search
+
+        hits = search('玉米呢', top_k=2)
+        self.assertTrue(hits)
+        self.assertIn('作物级提问', hits[0].why)

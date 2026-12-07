@@ -56,6 +56,10 @@ class EvalCase:
     pest_identifier: str = ''
     #: 期望的最小命中层级：'top1' / 'top3' / 'none'（'none' 用于"应当拒答"的用例）
     min_level: str = 'top3'
+    #: 期望的作物（第 592 批）。用于"作物级提问"：用户只说了作物（🌽呢），
+    #: 此时**不该**钉死具体某个词条 —— 只要 top-1 属于这个作物就算对，
+    #: 否则站内热度一变（排序依据）用例就无故变红。
+    expect_crop: str = ''
     #: **不允许出现**在 top-k 里的词条（第 591 批）。
     #: 用于"问番茄别答土豆"这类跨作物错误 —— 只靠 expect 判不出来：
     #: 命中正确的第 1 条、第 2 条却是另一个作物，用户照样会照着打错药。
@@ -83,13 +87,15 @@ EVAL_CASES: list[EvalCase] = [
     ),
     EvalCase(
         question='🌽呢',
-        expect=['corn___common_rust', 'corn___northern_leaf_blight', 'corn___healthy'],
-        note='来源: 线上日志（emoji 单字提问，第 444 批展开）',
+        expect_crop='玉米',
+        note='来源: 线上日志（emoji 单字提问）→ 作物级：答这个作物的病害即可',
+        min_level='top1',
     ),
     EvalCase(
         question='🍇呢',
-        expect=['grape___black_rot', 'grape___esca', 'grape___leaf_blight', 'grape___healthy'],
-        note='来源: 线上日志（emoji 单字提问）',
+        expect_crop='葡萄',
+        note='来源: 线上日志（emoji 单字提问）→ 作物级',
+        min_level='top1',
     ),
 
     # ── 直接从词条名派生的"点名问法"（底线：说了病名必须命中）──────────
@@ -192,8 +198,17 @@ def evaluate(search_fn, *, top_k: int = 3) -> dict:
         forbidden = {norm_identifier(x) for x in case.forbid}
         violated = [i for i in ids if i in forbidden]
 
+        crops = [(getattr(h.pest, 'crop_type', '') or '') for h in hits[:top_k]]
+
         if not ids:
             level = 'none'
+        elif case.expect_crop:
+            if crops and crops[0] == case.expect_crop:
+                level = 'top1'
+            elif case.expect_crop in crops:
+                level = 'top3'
+            else:
+                level = 'miss'
         elif ids[0] in expect:
             level = 'top1'
         elif any(i in expect for i in ids):
@@ -204,6 +219,7 @@ def evaluate(search_fn, *, top_k: int = 3) -> dict:
         rows.append({
             'question': case.question,
             'expect': case.expect,
+            'expect_crop': case.expect_crop,
             'got': ids,
             'level': level,
             'violated': violated,
