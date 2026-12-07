@@ -42,6 +42,19 @@ INTENT_HINTS = {
     '管理': ('care', ('管理', '栽培', '养护', '种植', '施肥', '浇水', '修剪')),
 }
 
+#: 症状类提问的特征词（第 599 批）。
+#:
+#: 用户描述"褐色斑点 / 背面白霉 / 轮纹"时，是在**报病情**，不是问"健康作物长什么样"。
+#: 健康词条（`*_healthy`）的正文里天然充满"叶片、生长、无病斑"这类词，很容易被
+#: 症状词蹭到高分 —— 实测「马铃薯叶子有褐色斑点还有轮纹」一度把「健康马铃薯」排到第 1。
+SYMPTOM_HINTS = (
+    '斑点', '病斑', '轮纹', '霉层', '霉状', '白毛', '腐烂', '枯', '萎蔫', '卷曲',
+    '发黄', '黄化', '水渍', '穿孔', '疮痂', '锈', '粉状', '坏死', '畸形',
+)
+
+#: 健康词条在"症状类提问"下的降权分值（足以让它掉出第一梯队，但作物级提问不受影响）
+HEALTHY_SYMPTOM_PENALTY = 25
+
 #: 跨作物降权分值（第 591 批）。
 #:
 #: 取值依据：作物命中本身只加 4~6 分，词条名命中加 10+ 分/处；罚 8 分足以让
@@ -281,6 +294,7 @@ def search(question: str, *, pest_identifier: str = '', top_k: int = 5) -> list[
 
     tokens = _tokens(question)
     crops = normalize_crops(question)
+    symptom_query = any(hint in question for hint in SYMPTOM_HINTS)
 
     # 第 592 批：只报了作物（🌽呢 / 番茄呢）→ 返回该作物全部词条，
     # 按站内识别热度排序。这种提问没有"目标病害"，任何单一词条都是瞎猜。
@@ -389,6 +403,15 @@ def search(question: str, *, pest_identifier: str = '', top_k: int = 5) -> list[
             score -= CROSS_CROP_PENALTY
             if score > 0:
                 why.append('跨作物降权（问题提到' + '、'.join(crops) + '）')
+
+        # ── 健康词条降权（第 599 批）──────────────────────────────────
+        # 只针对"报症状"的提问；"怎么栽培 / 健康草莓要注意什么"这类不该受影响，
+        # 所以判据是问题里是否出现症状词，而不是词条本身是不是 healthy。
+        is_healthy_entry = (pest.english_identifier or '').endswith('_healthy')
+        if is_healthy_entry and symptom_query and pest is not anchor:
+            score -= HEALTHY_SYMPTOM_PENALTY
+            if score > 0:
+                why.append('健康词条降权（问题是报症状）')
 
         if score <= 0:
             continue

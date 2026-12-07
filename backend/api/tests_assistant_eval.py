@@ -191,3 +191,43 @@ class CropOnlyQueryTests(TestCase):
         hits = search('玉米呢', top_k=2)
         self.assertTrue(hits)
         self.assertIn('作物级提问', hits[0].why)
+
+class HealthyEntryPenaltyTests(TestCase):
+    """报症状时健康词条不得排第一（第 599 批）。
+
+    实测回归：重放校准版语料后，「马铃薯叶子有褐色斑点还有轮纹」把
+    「健康马铃薯」排到了第 1 —— 因为健康词条正文里全是"叶片、生长、无病斑"，
+    很容易被症状词蹭到分。
+    """
+
+    def setUp(self):
+        from api.models import PestInfo
+
+        PestInfo.objects.create(
+            name='健康马铃薯', crop_type='马铃薯', english_identifier='potato_healthy',
+            symptoms='叶片绿色，生长健壮。块茎发育正常，无病斑。',
+            description='健康的马铃薯植株，未受病害侵染。',
+        )
+        PestInfo.objects.create(
+            name='马铃薯早疫病', crop_type='马铃薯', english_identifier='potato_early_blight',
+            symptoms='叶片出现褐色斑点，具同心轮纹，下部老叶先发病。',
+            description='早疫病在高温高湿下流行。',
+        )
+
+    def test_symptom_question_does_not_rank_healthy_first(self):
+        from api.assistant.retriever import search
+
+        hits = search('马铃薯叶子有褐色斑点还有轮纹', top_k=3)
+        self.assertTrue(hits)
+        self.assertFalse(
+            hits[0].pest.english_identifier.endswith('_healthy'),
+            '报症状的提问不该把健康词条排到第一',
+        )
+
+    def test_care_question_still_allows_healthy(self):
+        """问"怎么栽培"时健康词条仍可排前 —— 降权只针对症状类提问。"""
+        from api.assistant.retriever import search
+
+        hits = search('健康马铃薯怎么栽培', top_k=3)
+        self.assertTrue(hits)
+        self.assertTrue(hits[0].pest.english_identifier.endswith('_healthy'))
