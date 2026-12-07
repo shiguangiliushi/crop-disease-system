@@ -62,6 +62,32 @@
         <strong class="stat-value">{{ totals.avg_latency_ms }}</strong>
         <span class="stat-sub">{{ t('assistantAdmin.latencyUnit') }}</span>
       </div>
+      <!-- 第 594 批：质量结构指标 —— 原来只有"降级率/延迟"这类运维数字，
+           回答本身"引用有没有被使用、用药有没有漏字段、检索分高不高"没人量。 -->
+      <div class="stat-card" :class="{ 'is-warn': totals.citation_used_rate < 0.8 }">
+        <span class="stat-label">{{ t('assistantAdmin.statCitation') }}</span>
+        <strong class="stat-value">{{ percent(totals.citation_used_rate) }}</strong>
+        <span class="stat-sub">
+          {{ t('assistantAdmin.citationHint', {
+            used: totals.citation_used, total: totals.citation_answers,
+          }) }}
+        </span>
+      </div>
+      <div class="stat-card" :class="{ 'is-warn': totals.dosage_missing_rate > 0.2 }">
+        <span class="stat-label">{{ t('assistantAdmin.statDosage') }}</span>
+        <strong class="stat-value">{{ percent(totals.dosage_missing_rate) }}</strong>
+        <span class="stat-sub">
+          {{ t('assistantAdmin.dosageHint', { count: totals.dosage_missing }) }}
+        </span>
+      </div>
+      <div class="stat-card">
+        <span class="stat-label">{{ t('assistantAdmin.statLowScore') }}</span>
+        <strong class="stat-value">{{ percent(totals.low_score_rate) }}</strong>
+        <span class="stat-sub">
+          {{ t('assistantAdmin.lowScoreHint', { count: totals.low_score }) }}
+        </span>
+      </div>
+
       <div class="stat-card">
         <span class="stat-label">{{ t('assistantAdmin.statTokens') }}</span>
         <strong class="stat-value">{{ tokenTotal }}</strong>

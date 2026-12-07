@@ -105,6 +105,62 @@ def _questions_before(answers) -> dict[int, str]:
     return result
 
 
+def _quality_metrics(answers, *, limit: int = CITATION_SCAN_LIMIT) -> dict:
+    """引用支撑率 / 剂量缺失率 / 低分检索率（第 594 批）。
+
+    ## 为什么需要它们
+
+    看板原来只有"降级率 / 缺口 / 没用率 / 延迟"，回答的质量**结构**没人量：
+      · 有引用，但正文根本没用到 —— 提示词要求"标序号"，模型可能标了却没用；
+      · 涉及用药却没写安全间隔期 —— 第 593 批已能自动补提醒，但要能统计频率；
+      · 最高检索分很低（< 10）却照样生成 —— 这类回答最可能是"勉强凑"的。
+
+    ## 口径
+
+      · `citation_used_rate` = 正文真正用到引用的回答 / **有引用的回答**；
+        降级文本（档案原文）不算 —— 它本来就没有 `【n】` 标记；
+      · `dosage_missing_rate` = 触发过用药提醒的回答 / 非降级回答；
+      · `low_score_rate` = 最高检索分 < 10 的回答 / 有检索诊断的回答
+        （第 594 批之前的消息没有 `usage.retrieval`，不计入分母，避免把历史数据当低分）。
+    """
+    rows = list(answers.values('citations', 'usage', 'degraded')[:limit])
+
+    with_citations = 0
+    citation_used = 0
+    dosage_missing = 0
+    low_score = 0
+    diagnostic_rows = 0
+    non_degraded = 0
+
+    for row in rows:
+        usage = row.get('usage') or {}
+        citations = row.get('citations') or []
+        if not row.get('degraded'):
+            non_degraded += 1
+            if usage.get('dosage_missing'):
+                dosage_missing += 1
+        if citations:
+            with_citations += 1
+            if usage.get('citation_marked'):
+                citation_used += 1
+        retrieval = usage.get('retrieval') or {}
+        if retrieval:
+            diagnostic_rows += 1
+            if int(retrieval.get('top_score', 0) or 0) < 10:
+                low_score += 1
+
+    return {
+        'citation_answers': with_citations,
+        'citation_used': citation_used,
+        'citation_used_rate': round(citation_used / with_citations, 4) if with_citations else 0.0,
+        'dosage_missing': dosage_missing,
+        'dosage_missing_rate': round(dosage_missing / non_degraded, 4) if non_degraded else 0.0,
+        'low_score': low_score,
+        'low_score_rate': round(low_score / diagnostic_rows, 4) if diagnostic_rows else 0.0,
+        'diagnostic_rows': diagnostic_rows,
+    }
+
+
 def _token_totals(answers) -> dict:
     """token 用量合计。
 
@@ -402,6 +458,8 @@ class AdminAssistantStatsView(APIView):
                 'useless_rate': round(useless / (helpful + useless), 4) if (helpful + useless) else 0.0,
                 'avg_latency_ms': int(latency),
                 'tokens': _token_totals(answers),
+                # 第 594 批：质量结构指标（引用支撑 / 剂量缺失 / 低分检索）
+                **_quality_metrics(answers),
             },
             'languages': {
                 row['lang'] or 'zh': row['n']

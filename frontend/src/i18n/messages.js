@@ -877,6 +877,12 @@ export const zhCN = {
     sourcesEmpty: '这段时间没有引用记录。',
     sourcesCount: '{count} 次',
     loadFailed: '看板加载失败',
+    statCitation: '引用支撑率',
+    citationHint: '正文用到引用的回答 {used} / 有引用 {total}',
+    statDosage: '用药字段缺失率',
+    dosageHint: '已自动补充提醒 {count} 条',
+    statLowScore: '低分检索率',
+    lowScoreHint: '最高检索分 < 10 的回答 {count} 条',
   },
   // ==========================================================================
   // 病害百科维护（管理后台 /admin/pests，第 122 批）
@@ -4777,6 +4783,12 @@ export const en = {
     sourcesEmpty: 'No citations in this window.',
     sourcesCount: '{count}×',
     loadFailed: 'Could not load the board',
+    statCitation: 'Citation support',
+    citationHint: '{used} of {total} cited answers actually use the citation',
+    statDosage: 'Missing dosage fields',
+    dosageHint: '{count} answers got an automatic notice',
+    statLowScore: 'Low-score retrievals',
+    lowScoreHint: '{count} answers had a top retrieval score below 10',
   },
   // Disease-wiki maintenance (admin console /admin/pests, batch 122)
   // Batch 166: my drafts (autosaved server-side drafts had no entry point before)
