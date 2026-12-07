@@ -515,6 +515,7 @@ class Command(BaseCommand):
             )
 
         pests_updated = prevent_created = profile_new = profile_upd = 0
+        prevented_en_kept = 0
         with transaction.atomic():
             for record in payload['records']:
                 pest, _how = self._resolve(record)
@@ -557,6 +558,15 @@ class Command(BaseCommand):
                     pests_updated += 1
 
                 # ② 防治：先删后写（该表无唯一约束，这是唯一的幂等做法）
+                #
+                # 第 596 批：删除之前先把英文措施按类别记下来 —— 中文没变时**原样带回去**。
+                # 原来这里直接 delete + create(measure=…) 不带 `measure_en`，
+                # 于是任何一次重跑导入都会把英文措施清空（英文界面下整段防治变回中文）。
+                # 中文**变了**的类别不保留英文：那段英文已经对不上新中文，留着更危险。
+                old_measures = {
+                    row.category: (row.measure or '', row.measure_en or '')
+                    for row in PreventionMethod.objects.filter(pest=pest)
+                }
                 PreventionMethod.objects.filter(pest=pest).delete()
                 for dim_key, (target, category_code) in DISEASE_FIELD_MAP.items():
                     if target != 'prevention':
@@ -564,11 +574,18 @@ class Command(BaseCommand):
                     value = (dims.get(dim_key) or '').strip()
                     if not value:
                         continue
-                    PreventionMethod.objects.create(pest=pest, category=category_code, measure=value)
+                    prev_measure, prev_measure_en = old_measures.get(category_code, ('', ''))
+                    keep_en = prev_measure_en if prev_measure == value else ''
+                    PreventionMethod.objects.create(
+                        pest=pest, category=category_code, measure=value, measure_en=keep_en,
+                    )
                     prevent_created += 1
+                    if keep_en:
+                        prevented_en_kept += 1
 
         self._ok(f'PestInfo 已更新 {pests_updated} 条（含学名/来源）')
-        self._ok(f'PreventionMethod 已重建 {prevent_created} 条')
+        self._ok(f'PreventionMethod 已重建 {prevent_created} 条'
+                 f'（其中 {prevented_en_kept} 条中文未变，英文措施已原样保留）')
         self._ok(f'CropHealthProfile 新建 {profile_new} 条 / 更新 {profile_upd} 条')
         self._ok('写入完成（单事务，已提交）。建议紧接着再跑一次 --dry-run 验证幂等性：'
                  '"将被替换"应变为 0')
