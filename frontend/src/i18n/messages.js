@@ -2934,6 +2934,7 @@ export const zhCN = {
     subscribePestOk: '已订阅该病害动态',
     unsubscribePestOk: '已取消该病害动态订阅',
     subscribeFailed: '订阅操作失败，请稍后重试',
+    imageSourceNote: '图片来自公开科普资料，仅作识别对照；如需商用请替换为自有或授权图片。',
   },
   // 第 75 批：应用内拍照（getUserMedia 实时取景 + 快门）
   camera: {
@@ -6807,6 +6808,7 @@ export const en = {
     subscribePestOk: 'Subscribed to updates for this disease',
     unsubscribePestOk: 'Unsubscribed from updates for this disease',
     subscribeFailed: 'Could not update the subscription, please try again later',
+    imageSourceNote: 'Image from public educational sources, for identification reference only; replace with licensed photos before commercial use.',
   },
   // Batch 75: in-app camera (getUserMedia live preview + shutter)
   camera: {

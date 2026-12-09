@@ -66,7 +66,8 @@
         <div v-else class="pest-grid">
           <div v-for="pest in filteredPests" :key="pest.id" class="pest-card">
             <div class="card-image-container">
-              <img :src="getFullImageUrl(pest)" :alt="localizedField(pest, 'name')" class="pest-image">
+              <img :src="getFullImageUrl(pest)" :alt="localizedField(pest, 'name')" class="pest-image"
+             loading="lazy" decoding="async">
             </div>
             <div class="card-content">
               <h3>{{ localizedField(pest, 'name') }}</h3>

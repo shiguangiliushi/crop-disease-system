@@ -45,7 +45,11 @@
         <!-- 第 603 批：没有实拍图时也占位（按作物显示 emoji）。
              原来 `v-if="pest.image"` 直接不渲染 —— 页面上半屏空白，像加载失败 -->
         <div class="image-container">
-          <img :src="fullImageUrl" :alt="localizedField(pest, 'name')" class="pest-image" />
+          <img :src="fullImageUrl" :alt="localizedField(pest, 'name')" class="pest-image"
+               loading="lazy" decoding="async" />
+          <!-- 第 606 批：配图来源标注。27 张来自公开科普/科研页面、未取得商用授权，
+               与其"装作自有"，不如如实说明"仅作识别对照" —— 也让后来换图的人知道口径。 -->
+          <p v-if="pest.image" class="image-source">{{ t('pestDetail.imageSourceNote') }}</p>
         </div>
         <div class="details-text">
           <div class="detail-section">
