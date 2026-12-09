@@ -40,4 +40,9 @@ class LoadKbOnlyTests(TestCase):   # 命令要查库，不能用 SimpleTestCase
         call_command('load_kb', '--dry-run', '--json', str(KB_JSON), stdout=buf)
         out = buf.getvalue()
         self.assertNotIn('--only 生效', out)
-        self.assertIn('38 条记录', out)
+        # 不写死条数：语料会扩（38 → 65 → …），写死只会让这条测试随语料更新而红。
+        # 断言的是"读到了整份语料"，用实际记录数比对。
+        import json
+
+        total = len(json.loads(KB_JSON.read_text(encoding='utf-8'))['records'])
+        self.assertIn(f'{total} 条记录', out)

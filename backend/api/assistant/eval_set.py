@@ -154,6 +154,34 @@ EVAL_CASES: list[EvalCase] = [
         note='来源: 词条锚点（同科两种病害 + 两个作物，最容易串）',
     ),
 
+
+    # ── 第 601 批：知识库扩到 65 条后的口语别名（取自真实问法）──────────
+    EvalCase(
+        question='番茄缺钙脐腐',
+        expect=['kb_nutrient_deficiency'],
+        # 不用 forbid：细菌性斑点病排在第 2 是词面近邻（都含"番茄/腐"），
+        # 只要**第一**是缺素就不是错误答案；forbid 留给"问番茄答土豆"那种跨作物错。
+        note='来源: 线上真实问法（脐腐 → 缺素症；此前 top1 被细菌性斑点病抢走）',
+        min_level='top1',
+    ),
+    EvalCase(
+        question='大棚早上叶子全是水珠要不要通风',
+        expect=['kb_leaf_wetness_dew', 'kb_greenhouse_climate'],
+        note='来源: 线上真实问法（水珠 → 结露；此前 0 命中）',
+    ),
+    EvalCase(
+        question='脐腐病',
+        expect=['kb_nutrient_deficiency'],
+        note='来源: 词条锚点（口语"脐腐病"）',
+        min_level='top1',
+    ),
+    EvalCase(
+        question='棚里闷热要不要放风',
+        expect=['kb_greenhouse_climate'],
+        note='来源: 词条锚点（放风 → 设施温湿度）',
+        min_level='top1',
+    ),
+
     # ── 口语/别名：不能因为用户没说学名就拒答 ──────────────────────────
     EvalCase(
         question='西红柿叶子背面长白毛',

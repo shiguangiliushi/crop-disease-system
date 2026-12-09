@@ -148,3 +148,7 @@ baseline-*.json
 # 它们被 Dockerfile 直接 COPY 进镜像，贸然从 HEAD 移除会让部署少文件。
 # 以后换权重请 scp 到服务器，并用 register_model_version 登记指纹。
 backend/api/newmodels/best_plantdoc17.pt
+# 第 601 批：本地 DB 备份文件带时间戳，`.sqlite3.bak` 规则匹配不到；含真实用户表与口令哈希，不入库
+db.sqlite3.bak-*
+# 参考文献 PDF（119 个 / 106 MB）：只在本地留档，不入库
+docs/knowledge_base/参考PDF/
