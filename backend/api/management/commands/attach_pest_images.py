@@ -237,6 +237,19 @@ class Command(BaseCommand):
 
         self.stdout.write(f'图片目录 {directory}｜候选文件 {len(files)} 张')
         resolution = resolve(files)
+
+        # 第 607 批：把"已经在别处挂载的旧图"从"未匹配"里摘出来。
+        # 实测扫 media/pest_images 时会出现 38 条 `image_*.JPG` 的未匹配噪声 ——
+        # 它们是**老词条正在用的图**，不是待挂的新图，混在"未匹配"里会让人误以为
+        # 有 38 张图没对上号。现在单独计数，报告只列真正没匹配上的。
+        referenced = {
+            Path(p.image.name).name
+            for p in PestInfo.objects.exclude(image='').only('image')
+            if p.image
+        }
+        already_mounted = [name for name, _why in resolution.unmatched if name in referenced]
+        resolution.unmatched = [x for x in resolution.unmatched if x[0] not in referenced]
+
         media_root = Path(settings.MEDIA_ROOT)
 
         pending = []
@@ -252,7 +265,7 @@ class Command(BaseCommand):
                 continue
             pending.append(plan)
 
-        self._print_plans(resolution, pending)
+        self._print_plans(resolution, pending, already_mounted)
 
         if not options['apply']:
             self._warn('dry-run：未复制文件、未写库')
@@ -299,7 +312,8 @@ class Command(BaseCommand):
             self._warn('dry-run：未写库')
 
     # ── 各类输出 ────────────────────────────────────────────────────────
-    def _print_plans(self, resolution: Resolution, pending: list[Plan]):
+    def _print_plans(self, resolution: Resolution, pending: list[Plan],
+                     already_mounted: list[str] | None = None):
         self.stdout.write('')
         for plan in resolution.plans:
             mark = {'pending': '+', 'identical': '=', 'conflict': '!'}[plan.status]
@@ -323,6 +337,10 @@ class Command(BaseCommand):
         self.stdout.write('')
         same = sum(1 for p in resolution.plans if p.status == 'identical')
         conflict = sum(1 for p in resolution.plans if p.status == 'conflict')
+        already_mounted = already_mounted or []
+        if already_mounted:
+            self.stdout.write(
+                f'  （另有 {len(already_mounted)} 张是**已挂载的旧图**，不参与本次匹配）')
         self.stdout.write(
             f'计划：新增/更新 {len(pending)} 条｜已一致 {same} 条｜冲突 {conflict} 条'
             f'｜未匹配 {len(resolution.unmatched)} 个｜歧义 {len(resolution.ambiguous)} 个'

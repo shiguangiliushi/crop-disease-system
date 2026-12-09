@@ -8,6 +8,7 @@
   · 匹配不上 / 一个文件对多条 / 多条对一个文件 → **不写**，进未匹配或歧义列表。
 """
 import tempfile
+from io import StringIO
 from pathlib import Path
 
 from django.core.management import call_command
@@ -155,3 +156,43 @@ class DetachAndInPlaceTests(TestCase):
                          stdout=open(Path(self.tmp.name) / 'd2.txt', 'w'))
         self.pest.refresh_from_db()
         self.assertEqual(self.pest.image.name, 'pest_images/cucumber_downy_mildew.jpg')
+
+class AlreadyMountedNoiseTests(TestCase):
+    """扫整个 media 目录时，旧图不该被报成"未匹配"（第 607 批）。
+
+    实测扫 `media/pest_images` 会列出 38 条 `image_*.JPG` 未匹配 ——
+    它们是老词条**正在用**的图，不是待挂的新图。混在"未匹配"里会让人以为
+    有 38 张没对上号，运维时得逐条排除。
+    """
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.media = Path(self.tmp.name) / 'media'
+        images = self.media / 'pest_images'
+        images.mkdir(parents=True)
+
+        # 老词条：图名是存储随机串，文件名里没有词条名
+        self.old = PestInfo.objects.create(
+            name='苹果黑星病', crop_type='苹果', english_identifier='apple_scab',
+            symptoms='x', description='y')
+        (images / 'image_8_abc.JPG').write_bytes(b'x')
+        self.old.image.name = 'pest_images/image_8_abc.JPG'
+        self.old.save(update_fields=['image'])
+
+        # 待挂的新词条
+        self.new = PestInfo.objects.create(
+            name='黄瓜霜霉病', crop_type='黄瓜', english_identifier='cucumber_downy_mildew',
+            symptoms='x', description='y')
+        (images / '黄瓜霜霉病.jpg').write_bytes(b'x')
+        self.images = images
+
+    def test_old_image_reported_separately_not_unmatched(self):
+        buf = StringIO()
+        with override_settings(MEDIA_ROOT=str(self.media)):
+            call_command('attach_pest_images', '--dir', str(self.images),
+                         '--in-place', '--dry-run', stdout=buf)
+        out = buf.getvalue()
+        self.assertIn('已挂载的旧图', out)
+        self.assertNotIn('image_8_abc.JPG：词条名与序号都没匹配上', out)
+        self.assertIn('未匹配 0 个', out)
