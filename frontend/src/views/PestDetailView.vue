@@ -42,7 +42,9 @@
         </div>
       </div>
       <div class="pest-content">
-        <div class="image-container" v-if="pest.image">
+        <!-- 第 603 批：没有实拍图时也占位（按作物显示 emoji）。
+             原来 `v-if="pest.image"` 直接不渲染 —— 页面上半屏空白，像加载失败 -->
+        <div class="image-container">
           <img :src="fullImageUrl" :alt="localizedField(pest, 'name')" class="pest-image" />
         </div>
         <div class="details-text">
@@ -111,6 +113,7 @@ import api from '@/api'; // Using the api object instead of apiClient
 import { useAuthStore } from '@/stores/auth';
 import PestEditDialog from '@/components/PestEditDialog.vue';
 import { toAbsoluteMediaUrl, formatApiError } from '@/api/http';
+import { placeholderImage } from '@/utils/cropPlaceholder';
 import { useI18n } from '@/i18n';  // 第 60 批：多语言
 import { useLocalized } from '@/utils/localized';  // 第 69 批：内容数据多语言
 // 第 401 批：病害详情页底部的「相关行业动态」（按 pest=<id> 过滤）
@@ -283,10 +286,15 @@ const CATEGORY_KEYS = {
 
 const categoryLabel = (key) => (CATEGORY_KEYS[key] ? t(CATEGORY_KEYS[key]) : t('prevent.general'));
 
-// Computed property to construct the full image URL
+// 图片地址：有图走统一构造器，无图按作物生成占位图（第 603 批）
 const fullImageUrl = computed(() => {
+  const path = pest.value?.image;
+  if (!path) {
+    return placeholderImage({ cropType: pest.value?.crop_type || '', label: t('news.noImage') });
+  }
   // 统一由 @/api/http 处理（自动去掉 /api 前缀、兼容绝对地址）
-  return toAbsoluteMediaUrl(pest.value?.image);
+  return toAbsoluteMediaUrl(path)
+    || placeholderImage({ cropType: pest.value?.crop_type || '', label: t('news.noImage') });
 });
 
 // Computed property to parse the prevention methods JSON string

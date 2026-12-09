@@ -66,7 +66,7 @@
         <div v-else class="pest-grid">
           <div v-for="pest in filteredPests" :key="pest.id" class="pest-card">
             <div class="card-image-container">
-              <img :src="getFullImageUrl(pest.image)" :alt="localizedField(pest, 'name')" class="pest-image">
+              <img :src="getFullImageUrl(pest)" :alt="localizedField(pest, 'name')" class="pest-image">
             </div>
             <div class="card-content">
               <h3>{{ localizedField(pest, 'name') }}</h3>
@@ -234,7 +234,8 @@ import { fetchCalendarCrops } from '@/api/calendar';
 // 第 50 批：离线资料包（断网时百科走本地缓存）
 import { refreshOfflinePack } from '@/api/offline';
 import { readWikiPack } from '@/utils/offlineStorage';
-import { useI18n } from '@/i18n';  // 第 59 批：多语言
+import { useI18n } from '@/i18n';
+import { placeholderImage } from '@/utils/cropPlaceholder';
 import { useLocalized } from '@/utils/localized';  // 第 69 批：内容数据多语言
 
 const { t } = useI18n();
@@ -384,23 +385,18 @@ const notSureItems = computed(() => [
   },
 ].filter((card) => FEATURE_FORUM || card.to !== '/forum'));   // 第 498 批：备案期间去掉论坛
 
-// 本地生成的占位图（原来是 https://via.placeholder.com，离线或断网时无法显示）
-// 第 84 批：图内"暂无图片"原来硬编码中文 —— 英文界面下图片内容仍是中文，改为随语言切换。
-const placeholderImage = computed(() =>
-  'data:image/svg+xml;charset=utf-8,' +
-  encodeURIComponent(
-    `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300">
-      <rect width="400" height="300" fill="#f2f8f4"/>
-      <path d="M200 78c-34 0-60 26-60 60 0 25 15 47 38 56-4-21 4-38 21-51-13 21-13 38-4 55h9c9-21 7-42-4-59 17 10 27 30 25 51 21-10 34-32 34-55 0-34-26-60-59-60z" fill="#bcd8ca"/>
-      <text x="200" y="232" font-family="Microsoft YaHei,PingFang SC,sans-serif" font-size="16" fill="#8aa79a" text-anchor="middle">${t('news.noImage')}</text>
-    </svg>`,
-  ),
-);
+// 占位图（第 603 批）：按作物显示 emoji + 浅色底，不再是统一灰块。
+// 生成逻辑抽到 `utils/cropPlaceholder` 便于单测与复用（详情页也会用）。
+const placeholderFor = (pest) => placeholderImage({
+  cropType: pest?.crop_type || '',
+  label: t('news.noImage'),
+});
 
-const getFullImageUrl = (imagePath) => {
-  // 无图时使用内置占位图；有图时交给统一的地址构造器处理
-  if (!imagePath) return placeholderImage.value;
-  return toAbsoluteMediaUrl(imagePath) || placeholderImage.value;
+const getFullImageUrl = (pest) => {
+  // 无图时按作物生成占位图；有图时交给统一的地址构造器处理
+  const imagePath = pest?.image;
+  if (!imagePath) return placeholderFor(pest);
+  return toAbsoluteMediaUrl(imagePath) || placeholderFor(pest);
 };
 
 const fetchPests = async () => {
