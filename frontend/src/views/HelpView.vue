@@ -52,7 +52,7 @@
         <h3 class="faq-group-title"><i :class="group.icon"></i> {{ group.title }}</h3>
         <el-collapse>
           <el-collapse-item v-for="(item, index) in group.items" :key="index" :title="item.q">
-            <p class="faq-answer" v-html="item.a"></p>
+            <p class="faq-answer" v-html="renderInline(item.a)"></p>
           </el-collapse-item>
         </el-collapse>
       </div>
@@ -101,7 +101,8 @@ import { FEATURE_FORUM, FEATURE_NEWS } from '@/config/features';
 import { ref, computed } from 'vue';
 import { ElMessage } from 'element-plus';
 import { CONTACT_EMAIL, copyText } from '@/utils/contact';
-import { useI18n } from '@/i18n';  // 第 79 批
+import { useI18n } from '@/i18n';
+import { renderInline } from '@/utils/inlineText';
 import BackButton from '@/components/BackButton.vue';  // 第 87 批：返回按钮
 
 export default {
@@ -192,7 +193,7 @@ const quickStart = computed(() => {
 
     // 第 79 批修复：模板里用了 t(...)，Options API **必须**把 t 放进 return，
     // 否则渲染时抛 `_ctx.t is not a function`，整页内容出不来（此前就是这样）。
-    return { t, quickStart, faqGroups, keyword, activeGroup, filteredGroups, contactByEmail };
+    return { t, quickStart, faqGroups, keyword, activeGroup, filteredGroups, contactByEmail, renderInline };
   },
 };
 </script>

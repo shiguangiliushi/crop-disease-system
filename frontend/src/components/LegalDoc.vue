@@ -27,9 +27,12 @@
       <article class="doc-content">
         <section v-for="section in sections" :id="section.id" :key="section.id" class="doc-section">
           <h2>{{ section.heading }}</h2>
-          <p v-for="(paragraph, index) in section.paragraphs || []" :key="`p${index}`">{{ paragraph }}</p>
+          <!-- 第 608 批：段落原来用 {{ }} 渲染，正文里的 **...** 与 <strong> 会原样漏出；
+               现在统一走 renderInline（先转义 HTML，再把 **x** 变成 <strong>）。 -->
+          <p v-for="(paragraph, index) in section.paragraphs || []" :key="`p${index}`"
+             v-html="renderInline(paragraph)"></p>
           <ul v-if="section.items && section.items.length">
-            <li v-for="(item, index) in section.items" :key="`i${index}`" v-html="item"></li>
+            <li v-for="(item, index) in section.items" :key="`i${index}`" v-html="renderInline(item)"></li>
           </ul>
         </section>
 
@@ -53,6 +56,7 @@
  */
 import { useI18n } from '@/i18n';
 import BackButton from '@/components/BackButton.vue';
+import { renderInline } from '@/utils/inlineText';
 
 export default {
   name: 'LegalDoc',
@@ -70,7 +74,8 @@ export default {
       const el = document.getElementById(id);
       if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
     };
-    return { scrollTo, t };
+    // renderInline：模板里渲染段落/列表项的内联加粗（第 608 批）
+  return { scrollTo, t, renderInline };
   },
 };
 </script>
