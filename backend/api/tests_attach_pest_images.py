@@ -28,10 +28,22 @@ class ResolveTests(TestCase):
             name='黄瓜白粉病', crop_type='黄瓜', english_identifier='cucumber_powdery_mildew',
             symptoms='x', description='y')
 
-    def test_match_by_leading_number(self):
+    def test_name_wins_over_number(self):
+        """文件名里的数字可能是"名称排序序号"也可能是"数据库 id"，两者会错位。
+
+        实测：本地 id 40 是黄瓜霜霉病，生产 id 45 才是同一条 —— 按数字硬匹配会挂错图。
+        所以**名称优先**；数字只在整个文件名里没有词条名时兜底。
+        """
+        order = list(PestInfo.objects.order_by('name'))
+        wrong_index = order.index(self.cucumber_pm) + 1   # 故意给一个"别的词条"的序号
+        result = resolve([Path(f'{wrong_index}_黄瓜霜霉病.jpg')])
+        self.assertEqual(len(result.plans), 1)
+        self.assertEqual(result.plans[0].pest, self.cucumber, '名称应压过错误的序号')
+
+    def test_number_is_fallback_when_no_name(self):
         order = list(PestInfo.objects.order_by('name'))
         index = order.index(self.cucumber) + 1
-        result = resolve([Path(f'{index}_随便什么名字.jpg')])
+        result = resolve([Path(f'{index}.jpg')])
         self.assertEqual(len(result.plans), 1)
         self.assertEqual(result.plans[0].pest, self.cucumber)
 
@@ -40,6 +52,13 @@ class ResolveTests(TestCase):
         result = resolve([Path('黄瓜白粉病-叶面.jpg')])
         self.assertEqual(len(result.plans), 1)
         self.assertEqual(result.plans[0].pest, self.cucumber_pm)
+
+
+    def test_match_by_english_identifier(self):
+        """文件名就是 english_identifier 时也能命中（运维整理后的命名）。"""
+        result = resolve([Path('cucumber_downy_mildew.jpg')])
+        self.assertEqual(len(result.plans), 1)
+        self.assertEqual(result.plans[0].pest, self.cucumber)
 
     def test_unmatched_is_reported_not_guessed(self):
         result = resolve([Path('完全无关的文件名.jpg')])
@@ -100,3 +119,39 @@ class CommandTests(TestCase):
         # 第二遍不该再产生一份文件
         files = list((self.media / 'pest_images').iterdir())
         self.assertEqual(len(files), 1)
+
+class DetachAndInPlaceTests(TestCase):
+    """撤图与"文件已在 MEDIA_ROOT"两种运维路径（第 604 批）。"""
+
+    def setUp(self):
+        self.pest = PestInfo.objects.create(
+            name='黄瓜霜霉病', crop_type='黄瓜', english_identifier='cucumber_downy_mildew',
+            symptoms='x', description='y')
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.media = Path(self.tmp.name) / 'media'
+        self.media.mkdir()
+
+    def test_detach_clears_image_but_keeps_file(self):
+        images = self.media / 'pest_images'
+        images.mkdir()
+        (images / 'cucumber_downy_mildew.jpg').write_bytes(b'x')
+        self.pest.image.name = 'pest_images/cucumber_downy_mildew.jpg'
+        self.pest.save(update_fields=['image'])
+
+        with override_settings(MEDIA_ROOT=str(self.media)):
+            call_command('attach_pest_images', '--detach', 'cucumber_downy_mildew', '--apply',
+                         stdout=open(Path(self.tmp.name) / 'd1.txt', 'w'))
+        self.pest.refresh_from_db()
+        self.assertFalse(self.pest.image)
+        self.assertTrue((images / 'cucumber_downy_mildew.jpg').exists(), '文件应保留，便于换图')
+
+    def test_in_place_updates_db_without_copying(self):
+        images_dir = self.media / 'pest_images'
+        images_dir.mkdir()
+        (images_dir / '黄瓜霜霉病.jpg').write_bytes(b'x')
+        with override_settings(MEDIA_ROOT=str(self.media)):
+            call_command('attach_pest_images', '--dir', str(images_dir), '--in-place', '--apply',
+                         stdout=open(Path(self.tmp.name) / 'd2.txt', 'w'))
+        self.pest.refresh_from_db()
+        self.assertEqual(self.pest.image.name, 'pest_images/cucumber_downy_mildew.jpg')
