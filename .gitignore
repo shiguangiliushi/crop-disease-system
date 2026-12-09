@@ -152,3 +152,10 @@ backend/api/newmodels/best_plantdoc17.pt
 db.sqlite3.bak-*
 # 参考文献 PDF（119 个 / 106 MB）：只在本地留档，不入库
 docs/knowledge_base/参考PDF/
+# 第 605 批：词条配图的**原图/压缩版只在本地与服务器 media 保存，不进 git**。
+#   · 来源是公开科普/科研页面，未取得商用授权 —— 提交到远端仓库等于再分发；
+#   · 服务器 /home/ubuntu/app/backend/media/pest_images 已有正式副本；
+#   · 本地保留 词条配图/（原图）与 词条配图_web/（压缩版）用于重做与对账。
+docs/knowledge_base/词条配图/
+docs/knowledge_base/词条配图_web/
+docs/knowledge_base/词条配图_upload/
