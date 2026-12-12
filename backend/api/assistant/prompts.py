@@ -315,6 +315,11 @@ DEGRADE_TEXT = {
         # 第 595 批：异常兜底（连词条原文都拿不到时）用这一条 ——
         # 原来的 'error' 模板要求 {body}，没有可用档案时会抛 KeyError。
         'error_plain': '（AI 助手暂时不可用：{reason}。请稍后再试。）',
+        #: 「能力边界」提示（第 612 批）：不改变答案，只在末尾补一句口径说明。
+        'capability_notice': (
+            '（本条回答整理自病害百科资料。该病害目前不在拍照识别模型的覆盖范围内，'
+            '用照片识别可能会匹配到症状相近的病害，请以百科描述自行核对。）'
+        ),
     },
     'en': {
         'no_llm': ('(The AI assistant is temporarily unavailable. The archive text below is shown '
@@ -344,6 +349,13 @@ DEGRADE_TEXT = {
                   'is shown for reference only.)\n\n{body}'),
         'error_plain': ('(The AI assistant is temporarily unavailable: {reason}. '
                         'Please try again later.)'),
+        #: Capability note (batch 612): appended when the cited entries are outside
+        #: the classifier's coverage, so users know a photo may match a look-alike.
+        'capability_notice': (
+            '(This answer is based on the knowledge base. The disease is currently outside '
+            'the photo-recognition model coverage, so a leaf photo may be matched to a '
+            'similar-looking disease; please verify against the description above.)'
+        ),
     },
 }
 
@@ -381,6 +393,12 @@ ERROR_HINT = {
         'other': 'the service is temporarily unavailable; please try again shortly',
     },
 }
+
+
+def capability_notice(lang: str = DEFAULT_LANG) -> str:
+    """能力边界提示（第 612 批）。取不到时回落中文，绝不抛异常。"""
+    table = DEGRADE_TEXT.get(normalize_lang(lang)) or DEGRADE_TEXT[DEFAULT_LANG]
+    return table.get('capability_notice') or DEGRADE_TEXT[DEFAULT_LANG]['capability_notice']
 
 
 def error_hint(kind: str, lang: str = DEFAULT_LANG) -> str:

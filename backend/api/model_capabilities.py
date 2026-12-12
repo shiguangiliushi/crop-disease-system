@@ -52,3 +52,21 @@ def is_model_supported(identifier: str | None) -> bool:
     if not ident:
         return False
     return ident in model_supported_identifiers()
+
+
+def _clear_cache(**kwargs):  # noqa: ARG001 —— 信号处理器要收 sender/instance 等参数
+    """词条变动时清掉缓存。
+
+    没有这一步，缓存会把**上一个测试用例的库内容**带进下一个用例
+    （全量跑时 `AssistantTests` 就因为拿到了空集合而失败；单跑却通过）。
+    生产上还有一层意义：后台新增/改名词条后，能力标注不必重启进程才更新。
+    """
+    model_supported_identifiers.cache_clear()
+
+
+from django.db.models.signals import post_delete, post_save  # noqa: E402
+
+from .models import PestInfo  # noqa: E402
+
+post_save.connect(_clear_cache, sender=PestInfo, dispatch_uid='model_capabilities_save')
+post_delete.connect(_clear_cache, sender=PestInfo, dispatch_uid='model_capabilities_delete')

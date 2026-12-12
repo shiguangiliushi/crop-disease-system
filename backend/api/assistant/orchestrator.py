@@ -42,7 +42,7 @@ from ..sensitive import mask_text  # 第 362 批：输出侧敏感词兜底
 from ..models_assistant import AssistantMessage, AssistantSession
 from . import context as context_builder
 from . import guard, llm, prompts, vision
-from . import dosage
+from . import capability, dosage
 from .retriever import is_crop_only
 from .retriever import detect_intent, detect_intents, search
 from .title import build_title  # 第 251 批：会话标题（病害 · 意图）
@@ -793,6 +793,13 @@ def ask(*, user, question: str, session: AssistantSession | None = None,
                     usage['single_source_collapsed'] = True
                 if dosage_missing:
                     usage['dosage_missing'] = dosage_missing
+                # 第 612 批：引用的词条全都不在模型覆盖范围内时，补一句口径
+                # （百科已标"仅百科参考"，助手侧不能一字不提）
+                answer, uncovered = capability.append_notice(
+                    answer, citations, lang=prepared.lang,
+                )
+                if uncovered:
+                    usage['capability_uncovered'] = uncovered
                 if not answer:
                     answer, reason, citations = prompts.degrade_text('no_source', prepared.lang), 'no_source', []
     except Exception as exc:  # noqa: BLE001 —— 兜底：任何意外都要变成可读回答
@@ -1031,6 +1038,13 @@ def ask_stream(*, user, question: str, session: AssistantSession | None = None,
     )
     if dosage_missing:
         usage['dosage_missing'] = dosage_missing
+
+    # 第 612 批：能力边界（与同步路径同一口径）
+    answer, uncovered = capability.append_notice(
+        answer, citations, lang=prepared.lang,
+    )
+    if uncovered:
+        usage['capability_uncovered'] = uncovered
 
     # 第 594 批：检索诊断
     if prepared.retrieval:
