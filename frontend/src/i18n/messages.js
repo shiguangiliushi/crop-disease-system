@@ -1334,6 +1334,8 @@ export const zhCN = {
     notSure4Desc: '带上照片、地区和最近天气发到论坛，有经验的种植户会帮你一起判断。',
     notSure4Link: '去论坛提问',
     allCrops: '全部',
+    modelSupported: '可拍照识别',
+    modelReferenceOnly: '仅百科参考',
   },
   legal: {
     toc: '目录',
@@ -2935,6 +2937,8 @@ export const zhCN = {
     unsubscribePestOk: '已取消该病害动态订阅',
     subscribeFailed: '订阅操作失败，请稍后重试',
     imageSourceNote: '图片来自公开科普资料，仅作识别对照；如需商用请替换为自有或授权图片。',
+    modelSupportedHint: '本系统的识别模型可以识别该病害 —— 在「识别」页拍照即可得到结果。',
+    modelReferenceHint: '该病害暂不在识别模型的覆盖范围内，本文仅作百科参考；拍照识别可能会给出相近病害。',
   },
   // 第 75 批：应用内拍照（getUserMedia 实时取景 + 快门）
   camera: {
@@ -5235,6 +5239,8 @@ export const en = {
     notSure4Desc: 'Post the photo, your region and recent weather in the forum — experienced growers will help.',
     notSure4Link: 'Ask in the forum',
     allCrops: 'All',
+    modelSupported: 'Photo-recognizable',
+    modelReferenceOnly: 'Reference only',
   },
   legal: {
     toc: 'Contents',
@@ -6809,6 +6815,8 @@ export const en = {
     unsubscribePestOk: 'Unsubscribed from updates for this disease',
     subscribeFailed: 'Could not update the subscription, please try again later',
     imageSourceNote: 'Image from public educational sources, for identification reference only; replace with licensed photos before commercial use.',
+    modelSupportedHint: 'The recognition model covers this disease — upload a leaf photo on the Detect page to get a result.',
+    modelReferenceHint: 'This disease is not covered by the recognition model yet. The article is reference-only; a photo may be matched to a similar disease.',
   },
   // Batch 75: in-app camera (getUserMedia live preview + shutter)
   camera: {

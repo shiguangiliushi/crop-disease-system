@@ -52,6 +52,11 @@
           <p v-if="pest.image" class="image-source">{{ t('pestDetail.imageSourceNote') }}</p>
         </div>
         <div class="details-text">
+          <!-- 第 610 批：说清"这条能不能拍照认出来"，避免用户拿照片试完以为系统坏了 -->
+          <p class="model-hint" :class="pest.model_supported ? 'is-supported' : 'is-reference'">
+            <i :class="pest.model_supported ? 'fas fa-camera' : 'fas fa-book-open'"></i>
+            {{ pest.model_supported ? t('pestDetail.modelSupportedHint') : t('pestDetail.modelReferenceHint') }}
+          </p>
           <div class="detail-section">
             <h3><i class="icon-symptom"></i> {{ t('pestDetail.symptoms') }}</h3>
             <p>{{ localizedField(pest, 'symptoms') || t('pestDetail.noSymptoms') }}</p>
@@ -494,6 +499,27 @@ const goBack = () => {
   border-radius: 10px;
   box-shadow: 0 4px 15px rgba(0,0,0,0.1);
   object-fit: cover;
+}
+
+.model-hint {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 0 0 18px;
+  padding: 10px 14px;
+  border-radius: 10px;
+  font-size: 13.5px;
+  line-height: 1.7;
+}
+
+.model-hint.is-supported {
+  color: #2f7d5b;
+  background: #eaf6f0;
+}
+
+.model-hint.is-reference {
+  color: #8a7a54;
+  background: #f7f2e6;
 }
 
 .detail-section {

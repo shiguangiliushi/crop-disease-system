@@ -25,6 +25,7 @@ from drf_spectacular.utils import extend_schema_field  # 第 401 批：轻量病
 from django.conf import settings  # 第 91 批：时区边界判断要用 TIME_ZONE
 from django.db.models import Count
 from django.utils import timezone  # 第 91 批：反馈里的识别摘要要按本地时区展示
+from .model_capabilities import is_model_supported
 from .models import (
     CustomUser, PestInfo, PreventionMethod, DetectionHistory, 
     Feedback, News, SensitiveWord, CropHealthProfile, NewsSubscription
@@ -457,11 +458,15 @@ class PreventionMethodSerializer(serializers.ModelSerializer):
 # New Serializer for the List View (more lightweight)
 class PestInfoListSerializer(serializers.ModelSerializer):
     image = serializers.SerializerMethodField()
+    # 第 610 批：这条词条模型能不能认出来（百科 65 条 ≠ 模型 39 类）。
+    # 前端据此标「可识别 / 仅百科」，避免用户看完百科拿照片却认不出。
+    model_supported = serializers.SerializerMethodField()
 
     class Meta:
         model = PestInfo
         fields = ('id', 'name', 'name_en', 'crop_type', 'crop_type_en', 'symptoms', 'symptoms_en',
-                  'english_identifier', 'image', 'scientific_name', 'reviewed_at')
+                  'english_identifier', 'image', 'scientific_name', 'reviewed_at',
+                  'model_supported')
         # 第 192 批补 `scientific_name`：列表页展示学名是常见需求，且它很短（最长 60 字），
         # 不会让这个"轻量"序列化器变重。**不加 `sources`** —— 那是详情才需要的。
 
@@ -469,6 +474,9 @@ class PestInfoListSerializer(serializers.ModelSerializer):
         if obj.image and hasattr(obj.image, 'url'):  # 检查图片是否存在
             return obj.image.url
         return ''
+
+    def get_model_supported(self, obj):
+        return is_model_supported(getattr(obj, 'english_identifier', ''))
 
 
 class CropHealthProfileSerializer(serializers.ModelSerializer):  # 第 192 批：作物健康管理档案
@@ -501,6 +509,7 @@ class PestInfoDetailSerializer(serializers.ModelSerializer):
     关系不存在时后者抛 RelatedObjectDoesNotExist，详情接口会 500 而不是返回 null。
     """
     image = serializers.SerializerMethodField()
+    model_supported = serializers.SerializerMethodField()  # 第 610 批：模型能否识别
     trigger = serializers.SerializerMethodField()
     trigger_en = serializers.SerializerMethodField()  # 第 72 批：发病规律（英文）
     prevention_methods = PreventionMethodSerializer(many=True, read_only=True)
@@ -517,7 +526,8 @@ class PestInfoDetailSerializer(serializers.ModelSerializer):
         fields = [
             'id', 'name', 'name_en', 'crop_type', 'crop_type_en', 'english_identifier', 'image', 
             'symptoms', 'symptoms_en', 'description', 'description_en', 'trigger', 'trigger_en',
-            'prevention_methods', 'scientific_name', 'sources', 'health_profile', 'reviewed_at'
+            'prevention_methods', 'scientific_name', 'sources', 'health_profile', 'reviewed_at',
+            'model_supported'
         ]
         # 第 192 批新增 `scientific_name` / `sources` / `health_profile`：
         # 前两个来自校准版知识库（学名 + 权威来源 URL），助手回答要引用 sources；
@@ -527,6 +537,9 @@ class PestInfoDetailSerializer(serializers.ModelSerializer):
         if obj.image and hasattr(obj.image, 'url'):  # 检查图片是否存在
             return obj.image.url
         return ''
+
+    def get_model_supported(self, obj):
+        return is_model_supported(getattr(obj, 'english_identifier', ''))
 
     def get_trigger(self, obj):
         return obj.description or '暂无发病规律信息'  # 返回描述或默认文本

@@ -71,6 +71,12 @@
             </div>
             <div class="card-content">
               <h3>{{ localizedField(pest, 'name') }}</h3>
+              <!-- 第 610 批：模型能力标签。百科 65 条 ≠ 模型 39 类，
+                   不标出来用户看完百科拍照却认不出，会以为是系统坏了。 -->
+              <p class="model-tag" :class="pest.model_supported ? 'is-supported' : 'is-reference'">
+                <i :class="pest.model_supported ? 'fas fa-camera' : 'fas fa-book-open'"></i>
+                {{ pest.model_supported ? t('wiki.modelSupported') : t('wiki.modelReferenceOnly') }}
+              </p>
               <p class="description">{{ localizedField(pest, 'symptoms') }}</p>
               <div class="card-actions">
                 <router-link :to="{ name: 'PestDetail', params: { english_identifier: pest.english_identifier } }" class="details-button">
@@ -960,6 +966,27 @@ flex-direction: column;
 margin: 0 0 0.75rem;
 font-size: 1.3rem;
 color: #212529;
+}
+
+.model-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin: 2px 0 8px;
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: 12px;
+  line-height: 1.7;
+}
+
+.model-tag.is-supported {
+  color: #2f7d5b;
+  background: #e8f5ee;
+}
+
+.model-tag.is-reference {
+  color: #8a7a54;
+  background: #f6f1e4;
 }
 
 .card-content .description {
