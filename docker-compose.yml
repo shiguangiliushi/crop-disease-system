@@ -1,0 +1,116 @@
+# ============================================================================
+# 一键起「后端 + 前端 + 移动端 + Nginx」（第 94 批）
+# ----------------------------------------------------------------------------
+# 用法：
+#   1) 先构建两个前端产物（Nginx 直接把 dist 发出去，不在容器里跑 node）：
+#        cd frontend && npm ci && npm run build-only
+#        cd ../mobile && npm ci && npm run build
+#   2) 准备后端环境变量：
+#        cp backend/.env.example backend/.env    # 至少填 DJANGO_SECRET_KEY
+#   3) 起服务：
+#        docker compose up -d --build
+#   4) 验证：
+#        curl -i http://localhost/api/health/          # 期望 200 + status ok
+#        浏览器打开 http://localhost/                   # 桌面端
+#        手机同网访问 http://<电脑IP>/m/                # 移动端
+#
+# ⚠️ 为什么不在容器里构建前端：一次 npm ci + vite build 会拉几百 MB node_modules，
+#    把镜像撑大且拖慢每次重建。前端产物是**静态文件**，构建一次即可，交给 Nginx。
+#    这也符合真实部署的做法。
+#
+# ⚠️ 数据库默认仍是 sqlite（挂卷持久化）。要上 Postgres 见文件末尾注释。
+# ============================================================================
+services:
+  backend:
+    build:
+      context: ./backend
+    image: crop-disease-backend:latest
+    restart: unless-stopped
+    env_file:
+      # 里面的 DJANGO_SECRET_KEY / DJANGO_ALLOWED_HOSTS 等；没有这个文件时
+      # 请改用下面的 environment 段显式传值。
+      - ./backend/.env
+    environment:
+      # 容器内固定值（会覆盖 .env 里的同名项，避免"本地开发值"被带进容器）
+      DJANGO_DEBUG: "False"
+      DJANGO_WHITENOISE: "True"
+      # 第 490 批改 True：识别图私有化（DJANGO_PRIVATE_DETECTION_UPLOADS=True）时，
+      # /media/detection_uploads/ 需要由 Django 的 MediaView 验签后再发；
+      # 其余目录仍由 Nginx `alias` 直出（nginx.conf 里只有 detection_uploads 走代理），
+      # 所以打开它不会让所有图片都过 gunicorn。
+      DJANGO_SERVE_MEDIA: "True"
+      GUNICORN_BIND: "0.0.0.0:8000"
+    volumes:
+      # 上传的图片必须落在宿主机上，否则重建容器就丢
+      - ./backend/media:/app/media
+      - ./backend/logs:/app/logs
+      # ⚠️ 第 438 批：**数据库也必须在宿主机上**。
+      # 之前只有 media/logs 两个挂载，而 Django 的默认 DB 是 /app/db.sqlite3
+      # （容器内）—— 于是每次 `up -d --build backend` 都会回退到镜像里那份快照。
+      # 实测：线上 141 条识别记录，宿主机文件里只有 140 条（重建吞了一条）。
+      # 注意：Dockerfile 的 `COPY . .` 会把 db.sqlite3 烤进镜像，所以
+      # backend/.dockerignore 必须排除它（否则镜像是"生产数据快照"）。
+      - ./backend/db.sqlite3:/app/db.sqlite3
+      # 备份产物也落宿主机：backend_backup 默认写 /backups（DJANGO_BACKUP_DIR），
+      # 不挂载的话备份跟着容器一起销毁（第 438 批之前就是这样丢的）。
+      - ./backups:/backups
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8000/api/health/"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+
+  nginx:
+    image: nginx:1.27-alpine
+    restart: unless-stopped
+    depends_on:
+      - backend
+    ports:
+      - "80:80"
+    volumes:
+      # 【生产机特定配置】以下 4 项在真实服务器上必须有，但**不能进这个模板**
+      # （模板里没有证书与 mobile/dist，照抄会起不来）。服务器那份用
+      # `git update-index --skip-worktree docker-compose.yml` 锁住，别被本模板覆盖：
+      #   - ./deploy/certs:/etc/nginx/certs:ro          # TLS 证书
+      #   - ./frontend/dist:/usr/share/nginx/html:ro    # 桌面端产物
+      #   - ./mobile/dist:/usr/share/nginx/html-mobile  # 移动端产物
+      #   - ./backend/media:/var/www/media:ro           # 由 nginx 直发的媒体
+      # 端口同理：真实服务器需要 "- \"443:443\"，模板里只留 80。
+      - ./deploy/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+      # 前端产物（先 npm run build-only / npm run build 生成）
+      - ./frontend/dist:/usr/share/nginx/html:ro
+      - ./mobile/dist:/usr/share/nginx/html-mobile:ro
+      # 媒体文件由 Nginx 直接发（比 Django 发高效得多）
+      - ./backend/media:/var/www/media:ro
+      # 第 509 批：访问日志落盘到宿主机，供 logrotate 保留 180 天（安全评估要求）
+      - ./logs/nginx:/var/log/nginx
+
+# ── 想换成 PostgreSQL ───────────────────────────────────────────────────────
+# 1) 取消下面注释，并把 psycopg[binary] 加进 backend/requirements-prod.txt
+# 2) 在 backend/.env 里设置：
+#      DJANGO_DB_ENGINE=postgres
+#      DJANGO_DB_NAME=cropdb
+#      DJANGO_DB_USER=crop
+#      DJANGO_DB_PASSWORD=<强密码>
+#      DJANGO_DB_HOST=db
+#      DJANGO_DB_PORT=5432
+#    （若 settings.py 还没读这些变量，请先在它里面接上 —— 目前它只支持 sqlite。）
+# 3) docker compose up -d
+#
+#  db:
+#    image: postgres:16-alpine
+#    restart: unless-stopped
+#    environment:
+#      POSTGRES_DB: cropdb
+#      POSTGRES_USER: crop
+#      POSTGRES_PASSWORD: change-me
+#    volumes:
+#      - pgdata:/var/lib/postgresql/data
+#    healthcheck:
+#      test: ["CMD-SHELL", "pg_isready -U crop -d cropdb"]
+#      interval: 10s
+#      retries: 5
+#
+# volumes:
+#   pgdata:

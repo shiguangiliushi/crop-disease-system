@@ -1,0 +1,199 @@
+# ============================================================================
+# 项目根 .gitignore（第 82 批 · P0 补齐）
+# ----------------------------------------------------------------------------
+# 此前只有 frontend/ mobile/ venv/ 各自带 .gitignore，**项目根与 backend/ 没有**，
+# 于是这些东西会被一起提交进库：
+#   · backend/db.sqlite3（约 2MB，且含真实用户表与口令哈希）
+#   · backend/logs/、backend/_terr.log（20MB 调试日志）
+#   · .env（密钥）
+# 下面按"运行时产物 / 本机配置 / 缓存"三类分开写，按需再放开。
+# ============================================================================
+
+# ── 运行时数据（能由代码重新生成，不该入库） ─────────────────────────────────
+*.sqlite3
+*.sqlite3-journal
+db.sqlite3
+# 第 154 批补：`backend_restore` 在替换数据库前会把旧库另存为 `*.pre-restore`
+# （`backend_restore.py` 的"安全网 4"）—— 那是**含真实用户表与口令哈希的整库副本**，
+# 而 `db.sqlite3` 的忽略规则**匹配不到它**（后缀不同）。
+# 第 154 批跑备份恢复演练时就留下了一个 2MB 的 `db.sqlite3.pre-restore`，
+# 那一刻它出现在 `git status` 的未跟踪列表里 —— 谁用 `git add .` 谁就可能把它推上公开仓库。
+*.pre-restore
+db.sqlite3.pre-restore
+*.sqlite3.bak
+logs/
+*.log
+*.log.*
+
+# ── 本机配置与密钥 ───────────────────────────────────────────────────────────
+# 口径（2026-10 安全核查后收紧）：.env* 一律忽略，只放行下面三个白名单。
+# 为什么不再用旧的两条（`.env` + `.env.*.local`）：`.env.development` 与
+# `.env.production` **都不以 .local 结尾**，旧规则匹配不到 —— 新造一个同名文件
+# 写进密钥就会被直接提交。
+.env
+.env.*
+# ⚠️ 第 432 批：白名单三行原来把注释写在**同一行**（`!.env.example   # 模板…`），
+#   gitignore 会把行尾的 `# …` 当成模式的一部分 —— 三条否定规则从来没生效过。
+#   （`.env.development` 之所以在库里，是它更早就被 add 过；新造 `.env.production` 加不进来。）
+#   注释必须单独成行。
+# 模板要入库（只有占位符）
+!.env.example
+# 已入库：只许放地址；VITE_ 变量会被打进前端包、公开可见
+!.env.development
+# 同上
+!.env.production
+*.pem
+*.key
+
+# ── Python ───────────────────────────────────────────────────────────────────
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+env/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+htmlcov/
+.coverage
+
+# ── Node / 前端产物 ──────────────────────────────────────────────────────────
+node_modules/
+dist/
+dist-ssr/
+coverage/
+*.local
+.vite/
+
+# ── 编辑器 / 系统 ────────────────────────────────────────────────────────────
+.idea/
+.vscode/
+!.vscode/extensions.json
+!.vscode/settings.json
+.DS_Store
+Thumbs.db
+
+# ── 工具产生的探针 / 临时文件（第 136 批补） ─────────────────────────────────
+# 背景：`frontend/src/components/.dsh-write-probe.tmp` 是**沙箱写入探针**留下的 0 字节
+# 空文件（2026-10-02 产生），被首次提交一起纳入了仓库 —— 每次 `git status` 都会看到它，
+# 但谁也不敢删（不知道是不是有用的）。
+# 教训：工具在工作区里留下的探针文件名要能被忽略，否则迟早混进提交。
+.dsh-*
+*.dsh-tmp
+
+# ── 备份产物（第 105 批补） ──────────────────────────────────────────────────
+# `manage.py backend_backup` 的默认输出目录。里面是**整个数据库副本 + 全部上传文件**，
+# 而且按 `--keep 30` 每天一份 —— 入库会让仓库迅速膨胀，且备份里含真实用户数据与口令哈希。
+# ⚠️ 这条是第 105 批做注释审计时顺手发现的漏项：第 102 批加了备份命令，
+#    但没有把默认备份目录加进忽略列表（实测根目录已经躺着 1 份 20MB 的备份）。
+backups/
+
+# ── 说明：以下**有意不忽略**，保持现状 ───────────────────────────────────────
+# media/            用户上传与示例图片；若不想入库请自行放开下面这行
+#   media/
+# frontend/public/  PWA 图标与 manifest（应用外壳，需要入库）
+
+# 截图证据目录（第 377 批）：验证用的截图，不入库，避免仓库膨胀
+dsh-shots/
+
+# 并行子任务/临时验证进程的日志目录（第 383 批）：含运行中进程的句柄，纯运行时产物
+_tmp_logs/
+
+# 仓库根的手工打包产物（第 417 批）：backend.zip / frontend.zip / mobile*.zip 合计 700+ MB，
+# 全都**超过 GitHub 单文件 100 MB 限制**。它们一直没被忽略 —— 一条 `git add -A` 就会把它们收进来。
+*.zip
+# ── media 运行期数据（第 626 批 / 627 批收紧）────────────────────────
+# 仓库已公开（public），用户上传/运行时生成的图片一律不入库：
+#   news_images/（通报生成图）、feedback_images/（用户反馈截图）、
+#   detection_history/（识别历史）、detection_uploads/、uploads/、avatars/ …
+# 第 626 批之前这些文件是"先入库、后加规则"，规则对已跟踪文件不生效；
+# 第 627 批已用 `git rm -r --cached` 把 3 个目录（52 个文件）移出跟踪（工作区文件保留）。
+# 仍跟踪的只有**种子图** `backend/media/pest_images/`（38 张病害词条配图）+ README.md。
+backend/media/*
+!backend/media/README.md
+
+# 本机临时补丁脚本（第 451 批误提交过一次）
+.git_*.py
+backend/.git_*.py
+
+# nginx 手工改动前的本地备份（机器特定，不入库）
+deploy/nginx.conf.bak*
+deploy/nginx.conf.broken*
+
+# ── 防止把构建产物 / 误拷文件提交进来（第 508 批）──────────────��────────────
+# 起因：一次写错的 scp 把 dist\* 拷到了 frontend/ 根目录，随后被 `git add -A` 提交了
+# 245 个文件（assets/ 232 个、model/ 3 个、sw.js、favicon 等）。
+# 注意只屏蔽**根目录**这几项：`frontend/src/assets` 是源码，不能被忽略。
+/frontend/assets/
+/frontend/model/
+/frontend/sw.js
+/frontend/favicon.ico
+/frontend/icon-192.png
+/frontend/icon-512.png
+/frontend/manifest.webmanifest
+
+# 本机临时验证脚本（Playwright 一次性跑完即删）
+.v*.mjs
+patch_*.py
+ci-*.log
+
+# 压测临时产物（第 529 批）：tokens 是凭证，结果 JSON 是本机数据
+loadtokens.txt
+tokens.txt
+baseline-*.json
+
+# 权重口径（公开版，2026-12-16）：
+#   · 随仓库：`api/newmodels/best.pt`（39 类分类模型，5.97MB）—— 测试与本地运行所需；
+#   · 不随仓库：`api/newmodels/best_plantdoc17.pt`（线上检测模型）、`api/models/best.pt`（旧版回退）、
+#     训练中间产物（yolov8n.pt / last.pt）—— 只保存在本地/服务器并纳入私有备份；
+#   · 指纹见《模型训练说明》权重指纹表；换权重请核对 sha256，并用 register_model_version 登记。
+backend/api/newmodels/best_plantdoc17.pt
+# 第 601 批：本地 DB 备份文件带时间戳，`.sqlite3.bak` 规则匹配不到；含真实用户表与口令哈希，不入库
+db.sqlite3.bak-*
+# 参考文献 PDF（119 个 / 106 MB）：只在本地留档，不入库
+docs/knowledge_base/参考PDF/
+# 第 605 批：词条配图的**原图/压缩版只在本地与服务器 media 保存，不进 git**。
+#   · 来源是公开科普/科研页面，未取得商用授权 —— 提交到远端仓库等于再分发；
+#   · 服务器 <APP_DIR>/backend/media/pest_images 已有正式副本；
+#   · 本地保留 词条配图/（原图）与 词条配图_web/（压缩版）用于重做与对账。
+docs/knowledge_base/词条配图/
+docs/knowledge_base/词条配图_web/
+docs/knowledge_base/词条配图_upload/
+
+# ── 不随公开仓库分发的内部材料（保留在本机/服务器，不跟踪）─────────────────
+# 运维脚本 / 机器特定配置（模板 nginx.conf、docker-compose.yml、systemd 样例保留跟踪）
+deploy/schedule/
+deploy/harden*.sh
+deploy/backup_offsite.sh
+deploy/run_alerts.sh
+deploy/smoke.sh
+deploy/logrotate-*
+deploy/nginx/
+docker-compose.override.yml
+# 模型权重：公开仓库仅保留 39 类分类权重（clone 后测试/本地识别所需）；其余权重不跟踪
+*.pt
+!backend/api/newmodels/best.pt
+# 内部文档（保留在本机/服务器，不进公开仓库）
+docs/系统完善记录.md
+docs/安全现状.md
+docs/安全加固清单.md
+docs/服务器运维命令速查.md
+docs/部署与运维.md
+docs/备份与恢复.md
+docs/可观测性.md
+docs/生产部署样板.md
+docs/提交与仓库约定.md
+docs/注释覆盖审计报告.md
+docs/移动端真机自测清单.md
+docs/knowledge_base/归档/
+docs/knowledge_base/*.xlsx
+# 词条配图来源/授权核对与对照表：内部合规材料，不随公开仓库分发
+docs/knowledge_base/配图来源与授权.md
+docs/knowledge_base/配图授权核对_*.md
+docs/knowledge_base/词条配图表.csv
+docs/tools/oneoff/
+docs/tools/backfill_*.py
+docs/tools/push_and_verify.py
+docs/tools/refresh_audit_report.py
+docs/tools/optimize_readme_images.py

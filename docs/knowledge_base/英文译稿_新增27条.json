@@ -1,0 +1,32 @@
+{
+  "_comment": "27 条新增词条的英文译稿（第 613 批）。当前先落 name_en / crop_type_en；symptoms_en / description_en 留空表示「本批未译」，命令会跳过而不是写成中文。字段留空即不动库内原值。",
+  "entries": [
+    { "identifier": "bean_anthracnose", "name": "菜豆豇豆炭疽病", "crop_type_en": "Cowpea", "name_en": "Bean anthracnose (bean and cowpea)" },
+    { "identifier": "bean_rust", "name": "菜豆豇豆锈病", "crop_type_en": "Cowpea", "name_en": "Bean rust (bean and cowpea)" },
+    { "identifier": "cucumber_downy_mildew", "name": "黄瓜霜霉病", "crop_type_en": "Cucumber", "name_en": "Cucumber downy mildew" },
+    { "identifier": "cucumber_fusarium_wilt", "name": "黄瓜枯萎病", "crop_type_en": "Cucumber", "name_en": "Cucumber Fusarium wilt" },
+    { "identifier": "cucumber_gray_mold", "name": "黄瓜灰霉病", "crop_type_en": "Cucumber", "name_en": "Cucumber gray mold" },
+    { "identifier": "cucumber_powdery_mildew", "name": "黄瓜白粉病", "crop_type_en": "Cucumber", "name_en": "Cucumber powdery mildew" },
+    { "identifier": "eggplant_phytophthora_rot", "name": "茄子绵疫病", "crop_type_en": "Eggplant", "name_en": "Eggplant Phytophthora fruit rot" },
+    { "identifier": "eggplant_verticillium_wilt", "name": "茄子黄萎病", "crop_type_en": "Eggplant", "name_en": "Eggplant Verticillium wilt" },
+    { "identifier": "kb_aphids", "name": "蚜虫（桃蚜、棉蚜）", "crop_type_en": "Multiple crops", "name_en": "Aphids (green peach aphid and cotton aphid)" },
+    { "identifier": "kb_chinese_cabbage_downy_mildew", "name": "白菜霜霉病", "crop_type_en": "Chinese cabbage", "name_en": "Chinese cabbage downy mildew" },
+    { "identifier": "kb_chinese_cabbage_soft_rot", "name": "白菜软腐病", "crop_type_en": "Chinese cabbage", "name_en": "Chinese cabbage bacterial soft rot" },
+    { "identifier": "kb_fertilizer_pesticide_injury", "name": "肥害与药害（蔬菜生理性伤害）", "crop_type_en": "Multiple crops", "name_en": "Fertilizer and pesticide injury (non-infectious)" },
+    { "identifier": "kb_grafted_seedlings", "name": "蔬菜嫁接育苗（防土传病害）", "crop_type_en": "Multiple crops", "name_en": "Grafted vegetable seedlings (soil-borne disease control)" },
+    { "identifier": "kb_greenhouse_climate", "name": "设施蔬菜温湿度管理（棚室环境调控）", "crop_type_en": "Multiple crops", "name_en": "Greenhouse climate management (temperature and humidity)" },
+    { "identifier": "kb_leaf_wetness_dew", "name": "天气结露与病害发生（叶面湿润时长）", "crop_type_en": "Multiple crops", "name_en": "Leaf wetness and dew (disease risk from wetness duration)" },
+    { "identifier": "kb_nutrient_deficiency", "name": "蔬菜缺素症（氮磷钾钙镁硼铁锌）", "crop_type_en": "Multiple crops", "name_en": "Vegetable nutrient deficiencies (N, P, K, Ca, Mg, B, Fe, Zn)" },
+    { "identifier": "kb_postharvest_storage", "name": "蔬菜采后贮藏保鲜（预冷与冷链）", "crop_type_en": "Multiple crops", "name_en": "Postharvest storage (precooling and cold chain)" },
+    { "identifier": "kb_root_knot_nematode", "name": "根结线虫（南方根结线虫）", "crop_type_en": "Multiple crops", "name_en": "Root-knot nematode (southern root-knot nematode)" },
+    { "identifier": "kb_soil_insects", "name": "地下害虫（蛴螬、蝼蛄、小地老虎、金针虫）", "crop_type_en": "Multiple crops", "name_en": "Soil insects (white grubs, mole crickets, cutworms, wireworms)" },
+    { "identifier": "kb_spider_mites", "name": "叶螨（红蜘蛛：朱砂叶螨、截形叶螨）", "crop_type_en": "Multiple crops", "name_en": "Spider mites (carmine and truncate spider mites)" },
+    { "identifier": "kb_sunscald_heat_wilt", "name": "日灼与高温萎蔫（非侵染性）", "crop_type_en": "Multiple crops", "name_en": "Sunscald and heat wilting (non-infectious)" },
+    { "identifier": "kb_thrips", "name": "蓟马（西花蓟马、瓜蓟马、豆大蓟马）", "crop_type_en": "Multiple crops", "name_en": "Thrips (western flower thrips, melon thrips and bean thrips)" },
+    { "identifier": "kb_variety_resistance_claims", "name": "品种抗病性查询口径（种子标签与审定公告）", "crop_type_en": "Multiple crops", "name_en": "Variety disease-resistance claims (seed labels and registration notices)" },
+    { "identifier": "kb_virus_vectors", "name": "蔬菜病毒病传播媒介（粉虱、蚜虫、蓟马）", "crop_type_en": "Multiple crops", "name_en": "Virus vectors in vegetables (whiteflies, aphids, thrips)" },
+    { "identifier": "kb_whitefly", "name": "烟粉虱", "crop_type_en": "Multiple crops", "name_en": "Sweetpotato whitefly (Bemisia tabaci)" },
+    { "identifier": "watermelon_melon_anthracnose", "name": "西瓜甜瓜炭疽病", "crop_type_en": "Watermelon", "name_en": "Watermelon and melon anthracnose" },
+    { "identifier": "watermelon_melon_fusarium_wilt", "name": "西瓜甜瓜枯萎病", "crop_type_en": "Watermelon", "name_en": "Watermelon and melon Fusarium wilt" }
+  ]
+}

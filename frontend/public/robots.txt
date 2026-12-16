@@ -1,0 +1,30 @@
+# robots.txt（第 531 批）
+# ----------------------------------------------------------------------------
+# 备案与 SEO 检查都会看这个文件。原则：**公开工具页允许抓取，个人数据页一律禁止**。
+#
+# 禁止抓取的路径都是"登录后才有的个人内容"（识别历史、反馈、消息、资料页），
+# 它们本来也需要登录才能看，写进 Disallow 是为了避免爬虫反复撞 401/302。
+# ----------------------------------------------------------------------------
+
+User-agent: *
+Allow: /
+
+# 需要登录的个人数据页
+Disallow: /history
+Disallow: /user/profile/
+Disallow: /feedback
+Disallow: /messages
+Disallow: /notifications
+Disallow: /admin/
+Disallow: /admin
+Disallow: /api/
+
+# 管理端登录页
+Disallow: /admin/login
+
+# 备案期间临时关闭的模块（恢复后删掉这三行）
+Disallow: /forum
+Disallow: /news
+Disallow: /consult
+
+Sitemap: https://www.shiguangiliushi.com/sitemap.xml

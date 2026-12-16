@@ -1,0 +1,108 @@
+# 智能农作物叶片病虫害识别系统
+
+**Crop Disease Recognition System** · Django 5.2 + Vue 3 + uni-app + ROS 2 + YOLOv8
+
+> 面向农户与农技人员的 Web / 移动端应用：上传一片叶子的照片，得到**病害名、置信度、逐叶标注框**与可执行的防治建议；结果可继续追问 AI 助手，答案只来自站内知识库并给出引用。配套管理后台覆盖词条、用户、内容、审计与助手质量，另含 ROS 2 检测节点与 uni-app 移动端。
+
+**在线体验**：<https://www.shiguangiliushi.com> · **精简导读**：[crop-disease-showcase](https://github.com/shiguangiliushi/crop-disease-showcase)（README + 架构图 + 接口/测试报告 + 关键代码节选）
+
+[![CI](https://github.com/shiguangiliushi/crop-disease-system/actions/workflows/ci.yml/badge.svg)](https://github.com/shiguangiliushi/crop-disease-system/actions/workflows/ci.yml)
+
+## 功能概览
+
+| 端 | 模块 | 能力 |
+|---|---|---|
+| 农户 | **病虫害识别** | 拍照/上传 → YOLOv8 叶片检测 → 逐叶病害结论与置信度；中文标注图；可下载 PDF 报告 |
+| 农户 | **智能问答** | 只依据站内知识库作答、带引用编号；查不到就明说；流式输出；多轮会话与反馈 |
+| 农户 | **病害百科** | 65 条词条（53 种病害 + 12 种健康作物）、7 个维度、中英双语、来源与修订说明 |
+| 农户 | **历史 / 预警 / 社区** | 识别历史与导出；当期高发病害与农事提醒；论坛、专家咨询、私信、通知 |
+| 游客 | **免登录试用** | 每天 3 次识别 + 5 次提问（DB 原子配额，按来源 IP，次日重置）|
+| 管理 | **内容 / 用户 / 系统助手** | 帖子·评论·举报审核与追溯；用户/角色/注销；百科与反馈；系统健康、助手质量、审计；自然语言查状态 + 可逆写（确认/撤销/审计）|
+| 端侧 | **移动端 / ROS 2** | H5 + uni-app（H5 / 小程序 / App，离线队列）；ROS 2 检测节点回传后端 |
+
+## 界面预览
+
+> 截图取自演示数据环境（账号为 `admin` / 演示用户，操作日志、评论均为演示内容）。
+
+![识别结果](docs/images/farmer-detect-result.webp)
+
+| ![农户首页](docs/images/farmer-home.webp) | ![管理端数据看板](docs/images/admin-dashboard.webp) |
+|---|---|
+| ![管理端系统助手](docs/images/admin-ops-assistant.webp) | |
+
+## 系统架构
+
+![系统架构](docs/assets/architecture.svg)
+
+- **三条关键流程**：识别（17 类叶片检测 + 39 类分类复核）、农户问答（RAG + 引用 + 守卫）、系统助手（LangGraph 工具循环 + 确认/撤销/审计）。
+- **关键设计**：同源部署；私有媒体走 HMAC 签名 URL；4 类角色 + 模块授权 + 对象级归属；游客配额 DB 原子扣减；双层限流。
+- 分层、数据模型与设计取舍见 [docs/architecture.md](docs/architecture.md)。
+
+## 技术栈
+
+- **后端**：Python 3.11 · Django 5.2 · DRF · drf-spectacular · SQLite · Redis · SSE 流式
+- **识别**：Ultralytics YOLOv8n（检测 17 类 + 分类 39 类两段式）· OpenCV · Pillow · 文泉驿正黑
+- **助手**：OpenAI 兼容协议 LLM（可切换）· 知识库检索 + 引用 + 用药字段校验 · LangGraph
+- **前端**：Vue 3 · Vite · Element Plus · Pinia · vue-i18n · jsPDF · Playwright；移动端 Vant / uni-app；ROS 2（rclpy）
+
+## 工程亮点
+
+- **两段式识别**：检测定位与分类判型解耦，模型版本随记录落库；权重指纹、指标与选型见 [docs/模型训练说明.md](docs/模型训练说明.md)。
+- **知识库可溯源**：65 条词条带来源与修订说明；中英双语覆盖 65/65 名称·症状·规律、325/325 防治；译稿写库前三重校验（完整性 / 无中文残留 / 数字对齐）。
+- **助手不是"能聊天的模型"**：农户问答只依据检索词条、附引用、查不到明说；系统助手默认只读，写操作必须可确认、可撤销并留审计。
+- **权限与隐私**：4 类角色 + 5 个管理模块 + 对象级归属；识别图/反馈图等私有媒体使用 HMAC 签名 URL（默认 1 小时）。
+- **反滥用**：图片验证码 + 登录失败锁定 + 接入层/应用层双层限流 + 游客原子配额。
+- **质量**：后端 1677 测试 / 前端 290 测试 / E2E 10 spec；CI 三 job（后端、前端、文档门禁）。
+
+## 仓库结构
+
+```text
+backend/      Django + DRF（模型/序列化器/视图/AI 服务/助手/鉴权/迁移/测试/脚本）
+frontend/     Vue 3 + Element Plus（views / components / api / stores / i18n / e2e / scripts）
+mobile/       移动端 H5（Vue 3 + Vant）
+mobile-uni/   uni-app（H5 / 小程序 / App）
+ros2_ws/      ROS 2 检测节点
+docs/         公开技术文档（架构 / API / 模型 / 助手 / 权限 / 知识库 / 测试…）
+deploy/       部署配置模板（nginx.conf、systemd 样例）；docker-compose.yml
+docs/tools/   文档门禁与开发检查脚本
+```
+
+## 快速开始
+
+> 仓库含 **1 份 39 类分类权重**（`backend/api/newmodels/best.pt`，约 6 MB），clone 后即可跑测试与本地整图识别；线上 17 类检测权重不在仓库（见 [docs/模型训练说明.md](docs/模型训练说明.md)）。运行识别请把 `.env.example` 复制为 `.env`；`backend/pests/` 提供 26 张测试样图。
+
+```bash
+# 后端
+cd backend && python -m venv .venv && . .venv/bin/activate
+pip install -r requirements.txt && cp .env.example .env
+python manage.py migrate && python manage.py runserver 0.0.0.0:8000
+
+# 前端
+cd frontend && npm ci && npm run dev        # http://127.0.0.1:5173
+npm run check && npx vitest run && npm run build
+```
+
+- 移动端：`cd mobile-uni && npm ci && npm run dev:h5`（另见 `mobile/`、`mobile-uni/docs/打包APK.md`）
+- ROS 2：见 [docs/ROS2接入.md](docs/ROS2接入.md)
+- 容器：`docker compose up -d --build`（模板见 `docker-compose.yml`）
+- 测试：`cd backend && python manage.py test <全部 api.tests* 模块> --noinput`；完整数字与局限见 [TEST_REPORT.md](TEST_REPORT.md)
+
+## 测试与质量
+
+| 层 | 结果 |
+|---|---|
+| 后端 Django Test | **1677 通过 / 1 skipped**（带仓库内权重；无权重时 3 项真模型/权重比对自动跳过）|
+| 前端 Vitest | **290 通过 / 35 文件**；`npm run check`、`npm run build` 通过 |
+| E2E Playwright | 10 个 spec（需完整运行环境，CI 不跑）|
+| 文档 / CI | 全 LF · 相对链接全通过；CI 3 job；`pip-audit` / `npm audit` |
+
+## 文档
+
+- 全部文档索引：[docs/README.md](docs/README.md)
+- 重点：[架构](docs/architecture.md) · [API 文档](docs/API文档.md) / [OpenAPI](docs/openapi.yaml) · [模型训练说明](docs/模型训练说明.md) · [智能回答助手框架](docs/智能回答助手框架.md) · [系统助手框架](docs/系统助手框架.md) · [角色与权限矩阵](docs/角色与权限矩阵.md) · [越权测试矩阵](docs/越权测试矩阵.md) · [知识库入库方案](docs/知识库入库方案.md) · [游客试用方案](docs/游客试用方案.md) · [测试报告](TEST_REPORT.md)
+
+## 许可与声明
+
+- 代码以 **AGPL-3.0** 发布（[LICENSE](LICENSE) / [NOTICE.md](NOTICE.md)）——识别链路依赖 **Ultralytics YOLOv8（AGPL-3.0）**。
+- 知识库内容来自公开农业推广与科研资料，逐条列出来源；**不构成农药使用建议**，实际用药以当地植保部门当期方案与农药登记标签为准。
+- 仓库包含完整应用代码、测试、CI 与公开技术文档；部署运维脚本、内部过程文档与用户数据不在仓库内。问题请开 Issue，线上联系方式见站点页脚。

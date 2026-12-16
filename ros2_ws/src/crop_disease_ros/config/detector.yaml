@@ -1,0 +1,17 @@
+# 病害识别节点默认参数（第 527 批）
+# 用 `ros2 launch ... detector.launch.py backend_url:=... backend_token:=...` 覆盖，
+# 或直接改这里（注意：不要把这个文件提交成含真实 token 的版本）。
+crop_disease_detector:
+  ros__parameters:
+    image_topic: /camera/image_raw
+    model_path: models/best.pt      # 换成本机绝对路径更稳
+    device: cpu                     # Jetson 用 cuda:0
+    conf_threshold: 0.35
+    imgsz: 640
+    max_fps: 5.0
+    publish_annotated: false
+    backend_url: ''                 # 空 = 只在本地发布，不回传
+    backend_token: ''
+    upload_images: false            # true 会把每帧原图传回（费流量，谨慎）
+    crop_hint: ''
+    source: robot

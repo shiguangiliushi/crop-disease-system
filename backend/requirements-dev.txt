@@ -1,0 +1,22 @@
+# ============================================================================
+# 开发/演示辅助依赖（第 94 批）
+# ----------------------------------------------------------------------------
+#   pip install -r requirements-dev.txt
+#
+# 这些包只被**管理命令**用到，跑业务不需要：
+#   · Faker      —— init_forum_data 造论坛演示数据
+#   · tabulate   —— forum_stats 在终端里打表格
+# 不装的话这些命令会报 ModuleNotFoundError；装 requirements.txt 就够了。
+# ============================================================================
+
+Faker>=30.0.0
+tabulate>=0.9.0
+
+# 覆盖率（第 289 批）：`coverage run --source=api manage.py test api.tests` + `coverage report -m`
+# 配置见 backend/.coveragerc（fail_under=60，逐步提高）
+coverage>=7.6.0
+
+# 并行跑测试（manage.py test --parallel）需要 tblib 来序列化子进程的 traceback，
+# 否则任何一个用例失败都会变成 "TypeError: cannot pickle 'traceback' object"，
+# 真实报错信息全丢（第 525 批踩过）。
+tblib>=3.0.0
