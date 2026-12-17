@@ -54,6 +54,10 @@ services:
       # 备份产物也落宿主机：backend_backup 默认写 /backups（DJANGO_BACKUP_DIR），
       # 不挂载的话备份跟着容器一起销毁（第 438 批之前就是这样丢的）。
       - ./backups:/backups
+      # 第 630 批：系统助手的运维文档检索要读 docs/。容器内 BASE_DIR=/app，
+      # DOCS_ROOT = BASE_DIR.parent / 'docs' = /docs —— 不挂载的话容器里没有 /docs，
+      # "备份过期了该怎么恢复"这类问题会永远回"文档检索没命中"（线上实测踩到）。
+      - ./docs:/docs:ro
     healthcheck:
       test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8000/api/health/"]
       interval: 30s

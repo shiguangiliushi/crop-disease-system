@@ -173,12 +173,26 @@ class OpsTools630Tests(TestCase):
         from django.conf import settings
         from pathlib import Path
 
-        if not (Path(settings.BASE_DIR).parent / 'docs' / '部署与运维.md').exists():
+        if not (Path(settings.BASE_DIR).parent / 'docs' / '部署手册（内部）').exists():
             self.skipTest('运维文档未随当前仓库分发（公开快照）')
         result = tools.search_ops_docs('怎么部署')
         top = result.data['hits'][0]
         self.assertNotEqual(top['path'], 'docs/备份与恢复.md')
         self.assertIn('部署', top['path'] + top['title'])
+
+    def test_compose_mounts_docs_where_tools_read_them(self):
+        """第 630 批（线上实测踩到的坑）：容器内 BASE_DIR=/app → DOCS_ROOT=/docs。
+
+        compose 不挂 `./docs:/docs:ro` 的话，本地测试（仓库里有 docs/）全绿，
+        线上容器里却永远"文档检索没命中"——"备份过期了该怎么恢复"给不出步骤。
+        """
+        from pathlib import Path
+
+        from django.conf import settings
+
+        compose = (Path(settings.BASE_DIR).parent / 'docker-compose.yml').read_text(encoding='utf-8')
+        self.assertIn('./docs:/docs:ro', compose)
+        self.assertEqual(tools.DOCS_ROOT, Path(settings.BASE_DIR).parent / 'docs')
 
 
 class OpsPrompt630Tests(SimpleTestCase):
