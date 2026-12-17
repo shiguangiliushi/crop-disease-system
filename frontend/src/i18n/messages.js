@@ -125,27 +125,33 @@ export const zhCN = {
   // 与农户端的 `assistant.*` 是两套文案：那边是病害问答，这边是运维问答。
   opsAssistant: {
     title: '系统助手',
-    subtitle: '问系统现在什么状态、该跑哪条命令；也可以让我改一条反馈（可逆操作，会留审计）。',
+    subtitle: '问系统状态、用户与反馈概览、运行数据或运维步骤；也可以让我改一条反馈（可逆、留审计）。',
     // 第 423 批：原来这里写的是"只有读权限"，助手已经能执行**可逆**写，文案必须跟着改 ——
     // 页面上声明错了边界，比没有声明更糟（用的人会以为"它不会动数据"）。
     permissionNote:
-      '能查健康检查、快照、操作日志、运行数据和 docs；也能执行可逆写：把反馈 #123 标为已处理、确认或排除训练样本、回复反馈。不可逆动作（删记录、清空历史）不做，它建议的命令也只会落在只读白名单内；每次写都会记进「操作日志」。',
+      '能查：系统健康/趋势、运行数据、识别质量、用户概览、反馈概览、操作日志、训练样本、误判线索、模型阈值与运维文档；能改：把反馈 #123 标为已处理/处理中、确认或排除训练样本、回复反馈（可逆、留审计）。不能做：停用/改用户账号、删除帖子/评论/反馈、改配置或重启服务——这些请到对应管理页面或运维流程处理。',
     placeholder:
-      '例如：系统健康现在有几项红？这周谁删了帖子？也可以说：把反馈 #123 标为已处理 / 回复 #123：已修复，请升级。（Ctrl+Enter 发送）',
+      '例如：系统健康现在几项红？现在有多少个用户？备份过期了该怎么恢复？也可以说：把反馈 #123 标为已处理 / 回复 #123：已修复，请升级。（Ctrl+Enter 发送）',
     ask: '提问',
     clear: '清空对话',
     examplesLabel: '试试：',
     emptyHint: '问一句试试。它会把用到的工具结果摊开，并给出来源。',
     thinking: '正在查…',
-    evidenceLabel: '证据',
+    evidenceLabel: '证据摘要',
+    diagnosticsLabel: '诊断详情',
+    diagnosticsIntent: '意图',
+    diagnosticsTools: '工具与耗时',
+    diagnosticsLatency: '总耗时',
+    diagnosticsDegraded: '降级原因',
+    diagnosticsVerified: '数字校验',
     degradedLabel: '降级',
     unverifiedLabel: '数字未通过校验',
     // 第 555 批：上下文压缩 / 降级原因（机器码留在 title 里，正文说人话）
-    compactedHint: '工具返回的数据较长，模型看到的是压缩后的摘要（完整数据见下方「证据」）',
+    compactedHint: '工具返回的数据较长，模型看到的是压缩后的摘要（完整数据见下方「证据摘要」）',
     degradeLlmError: '模型调用失败，以下是工具原始结果',
     degradeTimeout: '模型超时，以下是工具原始结果',
     degradeRateLimited: '请求过于频繁，请稍后再问',
-    degradeNoIntent: '这个问题不在能查的范围内',
+    degradeNoIntent: '这个问题我查不到，也做不了',
     degradeActionFailed: '写操作没有执行成功',
     degradeVerifyFailed: '答案里的数字与工具结果对不上，已换成原始表格',
     degradeNoSource: '工具没查到相关内容',
@@ -169,9 +175,10 @@ export const zhCN = {
     confirmNotRun: '没有执行',
     confirmFailed: '确认失败，请稍后再试',
     example1: '系统健康现在什么状态？',
-    example2: '最近 14 天健康快照缺了几天？',
+    example2: '现在有多少个用户？',
     example3: '这周谁删了帖子？',
     example4: '备份过期了该怎么恢复？',
+    example5: '待处理的反馈有多少条？',
     statsTitle: '观测',
     statsRangeHint: '统计窗口',
     statsDays7: '近 7 天',
@@ -1089,7 +1096,7 @@ export const zhCN = {
     // 第 554 批：备份/快照断档横幅（只在能从数据验证的两项过期时出现）
     taskStaleTitle: '定时任务可能没在跑',
     taskStaleBody: '检测到 {items} 已经过期（明细见下方「定时任务」）。',
-    taskStaleHint: '到服务器执行 crontab -l 确认任务已安装；清单见 部署手册（内部） §三·方式B。',
+    taskStaleHint: '到服务器执行 crontab -l 确认任务已安装；清单见 docs/部署手册（内部） §三·方式B。',
     taskBackupAge: '（{hours} 小时前）',
     taskStaleTag: '已过期',
     taskNotTracked: '未记录',    title: '系统健康',
@@ -4106,28 +4113,34 @@ export const en = {
   // disease questions, this one answers "what is the system doing right now".
   opsAssistant: {
     title: 'System assistant',
-    subtitle: 'Ask what the system looks like right now and which command to run; you can also have it change one feedback record (reversible, always audited).',
+    subtitle: 'Ask about system status, user & feedback overviews, runtime data or ops steps; you can also have it change one feedback record (reversible, audited).',
     // Batch 423: this used to say "read-only". The assistant can now perform
     // *reversible* writes, so the note has to match — a wrong boundary stated on
     // the page is worse than no boundary at all.
     permissionNote:
-      'It can read health checks, snapshots, audit logs, runtime data and the docs, and it can perform reversible writes: mark feedback #123 as handled, confirm or reject a training sample, reply to feedback. Irreversible actions (deleting records, purging history) are not available, and the commands it suggests stay inside the read-only whitelist. Every write is recorded in the audit log.',
+      'Reads: system health/trend, runtime data, recognition quality, user overview, feedback overview, audit logs, training samples, misdetection clues, model thresholds and ops docs. Writes (reversible, audited): mark feedback #123 as handled/processing, confirm or reject a training sample, reply to feedback. Not available: disabling/editing user accounts, deleting posts/comments/feedback, changing config or restarting services — use the corresponding admin pages or ops runbook.',
     placeholder:
-      'e.g. Which health checks are failing? Who deleted posts this week? You can also say: mark feedback #123 as handled / reply to #123: fixed, please upgrade. (Ctrl+Enter to send)',
+      'e.g. Which health checks are failing? How many users are there? How do I recover from a stale backup? You can also say: mark feedback #123 as handled / reply to #123: fixed, please upgrade. (Ctrl+Enter to send)',
     ask: 'Ask',
     clear: 'Clear',
     examplesLabel: 'Try:',
     emptyHint: 'Ask something. It will show the tool results it used and where they came from.',
     thinking: 'Checking…',
-    evidenceLabel: 'Evidence',
+    evidenceLabel: 'Evidence summary',
+    diagnosticsLabel: 'Diagnostics',
+    diagnosticsIntent: 'Intent',
+    diagnosticsTools: 'Tools & latency',
+    diagnosticsLatency: 'Total latency',
+    diagnosticsDegraded: 'Degraded because',
+    diagnosticsVerified: 'Number check',
     degradedLabel: 'Degraded',
     unverifiedLabel: 'Numbers failed verification',
     // 第 555 批：上下文压缩 / 降级原因
-    compactedHint: 'Tool output was long, so the model saw a compressed summary (full data in Evidence below)',
+    compactedHint: 'Tool output was long, so the model saw a compressed summary (full data in Evidence summary below)',
     degradeLlmError: 'Model call failed — raw tool output follows',
     degradeTimeout: 'Model timed out — raw tool output follows',
     degradeRateLimited: 'Too many requests, please retry shortly',
-    degradeNoIntent: 'This question is outside what I can look up',
+    degradeNoIntent: 'I cannot look that up or do that',
     degradeActionFailed: 'The write action did not succeed',
     degradeVerifyFailed: 'Numbers did not match tool output; showing the raw table instead',
     degradeNoSource: 'No matching material found',
@@ -4152,9 +4165,10 @@ export const en = {
     confirmNotRun: 'Not executed',
     confirmFailed: 'Confirmation failed, please try again',
     example1: 'What is the current system health?',
-    example2: 'How many health snapshots are missing in the last 14 days?',
+    example2: 'How many users are there right now?',
     example3: 'Who deleted posts this week?',
     example4: 'How do I recover from a stale backup?',
+    example5: 'How many feedback items are pending?',
     statsTitle: 'Observability',
     statsRangeHint: 'Window',
     statsDays7: 'Last 7 days',
@@ -7849,8 +7863,5 @@ export const en = {
 };
 
 export const messages = { 'zh-CN': zhCN, en };
-
-
-
 
 

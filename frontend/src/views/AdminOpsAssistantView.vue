@@ -191,12 +191,6 @@
           <p v-else-if="turn.failed" class="ops-text is-failed">{{ t('opsAssistant.failed') }}</p>
           <p v-else class="ops-text is-waiting">{{ t('opsAssistant.thinking') }}</p>
 
-          <!-- 第 555 批：模型看到的是压缩摘要时明说 —— 否则"查不到某数据"会被
-               误当成"系统确实没有这份数据"，而其实是截断在摘要之外 -->
-          <p v-if="turn.compacted && !turn.streaming" class="ops-compacted">
-            <i class="fas fa-scissors"></i> {{ t('opsAssistant.compactedHint') }}
-          </p>
-
           <!-- 第 470 批：长回答折叠 + 一键复制 + 有用/没用 -->
           <div v-if="turn.answer" class="ops-answer-tools">
             <el-button v-if="isLong(turn)" size="small" link @click="toggleCollapse(turn)">
@@ -290,32 +284,8 @@
               {{ formatApiError(turn.pendingError, t('opsAssistant.confirmFailed')) }}
             </p>
           </div>
-          <div class="ops-meta">
-            <el-tag v-if="turn.intent" size="small" effect="plain">{{ turn.intent }}</el-tag>
-            <el-tag
-              v-for="tool in turn.tools || []"
-              :key="tool.name"
-              size="small"
-              effect="plain"
-              :type="tool.ok ? 'success' : 'danger'"
-            >
-              {{ tool.name }} · {{ tool.ms }} ms
-            </el-tag>
-            <!-- `degraded` 标签在"待确认"时**不显示**：那不是降级，是等管理员点确认 -->
-            <el-tag
-              v-if="turn.degraded && !turn.pending"
-              size="small"
-              type="warning"
-              effect="plain"
-              :title="turn.degrade_reason || ''"
-            >
-              {{ t('opsAssistant.degradedLabel') }}{{ turn.degrade_reason ? ` · ${degradeText(turn.degrade_reason)}` : '' }}
-            </el-tag>
-            <el-tag v-if="turn.verified === false" size="small" type="danger" effect="plain">
-              {{ t('opsAssistant.unverifiedLabel') }}
-            </el-tag>
-          </div>
-
+          <!-- 第 630 批：主界面只留"人话 + 证据摘要 + 操作按钮"；
+               意图 / 工具名与耗时 / 降级原因 / 数字校验 / 压缩提示 全部收进「诊断详情」。 -->
           <el-collapse v-if="(turn.evidence || []).length" class="ops-evidence">
             <el-collapse-item
               :title="`${t('opsAssistant.evidenceLabel')}（${turn.evidence.length}）`"
@@ -335,6 +305,52 @@
                   </p>
                 </li>
               </ul>
+            </el-collapse-item>
+          </el-collapse>
+
+          <el-collapse v-if="hasDiagnostics(turn)" class="ops-diagnostics">
+            <el-collapse-item :title="t('opsAssistant.diagnosticsLabel')" :name="`diag-${index}`">
+              <div v-if="turn.intent" class="ops-diag-row">
+                <span class="ops-diag-label">{{ t('opsAssistant.diagnosticsIntent') }}</span>
+                <el-tag size="small" effect="plain">{{ turn.intent }}</el-tag>
+              </div>
+              <div v-if="(turn.tools || []).length" class="ops-diag-row">
+                <span class="ops-diag-label">{{ t('opsAssistant.diagnosticsTools') }}</span>
+                <el-tag
+                  v-for="tool in turn.tools"
+                  :key="tool.name"
+                  size="small"
+                  effect="plain"
+                  :type="tool.ok ? 'success' : 'danger'"
+                >
+                  {{ tool.name }} · {{ tool.ms }} ms
+                </el-tag>
+              </div>
+              <div v-if="turn.latency_ms" class="ops-diag-row">
+                <span class="ops-diag-label">{{ t('opsAssistant.diagnosticsLatency') }}</span>
+                <span>{{ turn.latency_ms }} ms</span>
+              </div>
+              <!-- `degraded` 行在"待确认"时**不显示**：那不是降级，是等管理员点确认 -->
+              <div v-if="turn.degraded && !turn.pending" class="ops-diag-row">
+                <span class="ops-diag-label">{{ t('opsAssistant.diagnosticsDegraded') }}</span>
+                <el-tag
+                  size="small"
+                  type="warning"
+                  effect="plain"
+                  :title="turn.degrade_reason || ''"
+                >
+                  {{ t('opsAssistant.degradedLabel') }}{{ turn.degrade_reason ? ` · ${degradeText(turn.degrade_reason)}` : '' }}
+                </el-tag>
+              </div>
+              <div v-if="turn.verified === false" class="ops-diag-row">
+                <span class="ops-diag-label">{{ t('opsAssistant.diagnosticsVerified') }}</span>
+                <el-tag size="small" type="danger" effect="plain">
+                  {{ t('opsAssistant.unverifiedLabel') }}
+                </el-tag>
+              </div>
+              <p v-if="turn.compacted && !turn.streaming" class="ops-compacted">
+                <i class="fas fa-scissors"></i> {{ t('opsAssistant.compactedHint') }}
+              </p>
             </el-collapse-item>
           </el-collapse>
         </div>
@@ -415,6 +431,18 @@ const DEGRADE_TEXT_KEYS = {
 const degradeText = (reason) => (reason
   ? t(`opsAssistant.${DEGRADE_TEXT_KEYS[reason] || 'degradeOther'}`)
   : '');
+
+/**
+ * 第 630 批：意图 / 工具耗时 / 降级原因 / 数字校验 收进「诊断详情」折叠区，
+ * 只有确实有技术细节时才显示 —— 主界面只留回答、证据摘要与操作按钮。
+ */
+const hasDiagnostics = (turn) => Boolean(
+  turn.intent
+  || (turn.tools || []).length
+  || turn.degraded
+  || turn.verified === false
+  || turn.compacted,
+);
 
 /* ── 回答的折叠 / 复制（第 470 批）──────────────────────────────────── */
 //: 超过这个字数才折叠。运维回答常带命令与步骤，600 字是个"确实太长"的界。
@@ -510,6 +538,7 @@ const examples = computed(() => [
   t('opsAssistant.example2'),
   t('opsAssistant.example3'),
   t('opsAssistant.example4'),
+  t('opsAssistant.example5'),
 ]);
 
 async function submit() {
@@ -1000,6 +1029,27 @@ function reset() {
   margin: 0 0 4px;
   color: var(--el-text-color-regular);
   word-break: break-all;
+  white-space: pre-wrap;
+}
+
+/* 第 630 批：技术细节收进「诊断详情」—— 默认折叠，主界面不露内部标识 */
+.ops-diagnostics {
+  margin-top: 10px;
+}
+
+.ops-diag-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 6px;
+  font-size: 12.5px;
+  line-height: 1.6;
+}
+
+.ops-diag-label {
+  min-width: 5em;
+  color: var(--el-text-color-secondary);
 }
 
 .ops-composer {

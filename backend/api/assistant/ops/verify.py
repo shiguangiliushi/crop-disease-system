@@ -22,6 +22,7 @@ RAG 侧靠"引用必须真实存在"防编造；系统助手没有引用，只�
 """
 from __future__ import annotations
 
+import json
 import re
 
 #: 答案里允许出现的 `manage.py` 命令（与 `tools.READONLY_COMMANDS` 同一口径，外加两个"只读/干跑"
@@ -49,13 +50,38 @@ def find_commands(answer: str) -> list[str]:
     return _COMMAND.findall(answer or '')
 
 
-def block_commands(answer: str) -> tuple[str, list[str]]:
-    """把不在白名单里的命令就地隐藏，返回 (清理后的答案, 被隐藏的命令名)"""
+def allowed_commands(results) -> set[str]:
+    """本次可援引的 `manage.py` 命令 = 静态白名单 ∪ **工具结果/文档正文里出现过的命令**。
+
+    第 630 批：原来只认静态白名单，导致"备份过期了怎么恢复"的正确答案里
+    `python manage.py backend_restore … --yes` 被当成未授权命令隐藏（步骤全废）。
+    规则改成"文档里写了的恢复/备份/演练命令可以按原文引用"——模型从检索到的文档
+    正文抄命令是安全的；**凭空编一个命令**仍会被拦（它不在结果里，也不在白名单里）。
+    """
+    names = set(COMMAND_WHITELIST)
+    for result in results:
+        for blob in (getattr(result, 'data', None), getattr(result, 'evidence', None),
+                     getattr(result, 'error', '')):
+            try:
+                text = json.dumps(blob, ensure_ascii=False, default=str)
+            except (TypeError, ValueError):
+                text = str(blob)
+            names.update(_COMMAND.findall(text or ''))
+    return names
+
+
+def block_commands(answer: str, *, allowed=None) -> tuple[str, list[str]]:
+    """把不在白名单里的命令就地隐藏，返回 (清理后的答案, 被隐藏的命令名)
+
+    `allowed` 不传时退回静态白名单（`COMMAND_WHITELIST`）；编排层会传
+    `allowed_commands(results)`（静态白名单 + 本次文档正文里出现过的命令）。
+    """
+    permitted = set(allowed) if allowed is not None else set(COMMAND_WHITELIST)
     blocked: list[str] = []
 
     def _replace(match):
         name = match.group(1)
-        if name in COMMAND_WHITELIST:
+        if name in permitted:
             return match.group(0)
         if name not in blocked:
             blocked.append(name)

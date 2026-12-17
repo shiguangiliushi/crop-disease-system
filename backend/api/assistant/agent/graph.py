@@ -98,10 +98,19 @@ def build_graph(*, user=None, model=None, checkpointer=None):
     def plan(state: AgentState) -> dict:
         messages = list(state.get('messages') or [])
         if not messages:
-            messages = [
-                SystemMessage(content=system_prompt(state.get('lang', 'zh'))),
-                HumanMessage(content=state.get('question', '')),
-            ]
+            messages = [SystemMessage(content=system_prompt(state.get('lang', 'zh')))]
+            # 第 630 批：多轮上下文（最近 8 条、每条最多 2000 字，与读链路同一口径）。
+            # 之前 agent 路径完全没接 history —— "那昨天呢" 这类追问会丢上下文。
+            for turn in (state.get('history') or [])[-8:]:
+                if not isinstance(turn, dict):
+                    continue
+                role = turn.get('role')
+                content = turn.get('content')
+                if role in ('user', 'assistant') and isinstance(content, str) and content.strip():
+                    messages.append(
+                        HumanMessage(content=content[:2000]) if role == 'user'
+                        else AIMessage(content=content[:2000]))
+            messages.append(HumanMessage(content=state.get('question', '')))
         # 见 repair_unanswered 的说明：调用模型前先把配对补齐，否则这一轮必然 400
         repairs = repair_unanswered(messages)
         response = bound_model.invoke(messages + repairs)

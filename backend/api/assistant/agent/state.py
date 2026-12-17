@@ -36,6 +36,9 @@ class AgentState(TypedDict, total=False):
     #: 管理员原话。"目标必须来自原话"这条校验要用它，所以必须全程带着，
     #: 不能只放在 HumanMessage 里靠模型忠实地复述。
     question: str
+    #: 多轮上下文（`[{'role': 'user'|'assistant', 'content': str}]`，第 630 批补）——
+    #: 之前 agent 路径完全没接历史，追问"那昨天呢"会丢上下文。
+    history: list[dict]
     lang: str
     #: 已经走了几步
     steps: int

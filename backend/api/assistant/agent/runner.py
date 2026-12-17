@@ -70,7 +70,7 @@ def confirmation_text(pending: dict, token: str, *, lang: str = 'zh') -> str:
     return '\n'.join(lines)
 
 
-def run_agent(*, question: str, user=None, lang: str = 'zh',
+def run_agent(*, question: str, user=None, lang: str = 'zh', history=None,
               thread_id: str | None = None, model=None, checkpointer=None) -> dict:
     """跑一次系统助手 agent。返回统一的结果字典（字段见各分支）。
 
@@ -84,6 +84,7 @@ def run_agent(*, question: str, user=None, lang: str = 'zh',
     initial = {
         'messages': [],
         'question': question,
+        'history': list(history or []),
         'lang': lang,
         'steps': 0,
         'writes': 0,

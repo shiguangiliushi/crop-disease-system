@@ -1,4 +1,4 @@
-"""八个只读工具 —— 系统助手**读**侧的"手脚"。
+"""十个只读工具 —— 系统助手**读**侧的"手脚"。
 
 写侧不在这里：第 423 批另开了 `actions.py`（三个可逆写工具 + 独立注册表）。
 分开的理由见那个模块的说明 —— 这个文件的第一条铁律（只读）是被
@@ -40,8 +40,18 @@ logger = logging.getLogger(__name__)
 
 #: `docs/` 目录（`settings.BASE_DIR` 是 `backend/`）
 DOCS_ROOT = Path(settings.BASE_DIR).parent / 'docs'
-#: 检索时跳过的 docs 子目录：知识库是农业语料，不是运维文档
-DOCS_SKIP_DIRS = {'knowledge_base', 'images', 'backup'}
+#: 检索时跳过的 docs 子目录：知识库是农业语料、模型规划与评测不是运维步骤
+DOCS_SKIP_DIRS = {'knowledge_base', 'images', 'backup', '评测', '模型'}
+#: 第 630 批：这些是索引/设计/评测材料，不是"怎么做"的运维文档 —— 不参与检索。
+#: 线上实测"备份过期了该怎么恢复"曾把 `评测/系统助手黄金问题.md`（里面正好有这道题）
+#: 和过程记录类长文档排到前二，真正有恢复命令的运维文档排第三。
+DOCS_SKIP_FILES = {
+    'README.md',  # 文档索引页，不是"怎么做"的正文
+    # 设计/框架/权限类文档：不是运维步骤；且其中大量"示例问题/验收清单"会让
+    # 检索把设计文档排到真正的运维手册前面（第 630 批实测）。
+    '系统助手框架.md', '智能回答助手框架.md', '角色与权限矩阵.md', '越权测试矩阵.md',
+    '游客试用方案.md', 'API文档.md', 'ROS2接入.md', '知识库入库方案.md',
+}
 #: 单次检索最多读多少篇文档（防止 docs 膨胀后把一次问答拖成几十秒）
 DOCS_MAX_FILES = 200
 #: 工具输出里 checks 最多带多少条（check_env 现在约 40 条，超了就是被人加了东西）
@@ -565,6 +575,8 @@ def _doc_files() -> list[Path]:
     for path in DOCS_ROOT.rglob('*.md'):
         if any(part in DOCS_SKIP_DIRS for part in path.parts):
             continue
+        if path.name in DOCS_SKIP_FILES:
+            continue
         files.append(path)
         if len(files) >= DOCS_MAX_FILES:
             break
@@ -574,8 +586,8 @@ def _doc_files() -> list[Path]:
 def _query_grams(query: str) -> list[str]:
     """把问题切成检索单元：英文/数字按词，中文按 2-gram。
 
-    为什么中文要 2-gram：`docs/` 里的标题是"备份与恢复""部署与运维"，
-    用户问的是"备份为什么过期了" —— 整串匹配永远不命中，单字匹配噪音又太大。
+    为什么中文要 2-gram：`docs/` 里的标题常常是"XX 与 YY"这类连写词，
+    用户问的是自然句子 —— 整串匹配永远不命中，单字匹配噪音又太大。
     """
     text = re.sub(r'[^\w\u4e00-\u9fff]+', ' ', (query or '').lower())
     grams: list[str] = []
@@ -610,6 +622,137 @@ def _heading_before(text: str, pos: int) -> str:
 def _snippet(text: str, pos: int, width: int = 90) -> str:
     start = max(0, pos - width // 2)
     return ' '.join(text[start:start + width].split())
+
+
+#: 文档检索返回的正文上限（第 630 批：原来只回 90 字片段，命中"备份过期怎么恢复"
+#: 时片段落在标题/开头，模型拿不到恢复命令，只能回"查不到"）。
+DOC_EXCERPT_CHARS = 800
+_HEADING_LINE = re.compile(r'^(#{1,4})\s+(.+?)\s*$', re.M)
+
+
+def _doc_sections(content: str) -> list[tuple[str, int, str]]:
+    """把 markdown 按 2–4 级标题切成 `(标题, 起始行号, 正文含标题)` 段。
+
+    只回片段不够用：管理员问"怎么恢复"时，命令就在某个小节里。按小节取，
+    模型拿到的是一段完整、可照着做的步骤，而不是散落的几个关键词。
+
+    ⚠️ **文档标题（H1）不作为可计分的小节**：H1 几乎必然命中查询词（如"备份与恢复"这类主题），
+    会永远压过真正有命令的「一、先看结论」。H1 及其后正文作为无标题前言参与，
+    但不享受标题加权。
+    """
+    matches = list(_HEADING_LINE.finditer(content or ''))
+    if not matches:
+        return [('', 1, content or '')]
+    cuts = [match for match in matches if len(match.group(1)) >= 2]
+    if not cuts:
+        return [(matches[0].group(2).strip(), 1, content or '')]
+    sections: list[tuple[str, int, str]] = []
+    preface = content[:cuts[0].start()]
+    if preface.strip():
+        sections.append(('', 1, preface))
+    for index, match in enumerate(cuts):
+        end = cuts[index + 1].start() if index + 1 < len(cuts) else len(content)
+        sections.append((
+            match.group(2).strip(),
+            content.count('\n', 0, match.start()) + 1,
+            content[match.start():end],
+        ))
+    return sections
+
+
+def _gram_score(text: str, grams: list[str], *, cap: int = 5) -> float:
+    """同一套 2-gram 计分（长词权重高；每个词最多计 `cap` 次防长文刷分）"""
+    score = 0.0
+    for gram in grams:
+        hits = min(text.count(gram), cap)
+        if hits:
+            score += hits * (1 + len(gram) / 10)
+    return score
+
+
+def _section_window(lower: str, text: str, grams: list[str], max_chars: int) -> tuple[str, int]:
+    """在一节里取命中密度最高的窗口（`max_chars` 字左右，尽量对齐行边界）。
+
+    返回 `(片段, 片段相对本节起点的行偏移)`。
+    """
+    if len(text) <= max_chars:
+        return text.strip(), 0
+    positions: list[int] = []
+    for gram in grams:
+        start = 0
+        for _ in range(20):
+            pos = lower.find(gram, start)
+            if pos < 0:
+                break
+            positions.append(pos)
+            start = pos + len(gram)
+    positions.sort()
+    best_start, best_cover = 0, -1
+    for pos in positions or [0]:
+        cand = max(0, pos - 200)
+        window = lower[cand:cand + max_chars]
+        cover = sum(1 for gram in grams if gram in window)
+        if cover > best_cover:
+            best_cover, best_start = cover, cand
+    prev_nl = text.rfind('\n', 0, best_start)
+    if prev_nl >= 0 and best_start - prev_nl < 80:
+        best_start = prev_nl + 1
+    end = min(len(text), best_start + max_chars)
+    next_nl = text.find('\n', end)
+    if next_nl >= 0 and next_nl - end < 80:
+        end = next_nl
+    return text[best_start:end].strip(), text.count('\n', 0, best_start)
+
+
+def _best_section(content: str, grams: list[str], *, want_steps: bool = False,
+                  query: str = '') -> tuple[float, str, int, str]:
+    """整篇文档里最对口的那个小节：`(得分, 标题, 起始行号, 正文片段)`。
+
+    `want_steps`（"怎么/如何/步骤/命令/恢复/部署"）时，含代码块或可执行命令的小节
+    额外加权 —— 问"怎么做"要的是能照抄的步骤，不是名词解释。
+    """
+    best: tuple[float, str, int, str] | None = None
+    # 文档标题（H1）命中的主题加权：问"备份恢复"时，运维文档的正文小节
+    # 应比"上线检查清单"更有机会排前 —— 后者也会提到备份/恢复，但不是操作步骤所在。
+    first_line = (content or '').lstrip().splitlines()[0] if (content or '').strip() else ''
+    doc_title = first_line.lstrip('#').strip().lower()
+    doc_bonus = sum(2.0 for gram in grams if gram in doc_title)
+    for title, start_line, text in _doc_sections(content):
+        lower = text.lower()
+        score = _gram_score(lower, grams)
+        if title:
+            head = title.lower()
+            score += sum(3 for gram in grams if gram in head)
+        # 先看这段和问题有没有词面关系：没有就直接跳过 —— 否则"命令多"的小节
+        # （备份/恢复的快捷命令）会在"怎么部署"这类问题上靠加分挤到第一。
+        if score <= 0:
+            continue
+        score += doc_bonus
+        if want_steps:
+            commands = (lower.count('manage.py') + lower.count('docker compose')
+                        + lower.count('systemctl') + lower.count('sudo ')
+                        + lower.count('rclone '))
+            if commands or '```' in text:
+                score += 3.0 + min(commands, 4) * 0.8
+            # 直接给出恢复命令（`backend_restore … --yes`）的小节优先于只提"演练/校验"的小节
+            restore_cmd = lower.count('backend_restore')
+            if restore_cmd:
+                score += 3.0 * min(restore_cmd, 2) + (2.0 if '--yes' in lower else 0)
+        # "恢复演练"这类小节在问"怎么恢复"时不是首选答案（除非管理员就是要演练）——
+        # 放在所有加分之后：否则它靠"恢复+备份+命令多"仍会压过真正的恢复步骤。
+        if '演练' in (title or '') and '演练' not in query:
+            score *= 0.5
+        if len(text) <= DOC_EXCERPT_CHARS:
+            excerpt, offset = text.strip(), 0
+        else:
+            excerpt, offset = _section_window(lower, text, grams, DOC_EXCERPT_CHARS)
+        candidate = (score, title, start_line + offset, excerpt)
+        if best is None or candidate[0] > best[0]:
+            best = candidate
+    if best is None:
+        lower = (content or '').lower()
+        return 0.0, '', 1, _snippet(content or '', lower.find(grams[0]) if grams else 0, 300)
+    return best
 
 
 @_tool
@@ -658,11 +801,15 @@ def get_quality_metrics(weeks: int = 4) -> ToolResult:
 
 
 @_tool
-def search_ops_docs(query: str, top_k: int = 5) -> ToolResult:
+def search_ops_docs(query: str, top_k: int = 3) -> ToolResult:
     """在 `docs/` 里检索运维知识（关键词 + 标题加权；v1 不建向量库）。
 
     中文没有空格，所以按 2-gram 切；每个检索单元最多计 5 次命中 ——
-    `工程变更记录` 有 1.4 MB，不封顶它永远排第一。
+    某些过程记录长文档有 1.4 MB，不封顶它永远排第一。
+
+    第 630 批：返回**命中所在小节**的正文（最多 800 字），而不是 90 字片段 ——
+    "备份过期了该怎么恢复"要能拿到 `backend_restore` 这类可执行步骤。
+    排序也按"最好的那一节"重排（先粗排 top 8，再按小节得分细排）。
     """
     grams = _query_grams(query)
     if not grams:
@@ -670,7 +817,7 @@ def search_ops_docs(query: str, top_k: int = 5) -> ToolResult:
     try:
         top_k = max(1, min(10, int(top_k)))
     except (TypeError, ValueError):
-        top_k = 5
+        top_k = 3
 
     scored = []
     for path in _doc_files():
@@ -683,7 +830,7 @@ def search_ops_docs(query: str, top_k: int = 5) -> ToolResult:
         score = 0.0
         first_pos = -1
         for gram in grams:
-            # 每个检索单元最多计 5 次命中：`工程变更记录` 有 1.4 MB，
+            # 每个检索单元最多计 5 次命中：过程记录长文档有 1.4 MB，
             # 不封顶的话它靠"出现次数多"永远排第一，把真正对口的那一篇挤掉。
             hits = min(lowered.count(gram), 5)
             if not hits:
@@ -698,21 +845,44 @@ def search_ops_docs(query: str, top_k: int = 5) -> ToolResult:
             scored.append((score, path, content, first_pos))
 
     scored.sort(key=lambda item: -item[0])
+
+    # 粗排 top 8 → 按"最对口的小节"细排：长文档里某个小节命中密集，比整篇字数多更有意义
+    refined = []
+    want_steps = any(token in (query or '') for token in (
+        '怎么', '如何', '哪一步', '步骤', '命令', '跑什么', '恢复', '部署', '回滚',
+        '迁移', '排查', '导出', '换模型'))
+    for score, path, content, first_pos in scored[:8]:
+        section_score, title, line_no, excerpt = _best_section(
+            content, grams, want_steps=want_steps, query=query or '')
+        refined.append((section_score, score, path, content, first_pos, title, line_no, excerpt))
+    refined.sort(key=lambda item: (-item[0], -item[1]))
+
     hits = []
-    for score, path, content, pos in scored[:top_k]:
+    for section_score, score, path, content, first_pos, title, line_no, excerpt in refined[:top_k]:
+        safe_excerpt = redact.text(excerpt, limit=DOC_EXCERPT_CHARS + 200)
         hits.append({
             'path': path.relative_to(DOCS_ROOT.parent).as_posix(),
-            'title': _heading_before(content, pos) or path.stem,
-            'line': content.count('\n', 0, pos) + 1,
-            'snippet': redact.text(_snippet(content, pos), limit=200),
+            'title': title or _heading_before(content, first_pos) or path.stem,
+            'line': int(line_no),
+            #: 兼容旧调用方：仍给一段简短摘要；正文看 `excerpt`
+            'snippet': redact.text(_snippet(content, first_pos), limit=200),
+            #: 命中所在小节正文（最多 `DOC_EXCERPT_CHARS` 字）——"怎么做"靠它
+            'excerpt': safe_excerpt,
             'score': round(score, 1),
+            'section_score': round(section_score, 1),
         })
 
-    data = {'query': query, 'hits': hits, 'source': 'docs/**/*.md（关键词 + 标题加权，未建向量库）'}
+    data = {
+        'query': query,
+        'hits': hits,
+        'excerpt_chars': DOC_EXCERPT_CHARS,
+        'note': 'hits[].excerpt 是命中所在小节的正文（最多 800 字）；给步骤时按它来组织，不要只说"查不到"',
+        'source': 'docs/**/*.md（关键词 + 标题加权，按最对口小节排序，未建向量库）',
+    }
     evidence = [{
         'title': hit['title'],
         'source': f'{hit["path"]}:{hit["line"]}',
-        'lines': [hit['snippet']],
+        'lines': [line for line in hit['excerpt'].splitlines() if line.strip()][:12] or [hit['snippet']],
     } for hit in hits]
     return ToolResult(ok=True, data=data, evidence=evidence)
 
@@ -819,7 +989,129 @@ def get_model_thresholds() -> ToolResult:
     )
 
 
+# ══════════════════════════════════════════════════════════════════════
+# 8. 用户与反馈概览（第 630 批）
+# ══════════════════════════════════════════════════════════════════════
+#
+# 线上真实问题："现在有多少个用户" → 原来 9 个工具里没有用户/反馈口径，
+# 只能回"不在我能查的范围内"。补两个**只读汇总**工具：
+#   · 只回计数与分布，**不返回用户名 / 邮箱 / 手机号 / 反馈正文**；
+#   · 与既有管理端统计同源（CustomUser / Feedback），不另写一套口径。
+
+
+@_tool
+def get_user_stats(days: int = 30) -> ToolResult:
+    """用户概览：总数、注册/游客、角色分布、停用数、近 N 天新增（只回汇总）。
+
+    为什么只给汇总：管理员问"有多少用户"要的是数字；逐个账号（用户名/邮箱/最后登录）
+    属于个人数据，既不该发进外部模型上下文，也不该由问答助手来查。
+    """
+    from django.contrib.auth import get_user_model
+
+    try:
+        days = max(1, min(365, int(days)))
+    except (TypeError, ValueError):
+        days = 30
+    since = timezone.now() - timedelta(days=days)
+
+    User = get_user_model()
+    users = User.objects.all()
+    total = users.count()
+    guests = users.filter(is_guest=True).count()
+    registered = users.filter(is_guest=False)
+    by_role = {value: 0 for value, _label in User.ROLE_CHOICES}
+    for row in registered.order_by().values('role').annotate(n=Count('id')):
+        if row['role'] in by_role:
+            by_role[row['role']] = row['n']
+    disabled = registered.filter(is_active=False).count()
+    active_registered = registered.filter(is_active=True).count()
+    new_in_window = users.filter(date_joined__gte=since).count()
+    new_registered = registered.filter(date_joined__gte=since).count()
+    new_guests = users.filter(is_guest=True, date_joined__gte=since).count()
+
+    data = {
+        'window': {'days': days, 'since': since.date().isoformat()},
+        'total_users': total,
+        'registered_users': total - guests,
+        'guests': guests,
+        'active_registered': active_registered,
+        'disabled': disabled,
+        'by_role': by_role,
+        'new_in_window': new_in_window,
+        'new_registered_in_window': new_registered,
+        'new_guests_in_window': new_guests,
+        'source': 'CustomUser',
+        'note': '只提供汇总；不支持按用户名/邮箱查询单个账号，也不能在这里停用或修改账号',
+    }
+    evidence = [{
+        'title': f'用户概览（近 {days} 天）',
+        'source': 'CustomUser 汇总',
+        'lines': [
+            f'总用户 {total}（注册 {total - guests} / 游客试用 {guests}）；'
+            f'停用 {disabled}；近 {days} 天新增 {new_in_window}',
+            '角色分布：' + ' / '.join(f'{key} {value}' for key, value in by_role.items()),
+        ],
+    }]
+    return ToolResult(ok=True, data=data, evidence=evidence)
+
+
+@_tool
+def get_feedback_overview(days: int = 30) -> ToolResult:
+    """反馈概览：总量、处理状态分布、类型分布、近 N 天新增（只回计数，不回正文/联系方式）。
+
+    口径与 `/api/feedback/stats/` 同源（Feedback.status / category）；那边跟随页面筛选，
+    这里是全量 + 时间窗，回答时说明窗口即可。
+    """
+    from ...models import Feedback
+
+    try:
+        days = max(1, min(365, int(days)))
+    except (TypeError, ValueError):
+        days = 30
+    since = timezone.now() - timedelta(days=days)
+    feedback = Feedback.objects.all()
+
+    by_status = {value: 0 for value, _label in Feedback.STATUS_CHOICES}
+    for row in feedback.order_by().values('status').annotate(n=Count('id')):
+        if row['status'] in by_status:
+            by_status[row['status']] = row['n']
+    by_category = {value: 0 for value, _label in Feedback.CATEGORY_CHOICES}
+    for row in feedback.order_by().values('category').annotate(n=Count('id')):
+        if row['category'] in by_category:
+            by_category[row['category']] = row['n']
+    in_window = feedback.filter(timestamp__gte=since).count()
+    pending_in_window = feedback.filter(timestamp__gte=since, status='pending').count()
+
+    data = {
+        'window': {'days': days, 'since': since.date().isoformat()},
+        'total': feedback.count(),
+        'by_status': by_status,
+        'pending': by_status.get('pending', 0),
+        'processing': by_status.get('processing', 0),
+        'resolved': by_status.get('resolved', 0),
+        'by_category': by_category,
+        'in_window': in_window,
+        'pending_in_window': pending_in_window,
+        'source': 'Feedback（全部类型）',
+        'note': '只提供汇总；不返回反馈正文、联系方式与提交人信息；'
+                '处理/回复反馈请到「意见反馈」页面，或按编号让助手标记状态/回复',
+        'comparable': '与 /admin/feedback 的统计卡同源（那边跟随筛选，这里是全量/按时间窗）',
+    }
+    evidence = [{
+        'title': f'反馈概览（近 {days} 天）',
+        'source': 'Feedback 汇总',
+        'lines': [
+            f'反馈共 {data["total"]} 条：待处理 {data["pending"]} / 处理中 {data["processing"]} / '
+            f'已处理 {data["resolved"]}；近 {days} 天新增 {in_window}（其中待处理 {pending_in_window}）',
+            '类型分布：' + ' / '.join(f'{key} {value}' for key, value in by_category.items()),
+        ],
+    }]
+    return ToolResult(ok=True, data=data, evidence=evidence)
+
+
 TOOLS = {
+    'get_user_stats': get_user_stats,
+    'get_feedback_overview': get_feedback_overview,
     'get_system_health': get_system_health,
     'get_health_trend': get_health_trend,
     'get_audit_summary': get_audit_summary,

@@ -7,8 +7,8 @@
 
 | 层 | 测试框架 | 数量 | 结果 | 耗时（参考）|
 |---|---|---|---|---|
-| 后端 | Django `manage.py test`（unittest） | **1677** 项（33 个 `api.tests*` 模块） | ✅ 通过（带仓库内权重 1 skipped；无权重 4 skipped） | ~50–90 s |
-| 前端 | Vitest | **290** 项 / **35** 个测试文件 | ✅ 通过 | ~65 s |
+| 后端 | Django `manage.py test`（unittest） | **1708** 项（34 个 `api.tests*` 模块） | ✅ 通过（带仓库内权重 4 skipped：1 字体 + 3 文档依赖；无权重 7 skipped） | ~50–90 s |
+| 前端 | Vitest | **295** 项 / **35** 个测试文件 | ✅ 通过 | ~65 s |
 | 端到端 | Playwright | **10** 个 spec（`frontend/e2e/*.spec.mjs`） | 需完整运行环境；发布前验证（CI 不跑）| — |
 | 文档门禁 | 自研脚本 | 全仓 LF + 相对链接存在 | ✅ 通过 | < 5 s |
 | 后端覆盖率 | coverage.py | 门槛 **60%**（`backend/.coveragerc` `fail_under`）| 工程记录约 **80%** | — |
@@ -29,6 +29,7 @@
 | 模型能力/版本 | `tests_model_capabilities.py`、`tests_model_version.py` | 可识别 vs 仅百科判定、版本登记与切换、类别映射 |
 | 媒体隐私 | `tests_media_privacy.py` | 私有媒体无签名 403/404、签名 URL 有效、越权与过期 |
 | 智能问答 | `tests_agent.py`、`tests_assistant_anchor.py`、`tests_assistant_capability.py`、`tests_assistant_dosage.py`、`tests_assistant_quality.py` | 检索、引用、拒答/边界、用药校验、质量指标；LLM 用 `ScriptedModel` 替身**不打真实端点** |
+| 系统助手体验 | `tests_ops_experience.py`、`tests_agent.py`、`tests_ops_evidence.py`、`tests_ops_failure.py`、`tests_ops_turns.py`、`tests_ops_undo.py` | 用户/反馈概览工具、能力边界路由（不支持的写请求不落读工具）、文档小节正文检索（含恢复命令）、提示词/能力清单一致性、命令白名单与数字校验、诊断详情渲染契约、agent history/校验 |
 | 系统助手（运维侧）| `tests_ops_evidence.py`、`tests_ops_failure.py`、`tests_ops_turns.py`、`tests_ops_undo.py` | 只读查询、可逆写确认/撤销、审计留痕、失败与回滚 |
 | 知识库 | `tests_load_kb.py`、`tests_load_kb_only.py`、`tests_attach_pest_images.py`、`tests_apply_kb_en_additions.py` | 词条入库幂等、配图挂载/撤下、英文译稿三层校验（完整性/无中文残留/数字对齐）|
 | 游客与配额 | `tests_guest.py`、`tests_auth_events.py`、`tests_user_activity.py` | 游客额度原子扣减、登录/注册事件审计、配额重置 |
@@ -43,7 +44,7 @@
 
 ### 2.2 前端（Vitest）
 
-35 个测试文件 / 290 项，覆盖：API 层错误与参数规范化、媒体 URL 归一化、Store（登录/游客/系统助手确认）、i18n 键与组件接线、工具函数（富文本、内联 Markdown、占位图、模型版本风险、离线队列）、关键视图挂载与空值安全。
+35 个测试文件 / 295 项，覆盖：API 层错误与参数规范化、媒体 URL 归一化、Store（登录/游客/系统助手确认）、i18n 键与组件接线、工具函数（富文本、内联 Markdown、占位图、模型版本风险、离线队列）、关键视图挂载与空值安全、系统助手渲染契约（诊断详情折叠、能力说明与真实边界一致）。
 
 `npm run check` 额外执行 6 项一致性检查：ESLint、i18n key 对齐、英文文案无中文残留、i18n 词条一致性、Element 组件注册、文档标题；随后 `npm run build` 做生产构建。
 
@@ -68,7 +69,7 @@
 ## 四、复现方法
 
 ```bash
-# 后端全量测试（仓库内可跑；带 39 类分类权重时 1 skipped，无权重时 4 skipped）
+# 后端全量测试（仓库内可跑；带 39 类分类权重时 4 skipped，无权重时 7 skipped）
 cd backend
 python manage.py test <全部 api.tests* 模块> --noinput
 # 覆盖率（约 2–3 分钟）
@@ -87,7 +88,7 @@ cd .. && python docs/tools/check_line_endings.py && python docs/tools/check_md_l
 
 ## 五、已知局限（如实说明）
 
-- **skipped**：带仓库内 39 类分类权重时 **1 项**（本机缺少中文字体）；若删掉/未提供权重，另有 3 项真模型/权重比对自动跳过（共 4 skipped），CI 仍可通过；
+- **skipped**：带仓库内 39 类分类权重时 **4 项**——1 项中文字体环境 + 3 项依赖内部运维文档（不随公开快照分发，自动 `skipTest`）；若删掉/未提供权重，另有 3 项真模型/权重比对自动跳过（共 7 skipped），CI 仍可通过；
 - **覆盖率**：`fail_under=60` 是硬门槛，工程记录约 80%；CI 每次输出 `coverage report -m`（本文件不固化单次数字，避免与代码漂移）；
 - **识别测试不验证真实模型精度**：单元测试主要用替身/假预测（仅 3 项真模型用例使用仓库内 39 类分类权重）；真实精度（分类 mAP50 0.915、检测 mAP50 0.558）来自训练侧独立评估，见 [docs/模型训练说明.md](docs/模型训练说明.md)；
 - **E2E 不在 CI 内**：依赖浏览器与完整环境，属发布前验证；

@@ -209,6 +209,24 @@ class AgentReadLoopTests(SimpleTestCase):
         self.assertEqual(result['degraded'], 'model_unavailable')
         self.assertTrue(result['answer'])
 
+    def test_history_is_seeded_into_the_graph(self):
+        """第 630 批：agent 路径补上多轮上下文 —— "那昨天呢"不该丢上一轮。"""
+        model = ScriptedModel(script=[AIMessage(content='昨天识别了 3 次。')])
+        result = run_agent(
+            question='那昨天呢',
+            history=[
+                {'role': 'user', 'content': '最近识别量多少'},
+                {'role': 'assistant', 'content': '近 7 天识别 6 次。'},
+            ],
+            model=model,
+        )
+        self.assertEqual(result['answer'], '昨天识别了 3 次。')
+        sent = [item for item in model.seen if isinstance(item, list)][-1]
+        contents = [getattr(item, 'content', '') for item in sent]
+        self.assertIn('最近识别量多少', contents)
+        self.assertIn('近 7 天识别 6 次。', contents)
+        self.assertIn('那昨天呢', contents)
+
 
 class AgentReversibleWriteTests(TestCase):
     """L2 可逆写：校验通过即执行 + 审计（与既有 ops 链路分级一致）。"""
@@ -636,6 +654,60 @@ class OpsAgentSwitchTests(APITestCase):
         body = response.json()
         self.assertTrue(body['degraded'])
         self.assertEqual(body['degrade_reason'], 'model_unavailable')
+
+    @override_settings(OPS_AGENT_ENABLED=True)
+    def test_flag_on_passes_history_and_verifies_numbers(self):
+        """第 630 批：agent 路径也要传 history、做命令白名单与数字校验。"""
+        from api.assistant.agent import runner as agent_runner
+
+        seen = {}
+
+        def fake_run_agent(**kwargs):
+            seen.update(kwargs)
+            return {
+                'answer': '共有 999 项问题需要处理。', 'degraded': '', 'pending': None,
+                'token': '', 'steps': 1, 'events': [],
+                'results': [ToolResult(name='get_system_health', ok=True, ms=5,
+                                       data={'problem_count': 1}).as_dict()],
+            }
+
+        history = [{'role': 'user', 'content': '上一轮问题'}]
+        with mock.patch.object(agent_runner, 'run_agent', side_effect=fake_run_agent):
+            response = self.client.post(
+                reverse('admin-assistant-ops-ask'),
+                {'question': '系统健康现在什么状态', 'history': history}, format='json')
+
+        body = response.json()
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(seen.get('history'), history)
+        self.assertTrue(body['degraded'])
+        self.assertEqual(body['degrade_reason'], 'verify_failed')
+        self.assertFalse(body['verified'])
+        self.assertNotIn('999 项问题需要处理', body['answer'])
+
+    @override_settings(OPS_AGENT_ENABLED=True)
+    def test_flag_on_allows_documented_commands_in_agent_answer(self):
+        """agent 答案里引用本次检索文档里的恢复命令时，不能被白名单误隐藏。"""
+        from api.assistant.agent import runner as agent_runner
+
+        canned = {
+            'answer': '先看备份列表：\n```bash\ncd backend\npython manage.py backend_restore --list\n'
+                      'python manage.py backend_restore <名字> --yes\n```',
+            'degraded': '', 'pending': None, 'token': '', 'steps': 1, 'events': [],
+            'results': [
+                ToolResult(name='search_ops_docs', ok=True, ms=5, data={
+                    'hits': [{'path': 'docs/备份与恢复.md',
+                              'excerpt': 'python manage.py backend_restore 20261004 --yes'}],
+                }).as_dict(),
+                ToolResult(name='get_system_health', ok=True, ms=5, data={'problem_count': 1}).as_dict(),
+            ],
+        }
+        with mock.patch.object(agent_runner, 'run_agent', return_value=canned):
+            body = self.client.post(
+                reverse('admin-assistant-ops-ask'),
+                {'question': '备份过期了该怎么恢复？'}, format='json').json()
+        self.assertIn('backend_restore', body['answer'])
+        self.assertNotIn('未授权的命令', body['answer'])
 
 class OpsIrreversibleActionTests(TestCase):
     """第一个真正的不可逆动作：delete_feedback（第 426 批）。

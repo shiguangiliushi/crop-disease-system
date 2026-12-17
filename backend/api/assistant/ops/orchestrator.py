@@ -52,8 +52,13 @@ MAX_TOOLS = 2
 #: 落库用的写操作意图名（`OpsAssistantTurn.intent`）
 ACTION_INTENT = 'action'
 
+#: 不支持的动作（停用用户/删帖/改配置…）的意图标识（第 630 批）
+CAPABILITY_INTENT = 'capability'
+
 #: 意图 → 工具计划。`query` 占位符表示"用管理员原话当检索词"。
 INTENT_TOOLS: dict[str, tuple[tuple[str, dict], ...]] = {
+    'users': (('get_user_stats', {}),),
+    'feedback': (('get_feedback_overview', {}),),
     'health': (('get_system_health', {}),),
     'trend': (('get_health_trend', {}),),
     'audit': (('get_audit_summary', {}),),
@@ -91,6 +96,8 @@ def rate_limited(user) -> bool:
 
 #: 每个工具默认的时间窗（问题里没说时间时用）
 DEFAULT_WINDOWS = {
+    'get_user_stats': 30,
+    'get_feedback_overview': 30,
     'get_ops_stats': 7,
     'get_health_trend': 14,
     'get_audit_summary': 7,
@@ -460,7 +467,7 @@ def ask_with_agent(*, user, question: str, history=None, lang: str = 'zh') -> di
         )
 
     try:
-        outcome = run_agent(question=question, user=user, lang=lang)
+        outcome = run_agent(question=question, user=user, lang=lang, history=history)
     except LLMError as exc:
         # runner 里已经兜过一次（它把 LLMError 转成 degraded 文案）。这里再兜一次，
         # 是因为"图在模型调用之外崩了"（状态机、序列化）同样不该变成 500。
@@ -476,15 +483,40 @@ def ask_with_agent(*, user, question: str, history=None, lang: str = 'zh') -> di
 
     results = [tools.ToolResult(**item) for item in (outcome.get('results') or [])]
     reason = str(outcome.get('degraded') or '')
+    answer = str(outcome.get('answer') or '')
+    pending = outcome.get('pending')
+    verified = True
+
+    # 第 630 批：agent 路径补上与读链路同一套后处理（命令白名单 + 数字校验）。
+    # 之前 `verified` 直接写死 True —— 模型说"9 项红"但工具里没有，也会被当成已校验。
+    if not pending and answer:
+        answer, blocked = verify.block_commands(
+            answer, allowed=verify.allowed_commands(results))
+        if blocked:
+            answer += f'\n\n（另有 {len(blocked)} 条建议命令不在只读白名单内，已隐藏）'
+        ok, unmatched = verify.verify_numbers(answer, results)
+        if not ok:
+            # 问"怎么做"的指引类宽松处理（保留步骤，只点出未核对数字）；其余整段降级
+            lenient = any(token in (question or '') for token in (
+                '怎么', '如何', '哪一步', '步骤', '命令', '跑什么', '恢复', '部署',
+                '回滚', '迁移', '排查', '导出', '换模型'))
+            note = '未核对上的数字：' + '、'.join(unmatched[:5])
+            if lenient:
+                answer += '\n\n（提示：以下数字未在工具返回值中出现，请自行核对：' + '、'.join(unmatched[:5]) + '）'
+                verified = False
+            else:
+                return _degrade(user=user, question=question, intents=[AGENT_INTENT],
+                                results=results, reason='verify_failed', started=started,
+                                verified=False, note=note, lang=lang)
 
     payload = _respond(
-        user=user, question=question, answer=str(outcome.get('answer') or ''),
+        user=user, question=question, answer=answer,
         intents=[AGENT_INTENT], results=results,
-        degraded=bool(reason), reason=reason, verified=True, started=started,
+        degraded=bool(reason), reason=reason, verified=verified, started=started,
     )
-    if outcome.get('pending'):
+    if pending:
         # 不可逆写的提议：把 token 交给前端，执行发生在 /confirm/（不经过模型）
-        payload['pending'] = outcome.get('pending')
+        payload['pending'] = pending
         payload['token'] = outcome.get('token') or ''
     return payload
 
@@ -535,6 +567,18 @@ def _prepare(*, user, question: str, started: float, lang: str = 'zh', history=N
                                   started=started, lang=lang)
         return payload, [ACTION_INTENT], [action_result]
 
+    # ②' 不支持的动作（第 630 批）—— "帮我把 test 用户停用" 这类请求**不能落到读意图**：
+    #     以前它命中 audit 的「停用」，被塞去查 7 天审计汇总（答非所问）。
+    #     这里直接回能力边界，不跑任何工具、不改任何数据。
+    unsupported = intent_mod.unsupported_request(question)
+    if unsupported:
+        return _respond(
+            user=user, question=question,
+            answer=prompts.unsupported_answer(unsupported, lang=lang),
+            intents=[CAPABILITY_INTENT], results=[], degraded=False, reason='',
+            verified=True, started=started,
+        ), [CAPABILITY_INTENT], []
+
     # ③ 意图
     intents = intent_mod.detect(question)
     if not intents:
@@ -576,7 +620,9 @@ def _postprocess(raw: str, results, intents: list[str],
         指引的价值在步骤，一个没被问到的"14 天"不该把整段操作建议丢掉，
         而这个数字已经被单独点出来了，不会冒充事实。
     """
-    answer, blocked = verify.block_commands(raw)
+    # 第 630 批：允许援引本次工具结果（尤其 docs 正文）里出现过的命令，
+    # 否则"备份怎么恢复"的 `backend_restore … --yes` 会被误当未授权命令隐藏。
+    answer, blocked = verify.block_commands(raw, allowed=verify.allowed_commands(results))
     if blocked:
         # 只报条数，**不把命令名念回去** —— 念回去等于把刚隐藏的东西又贴了一遍
         answer += f'\n\n（另有 {len(blocked)} 条建议命令不在只读白名单内，已隐藏）'
@@ -585,7 +631,9 @@ def _postprocess(raw: str, results, intents: list[str],
     if ok:
         return answer, False, '', True, ''
 
-    if set(intents) <= {'howto'}:
+    # 第 630 批：只要含 howto（如 "备份过期了该怎么恢复" → howto+health），就按指引类宽松处理：
+    # 答案的价值在步骤；为一个没被问到的数字把整段操作步骤换成表格，代价太大。
+    if 'howto' in intents:
         answer += ('\n\n（提示：以下数字未在工具返回值中出现，请自行核对：'
                    + '、'.join(unmatched[:5]) + '）')
         return answer, False, '', False, ''

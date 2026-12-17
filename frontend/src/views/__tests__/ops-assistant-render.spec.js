@@ -122,3 +122,42 @@ describe('系统助手：压缩与降级原因（第 555 批）', () => {
     expect(SOURCE).toMatch(/:title="turn\.degrade_reason/);
   });
 });
+
+describe('系统助手：技术细节收进「诊断详情」（第 630 批）', () => {
+  const MESSAGES = readFileSync(resolve(HERE, '../../i18n/messages.js'), 'utf8');
+
+  it('主界面不再直接摆 intent / 工具耗时（旧 .ops-meta 已移除）', () => {
+    expect(SOURCE).not.toContain('class="ops-meta"');
+    // 旧版把 intent 作为标签直接挂在回答下方；现在只应有一处（诊断详情里）
+    expect((SOURCE.match(/\{\{ turn\.intent \}\}/g) || []).length).toBe(1);
+  });
+
+  it('intent 与工具标签只出现在「诊断详情」折叠区内', () => {
+    const diag = SOURCE.indexOf("t('opsAssistant.diagnosticsLabel')");
+    expect(diag).toBeGreaterThan(0);
+    // 诊断详情标题必须在 intent / 工具标签之前（同一折叠区里）
+    expect(SOURCE.indexOf('turn.intent')).toBeGreaterThan(diag);
+    expect(SOURCE.indexOf('tool.name')).toBeGreaterThan(diag);
+    expect(SOURCE).toContain('hasDiagnostics(turn)');
+  });
+
+  it('证据摘要保留为独立折叠区，诊断详情是另一个折叠区', () => {
+    expect(SOURCE).toContain("t('opsAssistant.evidenceLabel')");
+    expect(SOURCE).toContain('class="ops-evidence"');
+    expect(SOURCE).toContain('class="ops-diagnostics"');
+    expect(SOURCE.indexOf('class="ops-evidence"')).toBeLessThan(SOURCE.indexOf('class="ops-diagnostics"'));
+  });
+
+  it('页面能力说明与真实边界一致：能查用户/反馈概览，不能停用账号', () => {
+    expect(MESSAGES).toContain('用户概览');
+    expect(MESSAGES).toContain('反馈概览');
+    expect(MESSAGES).toContain('停用/改用户账号');
+    expect(MESSAGES).toContain('user overview');
+    expect(MESSAGES).toContain('feedback overview');
+  });
+
+  it('示例里有"用户数 / 反馈待处理"这类原先查不了的问题', () => {
+    expect(MESSAGES).toContain("example2: '现在有多少个用户？'");
+    expect(MESSAGES).toContain("example5: '待处理的反馈有多少条？'");
+  });
+});

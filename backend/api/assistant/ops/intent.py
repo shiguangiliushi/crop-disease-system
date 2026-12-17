@@ -40,11 +40,26 @@ KEYWORDS: dict[str, tuple[str, ...]] = {
         '趋势', '最近几天', '这几天', '连续', '快照', '一直', '每天', '缺了几天', '缺失',
     ),
     'audit': (
-        '谁删', '删了', '谁改', '谁停', '停用', '操作日志', '审计', '谁动', '谁封',
-        '角色', '改角色',
+        # ⚠️ 第 630 批：**不再认裸「停用」** —— "帮我把 test 用户停用" 是写请求，
+        # 之前因为「停用」命中 audit 被塞去查审计汇总（答非所问）。
+        # 只有"停用记录 / 谁停用了 xx"这类明确在查记录的问法才归 audit。
+        '谁删', '删了', '谁改', '谁停', '停用记录', '停用日志', '停用审计',
+        '操作日志', '审计', '谁动', '谁封', '角色', '改角色',
     ),
     'stats': (
         '识别量', '准确率', '置信度', '降级', 'token', '成本', '延迟', '多少张', '统计', '用了多少',
+    ),
+    # 第 630 批：补上"用户数 / 反馈概览"两类管理员最常问、原先没有工具的口径。
+    # 关键词之外还有一条启发式（"有多少个用户"里"多少"和"用户"不相邻），见 detect()。
+    'users': (
+        '多少个用户', '多少用户', '多少位用户', '用户数', '用户总数', '用户数量',
+        '注册用户', '新增用户', '活跃用户', '用户概览', '用户情况', '用户状态',
+        '账号数', '账号总数', '停用用户', '被封用户', '用户统计',
+    ),
+    'feedback': (
+        '多少反馈', '多少条反馈', '反馈数', '反馈总数', '反馈数量', '反馈概览',
+        '反馈统计', '待处理反馈', '未处理反馈', '反馈情况', '反馈处理进度',
+        '待处理多少', '反馈多少',
     ),
     'samples': (
         '样本', '核验', '纠错', '待确认', '已排除', '可训练', '数据集', '导出',
@@ -86,6 +101,24 @@ def detect(question: str) -> list[str]:
             score += text.count(word) * (1 + len(word) / 10)
         if score > 0:
             scored.append((score, -order, intent))
+
+    # ── 第 630 批：用户 / 反馈概览的启发式 ───────────────────────────────
+    # "现在有多少个用户" 里 "多少" 和 "用户" 不相邻，纯关键词表接不住；
+    # 这里按"名词 + 数量/概览词"补一条。命中已有意图时只补不抢（排序按分数）。
+    present = {intent for _score, _order, intent in scored}
+    if 'users' not in present and '用户' in text and '谁' not in text and any(
+            marker in text for marker in (
+                '多少', '几', '数量', '总数', '统计', '概览', '情况', '新增',
+                '活跃', '停用', '封禁', '被封', '注册')):
+        scored.append((2.0, -len(KEYWORDS) - 1, 'users'))
+    # "反馈" 在"识别纠错反馈 / 可训练样本"语境里属于 samples/errors，不补概览，
+    # 否则 "识别纠错反馈有多少条" 会多查一个无关的反馈总览。
+    if 'feedback' not in present and '反馈' in text and not any(
+            marker in text for marker in ('可训练', '纠错', '样本', '误判', '准确率')) and any(
+            marker in text for marker in (
+                '多少', '几', '数量', '总数', '统计', '概览', '情况', '待处理',
+                '未处理', '进度')):
+        scored.append((2.0, -len(KEYWORDS) - 2, 'feedback'))
 
     scored.sort(reverse=True)
     return [intent for _score, _order, intent in scored[:MAX_INTENTS]]
@@ -398,3 +431,80 @@ def window_days(question: str, default: int) -> int:
     if match:
         return max(1, min(90, int(match.group(1))))
     return default
+
+
+# ══════════════════════════════════════════════════════════════════════
+# 不支持的动作（第 630 批）—— 祈使句 / 写请求没匹配到工具时回"能力边界"
+# ══════════════════════════════════════════════════════════════════════
+#
+# 线上真实问题："帮我把 test 用户停用" 命中了 audit 里的「停用」，于是被塞去查
+# 7 天审计汇总，最后还自称"只读助手"——答非所问。
+# 现在的顺序是：受支持的写动作（`detect_action`）→ 不支持的动作（本函数）→ 读意图。
+# 只要像是"吩咐我做事"、又不在支持范围内，就直接说"这个做不了 + 能做什么 + 去哪里做"，
+# 绝不再落到读工具上。
+
+#: 助手**不能执行**的动作词（只认明确指向"动手"的说法；"有多少用户被停用"这类
+#: 读问题不走这里，见 `unsupported_request` 的疑问句闸门）。
+UNSUPPORTED_ACTIONS: tuple[tuple[str, str], ...] = (
+    # (动作词, 类别) —— 类别决定"去哪里做"的那句人话
+    ('停用', 'account'), ('禁用', 'account'), ('启用', 'account'),
+    ('封禁', 'account'), ('解封', 'account'), ('拉黑', 'account'),
+    ('重置密码', 'account'), ('改密码', 'account'), ('修改密码', 'account'),
+    ('改角色', 'account'), ('授权', 'account'), ('降权', 'account'), ('提权', 'account'),
+    ('删除', 'delete'), ('删掉', 'delete'), ('删了', 'delete'), ('删一下', 'delete'),
+    ('清空', 'delete'), ('清掉', 'delete'), ('下架', 'delete'),
+    ('重启', 'config'), ('停止服务', 'config'), ('关闭服务', 'config'),
+    ('改配置', 'config'), ('修改配置', 'config'), ('改阈值', 'config'),
+    ('阈值改', 'config'), ('阈值调', 'config'), ('改一下阈值', 'config'),
+)
+
+#: 匹配词 → 展示给人看的动作名（"把阈值改一下"命中 `阈值改`，回复里说"改阈值"才通顺）
+UNSUPPORTED_DISPLAY = {'阈值改': '改阈值', '阈值调': '改阈值', '改一下阈值': '改阈值'}
+
+#: 请求式疑问（"能帮我停用…吗" / "可以删除…吗"）也算请求 —— 但要排除
+#: "有多少用户被停用" 这类纯读问题（句子里有 多少/几/谁）。
+_REQUEST_MARKERS = (
+    '可以帮', '能帮', '帮忙', '能否', '能不能', '可不可以', '可以停用', '能停用',
+    '可以删', '能删', '可以清空', '能清空', '可以改', '能改', '可以重启', '能重启',
+)
+_READ_MARKERS = ('多少', '几个', '几条', '几位', '谁')
+
+
+def unsupported_request(question: str) -> str | None:
+    """像在吩咐我做一件**助手不支持**的事时，返回动作词；否则 None。
+
+    判据（全部满足）：
+      1. 文本里有 `UNSUPPORTED_ACTIONS` 里的动作词；
+      2. `detect_action()` 没读懂成受支持的写动作（支持的三类写优先）；
+      3. 句式像请求：祈使句（帮我/把/请/…、以动作词开头），或请求式疑问
+         （"能帮我停用…吗"）；纯读问题（"有多少用户被停用" / "谁停用了用户"）
+         不算。
+    """
+    text = (question or '').strip()
+    if not text:
+        return None
+    raw = next((verb for verb, _cat in UNSUPPORTED_ACTIONS if verb in text), None)
+    if raw is None:
+        return None
+    hint = detect_action(text)
+    if hint is not None and hint.tool is not None:
+        # 归类成**受支持的**写动作（如"把反馈 #12 标为已处理"）—— 交给写链路。
+        # 注意：`hint.tool is None`（如"把阈值改一下"被读成 missing_id）不算受支持，
+        # 否则不支持的写请求会被写链路回一句"要改哪一条反馈？"，更答非所问。
+        return None
+    matched = UNSUPPORTED_DISPLAY.get(raw, raw)
+
+    if is_imperative(text) or text.startswith(raw):
+        return matched
+    if any(marker in text for marker in _REQUEST_MARKERS) and not any(
+            marker in text for marker in _READ_MARKERS):
+        return matched
+    return None
+
+
+def unsupported_category(verb: str) -> str:
+    """动作词 → `account` / `delete` / `config`（决定"去哪里做"的提示）"""
+    for word, category in UNSUPPORTED_ACTIONS:
+        if word == verb:
+            return category
+    return 'other'
