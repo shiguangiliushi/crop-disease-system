@@ -1,5 +1,5 @@
 /**
- * 助手回答的**受控**排版解析（第 210 批）。
+ * 助手回答的**受控**排版解析（第 210 批；第 631 批补 fenced code block 与行内代码）。
  *
  * ## 为什么单独一个文件
  *
@@ -13,78 +13,175 @@
  * 那两个是给**论坛帖子**用的：输入是**自己用户**写的内容，允许渲染 HTML /
  * 图片 / 链接，靠 `sanitizeRichText` 过滤危险标签。
  *
- * 助手回答的输入是**外部大模型**的输出 —— 属于完全不可信内容，
- * 而且是"每次都不一样、随时可能被诱导"的那一类。给它开 HTML 通道，
+ * 助手回答的输入是**外部大模型**的输出 —— 属于完全不可信内容。给它开 HTML 通道，
  * 就等于把整个 sanitize 链条的正确性押在一次过滤上。
- * 所以这里**只做一种替换**：`**加粗**` → 加粗片段；
- * 目标标签由模板写死（`<strong>`），片段内容走文本插值 ——
- * **模型无论输出什么，都只能是文字**，没有 HTML 注入面。
+ * 所以这里**只做三种替换**：`**加粗**` → 加粗片段、`` `行内代码` `` → 行内代码片段、
+ * ```` ```lang ... ``` ```` → 代码块（第 631 批：系统助手的恢复步骤里有命令，之前
+ * ``` 与反引号会原样显示）。目标标签由模板写死（`<strong>` / `<code>` / `<pre>`），
+ * 片段内容走文本插值 —— **模型无论输出什么，都只能是文字**，没有 HTML 注入面。
  *
  * ## 边界（都有单测钉住）
  *
- * - 未闭合的 `**`（流式输出中途很常见）**不当作标记**，否则星号会忽隐忽现；
- * - 空标记 `****` 不产生加粗片段；
+ * - 未闭合的 `**` / 反引号（流式输出中途很常见）**不当作标记**，原样保留；
+ * - 空标记 `****` 不产生加粗片段；空行内代码 `` `` `` 原样保留；
  * - 单星号 `*` 原样保留（模型有时用 `*` 当项目符号）；
+ * - 代码块内容**不解析**加粗/行内代码，逐字保留（命令里的 `*`、`#` 不能被动）；
+ * - 未闭合的 ``` 围栏（流式输出到一半）把剩余内容当代码块渲染；
  * - 内容里的 `<script>` 等只是文字，不会被当标签解析（交给模板插值）。
  */
 
 /**
  * 把一行/一段文本拆成片段数组，供模板渲染。
  *
+ * 片段形状：`{bold: boolean, text: string}`；行内代码额外带 `code: true`
+ * （普通/加粗片段**不带** `code` 字段，保持旧调用方与单测的断言形状）。
+ *
  * @param {string} line 原始文本（模型输出的一行）
- * @returns {Array<{bold: boolean, text: string}>} 按原顺序排列的片段
+ * @returns {Array<{bold: boolean, text: string, code?: boolean}>} 按原顺序排列的片段
  */
 export function parseInlineBold(line) {
   const text = String(line ?? '');
   if (!text) return [];
 
   const out = [];
-  //: `[^*]+` 而不是 `.+?`：加粗标记里不会再嵌星号，这样正则简单，
-  //: 也不会出现"跨多个标记贪婪匹配"把中间内容吞掉的问题（`**a**b**c**` 必须解析成 a、b、c）。
-  const pattern = /\*\*([^*]+)\*\*/g;
-  let cursor = 0;
-  let match = pattern.exec(text);
-  while (match !== null) {
-    if (match.index > cursor) {
-      out.push({ bold: false, text: text.slice(cursor, match.index) });
+  let loose = '';
+  const flush = () => {
+    if (loose) {
+      out.push({ bold: false, text: loose });
+      loose = '';
     }
-    out.push({ bold: true, text: match[1] });
-    cursor = match.index + match[0].length;
-    match = pattern.exec(text);
+  };
+  let i = 0;
+  while (i < text.length) {
+    // ── 行内代码：`...`（非空；未闭合则原样当文字）──────────────────────
+    if (text[i] === '`') {
+      const end = text.indexOf('`', i + 1);
+      if (end > i + 1) {
+        flush();
+        out.push({ bold: false, code: true, text: text.slice(i + 1, end) });
+        i = end + 1;
+        continue;
+      }
+    }
+    // ── 加粗：**...**，内容不含星号（与旧正则 `[^*]+` 同一边界）──────────
+    if (text.startsWith('**', i)) {
+      let j = i + 2;
+      while (j < text.length && text[j] !== '*') j += 1;
+      if (j > i + 2 && text.startsWith('**', j)) {
+        flush();
+        out.push({ bold: true, text: text.slice(i + 2, j) });
+        i = j + 2;
+        continue;
+      }
+      // 未闭合：只吃掉一个 `*` 当普通文字，下一个位置继续尝试（保持 `****` 原样）
+      loose += '*';
+      i += 1;
+      continue;
+    }
+    loose += text[i];
+    i += 1;
   }
-  //: 收尾：剩下的普通文本（未闭合的 `**` 也包含在这里，会原样显示）
-  if (cursor < text.length) {
-    out.push({ bold: false, text: text.slice(cursor) });
-  }
+  flush();
   return out;
+}
+
+/**
+ * 把回答拆成**块**：段落（含加粗/行内代码片段）与围栏代码块（第 631 批）。
+ *
+ * 为什么需要它：系统助手的回答常带命令（`backend_restore --list` 等），
+ * 模型会写成 ```` ```bash ... ``` ```` 或行内反引号。原来的 `parseAnswerParagraphs`
+ * 只认 `**加粗**`，于是 ``` 和反引号原样显示在界面上。
+ *
+ * 解析规则：
+ * - 以 ```` ``` ````（可带语言标记）开头到下一个围栏之间的内容 → `{type:'code', lang, code}`，
+ *   内容逐字保留（不解析加粗/反引号）；未闭合围栏（流式到一半）把剩余内容当代码块；
+ * - 其余文本按**空行**分段，段内单换行保留，行内解析加粗与反引号；
+ * - 空内容 / 全空白 → `[]`。
+ *
+ * @param {string} content 完整回答
+ * @returns {Array<{type:'paragraph', segments: Array<object>} | {type:'code', lang: string, code: string}>}
+ */
+export function parseAnswerBlocks(content) {
+  const text = String(content ?? '').replace(/\r\n?/g, '\n');
+  if (!text.trim()) return [];
+
+  const blocks = [];
+  let paraLines = [];
+  let codeLines = null;
+  let codeLang = '';
+
+  const flushParagraphs = () => {
+    if (!paraLines.length) return;
+    const raw = paraLines.join('\n');
+    paraLines = [];
+    for (const chunk of raw.split(/\n\s*\n/)) {
+      const trimmed = chunk.trim();
+      if (!trimmed) continue;
+      const segments = [];
+      trimmed.split('\n').forEach((line, index) => {
+        if (index > 0) segments.push({ bold: false, text: '\n' });
+        segments.push(...parseInlineBold(line));
+      });
+      blocks.push({ type: 'paragraph', segments });
+    }
+  };
+
+  for (const line of text.split('\n')) {
+    const fence = /^\s*```+\s*([\w+-]*)\s*$/.exec(line);
+    if (fence) {
+      if (codeLines === null) {
+        flushParagraphs();
+        codeLines = [];
+        codeLang = fence[1] || '';
+      } else {
+        blocks.push({ type: 'code', lang: codeLang, code: codeLines.join('\n') });
+        codeLines = null;
+        codeLang = '';
+      }
+      continue;
+    }
+    if (codeLines !== null) {
+      codeLines.push(line);
+    } else {
+      paraLines.push(line);
+    }
+  }
+  if (codeLines !== null) {
+    // 未闭合（流式输出中途）：剩余内容按代码块渲染，避免整段命令挤成一行
+    blocks.push({ type: 'code', lang: codeLang, code: codeLines.join('\n') });
+  } else {
+    flushParagraphs();
+  }
+  return blocks;
+}
+
+/**
+ * 复制用纯文本：去掉 `**`、反引号与 ``` 围栏、语言标记，保留命令与换行（第 631 批）。
+ *
+ * 一键复制整条回答时用它可以粘到聊天/工单里不带走 Markdown 围栏；
+ * 代码块按钮则直接复制 `code`（更短）。两处都不改 store 里的原始 `answer`。
+ *
+ * @param {string} content 完整回答（模型原文）
+ * @returns {string}
+ */
+export function toPlainText(content) {
+  return parseAnswerBlocks(content)
+    .map((block) => (block.type === 'code'
+      ? block.code
+      : block.segments.map((segment) => segment.text).join('')))
+    .join('\n\n')
+    .trim();
 }
 
 /**
  * 按**空行**把回答切成段落，段内保留单换行（第 211 批）。
  *
- * ## 为什么需要它（用户反馈"我提问的时候都会多出一行下来"）
- *
- * 改动前是"**每一行都渲染成一个 `<p>`、每段带 8px 下边距**"。而模型的输出是这样：
- *
- * ```
- * 苹果常见病害主要有……          ← 行 0
- *                               ← 空行
- * **苹果雪松锈病** 【1】          ← 行 2
- * - 识别：……                    ← 行 3
- * - 关键时机：……                 ← 行 4
- * - 用药：……                    ← 行 5
- * ```
- *
- * 行 2~5 是**同一段里的子弹点**（模型没在它们之间放空行），却被逐行加了 8px ——
- * 一份 24 行的长回答凭空多出约 150px 空隙，看起来就是"每条之间都多了一行"。
- *
- * 正确语义：**空行 = 段落边界**（给间距），**单换行 = 段内换行**（不给间距）。
- * 段落用 `white-space: pre-wrap` 渲染即可让单换行显示成换行、且不额外留白。
+ * 农户端（抽屉 / 独立问答页）仍用这个函数；它不识别围栏代码块
+ * （农户问答里没有命令），行内反引号会被去掉反引号、渲染成普通文字。
  *
  * @param {string} content 完整回答
  * @param {{preserveLineBreaks?: boolean}} [options]
- *   `preserveLineBreaks: false` 时把段内换行折成空格（用于不支持 pre-wrap 的场景）。
- * @returns {Array<Array<{bold: boolean, text: string}>>} 每个段落一组的片段数组
+ * @returns {Array<Array<{bold: boolean, text: string, code?: boolean}>>} 每个段落一组的片段数组
  */
 export function parseAnswerParagraphs(content, options = {}) {
   const { preserveLineBreaks = true } = options;
@@ -98,9 +195,7 @@ export function parseAnswerParagraphs(content, options = {}) {
     if (trimmed === '') continue;
 
     //: ⚠️ 段内**逐行**解析，行与行之间显式插入 `\n` 片段。
-    //:   直接把整段丢给 `parseInlineBold` 会**丢换行**：换行恰好落在两个片段之间时
-    //:   （`**标题**\n- 要点` → 「加粗片段」「\n- 要点」），渲染成相邻文本节点后换行就没了，
-    //:   子弹点会挤在同一行 —— 这个缺陷是被单测抓出来的。
+    //:   直接把整段丢给 `parseInlineBold` 会**丢换行**（见第 211 批注释）。
     const lines = preserveLineBreaks ? trimmed.split('\n') : [trimmed.replace(/\n+/g, ' ')];
     const segments = [];
     lines.forEach((line, index) => {
@@ -114,14 +209,13 @@ export function parseAnswerParagraphs(content, options = {}) {
 }
 
 /**
- * 按行拆分回答，并逐行解析加粗片段。
+ * 按行拆分回答，并逐行解析加粗/行内代码。
  *
- * ⚠️ 第 211 批起界面改用 {@link parseAnswerParagraphs} ——
- * "每行一段"会把段内换行也加上段落间距，正是用户反馈的"多出一行"。
- * 本函数保留给"确实需要逐行"的场景（例如逐行做关键字高亮）。
+ * ⚠️ 第 211 批起界面改用 {@link parseAnswerParagraphs}；本函数保留给
+ * "确实需要逐行"的场景（例如逐行做关键字高亮）。
  *
  * @param {string} content 完整回答
- * @returns {Array<Array<{bold: boolean, text: string}>>} 每行的片段数组
+ * @returns {Array<Array<{bold: boolean, text: string, code?: boolean}>>} 每行的片段数组
  */
 export function parseAnswerLines(content) {
   return String(content ?? '')

@@ -199,6 +199,8 @@ export const zhCN = {
     copy: '复制',
     copied: '已复制回答全文',
     copyFailed: '复制失败，请手动选中复制',
+    copyCode: '复制命令',
+    codeCopied: '命令已复制',
     verdictQuestion: '这条回答有用吗？',
     verdictHelpful: '有用',
     verdictUseless: '没用',
@@ -4189,6 +4191,8 @@ export const en = {
     copy: 'Copy',
     copied: 'Answer copied',
     copyFailed: 'Copy failed — please select and copy manually',
+    copyCode: 'Copy command',
+    codeCopied: 'Command copied',
     verdictQuestion: 'Was this answer useful?',
     verdictHelpful: 'Helpful',
     verdictUseless: 'Not useful',
@@ -7863,5 +7867,4 @@ export const en = {
 };
 
 export const messages = { 'zh-CN': zhCN, en };
-
 

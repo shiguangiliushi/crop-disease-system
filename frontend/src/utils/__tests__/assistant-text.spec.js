@@ -11,7 +11,9 @@
  */
 import { describe, expect, it } from 'vitest';
 
-import { parseAnswerLines, parseAnswerParagraphs, parseInlineBold } from '../assistantText';
+import {
+  parseAnswerBlocks, parseAnswerLines, parseAnswerParagraphs, parseInlineBold, toPlainText,
+} from '../assistantText';
 
 describe('parseInlineBold', () => {
   it('把成对的 **加粗** 拆成加粗片段', () => {
@@ -159,5 +161,112 @@ describe('parseAnswerParagraphs（第 211 批：空行才是段落）', () => {
     expect(parseAnswerParagraphs('')).toEqual([]);
     expect(parseAnswerParagraphs('   \n  \n ')).toEqual([]);
     expect(parseAnswerParagraphs(null)).toEqual([]);
+  });
+});
+
+describe('行内代码（第 631 批：运维回答里的 `--yes` / `backend`）', () => {
+  it('成对反引号拆成 code 片段，反引号本身不显示', () => {
+    expect(parseInlineBold('先跑 `backend_restore --list` 看备份，再 `--yes` 执行')).toEqual([
+      { bold: false, text: '先跑 ' },
+      { bold: false, code: true, text: 'backend_restore --list' },
+      { bold: false, text: ' 看备份，再 ' },
+      { bold: false, code: true, text: '--yes' },
+      { bold: false, text: ' 执行' },
+    ]);
+  });
+
+  it('未闭合的反引号原样保留（流式输出中途）', () => {
+    expect(parseInlineBold('反引号 `没闭合')).toEqual([{ bold: false, text: '反引号 `没闭合' }]);
+    // 空行内代码 `` 不产生空片段
+    expect(parseInlineBold('空的 `` 不动')).toEqual([{ bold: false, text: '空的 `` 不动' }]);
+  });
+
+  it('代码片段里的 ** 不再被当加粗，HTML 也只是文字', () => {
+    expect(parseInlineBold('`**x**`')).toEqual([{ bold: false, code: true, text: '**x**' }]);
+    expect(parseInlineBold('**重点** 用 `--yes`')).toEqual([
+      { bold: true, text: '重点' },
+      { bold: false, text: ' 用 ' },
+      { bold: false, code: true, text: '--yes' },
+    ]);
+    expect(parseInlineBold('`<script>alert(1)</script>`')).toEqual([
+      { bold: false, code: true, text: '<script>alert(1)</script>' },
+    ]);
+  });
+});
+
+describe('parseAnswerBlocks（第 631 批：```bash 代码块）', () => {
+  const ANSWER = [
+    '恢复前先看有哪些备份：',
+    '',
+    '```bash',
+    'cd backend',
+    'python manage.py backend_restore --list',
+    'python manage.py backend_restore 20261004-024456 --yes',
+    '```',
+    '',
+    '再按 `--list` 的输出选一份恢复。',
+  ].join('\n');
+
+  it('拆成 段落 → 代码块 → 段落，代码逐字保留（语言标记单独给出）', () => {
+    const blocks = parseAnswerBlocks(ANSWER);
+    expect(blocks.map((block) => block.type)).toEqual(['paragraph', 'code', 'paragraph']);
+    expect(blocks[1]).toMatchObject({
+      type: 'code',
+      lang: 'bash',
+      code: 'cd backend\npython manage.py backend_restore --list\n'
+        + 'python manage.py backend_restore 20261004-024456 --yes',
+    });
+    expect(blocks[2].segments).toContainEqual({ bold: false, code: true, text: '--list' });
+    // 代码块之外的正文里没有围栏残留
+    expect(blocks[0].segments.map((s) => s.text).join('')).toBe('恢复前先看有哪些备份：');
+  });
+
+  it('代码块内容不解析加粗/反引号/HTML（命令里的符号不能被动）', () => {
+    const blocks = parseAnswerBlocks('```sh\n**not bold** `x` <script>\n```');
+    expect(blocks).toHaveLength(1);
+    expect(blocks[0].code).toBe('**not bold** `x` <script>');
+    expect(blocks[0].segments).toBeUndefined();
+  });
+
+  it('未闭合围栏（流式到一半）把剩余内容按代码块渲染', () => {
+    const blocks = parseAnswerBlocks('步骤：\n```bash\ncd backend\npython manage.py backup_verify --strict');
+    expect(blocks.map((block) => block.type)).toEqual(['paragraph', 'code']);
+    expect(blocks[1].code).toContain('python manage.py backup_verify --strict');
+  });
+
+  it('无空行紧挨围栏也能切分；兼容 CRLF；空内容返回 []', () => {
+    const blocks = parseAnswerBlocks('看这里：\r\n```\r\nls -la\r\n```\r\n后面');
+    expect(blocks.map((block) => block.type)).toEqual(['paragraph', 'code', 'paragraph']);
+    expect(blocks[1].code).toBe('ls -la');
+    expect(blocks[1].lang).toBe('');
+    expect(parseAnswerBlocks('')).toEqual([]);
+    expect(parseAnswerBlocks('   \n\n ')).toEqual([]);
+    expect(parseAnswerBlocks(null)).toEqual([]);
+  });
+
+  it('普通（无围栏）回答与 parseAnswerParagraphs 的段落语义一致', () => {
+    const plain = '**标题**\n- 要点一\n- 要点二\n\n第二段';
+    const blocks = parseAnswerBlocks(plain);
+    const paragraphs = parseAnswerParagraphs(plain);
+    expect(blocks).toHaveLength(paragraphs.length);
+    expect(blocks[0].segments).toEqual(paragraphs[0]);
+  });
+});
+
+describe('toPlainText（第 631 批：复制不带 Markdown 围栏/反引号）', () => {
+  const ANSWER = '恢复步骤：\n\n```bash\ncd backend\npython manage.py backend_restore --list\n```\n\n看 `--list` 输出，**确认后**再 `--yes`。';
+
+  it('去掉围栏、语言标记、反引号与 **，命令和缩进原样保留', () => {
+    const plain = toPlainText(ANSWER);
+    expect(plain).not.toContain('```');
+    expect(plain).not.toContain('`');
+    expect(plain).not.toMatch(/\*\*/);
+    expect(plain).toContain('cd backend\npython manage.py backend_restore --list');
+    expect(plain).toContain('看 --list 输出，确认后再 --yes。');
+  });
+
+  it('没有 Markdown 标记的文本原样返回（首尾空白修掉）', () => {
+    expect(toPlainText(' 系统健康正常。\n')).toBe('系统健康正常。');
+    expect(toPlainText('')).toBe('');
   });
 });

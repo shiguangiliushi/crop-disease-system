@@ -176,17 +176,29 @@
           <i class="fas fa-circle-question"></i> {{ turn.question }}
         </p>
         <div class="ops-answer">
-          <!-- ⚠️ 与农户侧同一套受控渲染：模型习惯写 `**加粗**`，纯文本渲染会把星号
-               原样显示（用户反馈过"回答为什么会出现 `**`"）。这里**只解析加粗一种标记**
-               （`utils/assistantText.js`），片段走文本插值、标签名写死在模板里，
+          <!-- ⚠️ 与农户侧同一套受控解析（`utils/assistantText.js`）：加粗、行内代码、
+               围栏代码块 —— 第 631 批补后两种（恢复步骤里的 ``` 与反引号之前会原样露出）。
+               `v-for` 只产出结构，标签名（strong / code / pre）写死在模板里、内容全走文本插值，
                **绝不用 `v-html`** —— 模型输出是不可信输入，没有 HTML 注入面。 -->
           <div v-if="turn.answer" class="ops-text" :class="{ 'is-collapsed': isCollapsed(turn) }">
-            <p v-for="(segments, index) in answerParagraphs(turn.answer)" :key="index">
-              <template v-for="(segment, position) in segments" :key="position">
-                <strong v-if="segment.bold">{{ segment.text }}</strong>
-                <template v-else>{{ segment.text }}</template>
-              </template>
-            </p>
+            <template v-for="(block, blockIndex) in answerBlocks(turn.answer)" :key="`b-${blockIndex}`">
+              <div v-if="block.type === 'code'" class="ops-code-block">
+                <div class="ops-code-head">
+                  <span class="ops-code-lang">{{ block.lang || 'text' }}</span>
+                  <el-button size="small" link @click="copyCode(block.code)">
+                    <i class="fas fa-copy"></i> {{ t('opsAssistant.copyCode') }}
+                  </el-button>
+                </div>
+                <pre class="ops-code"><code>{{ block.code }}</code></pre>
+              </div>
+              <p v-else>
+                <template v-for="(segment, position) in block.segments" :key="position">
+                  <strong v-if="segment.bold">{{ segment.text }}</strong>
+                  <code v-else-if="segment.code" class="ops-inline-code">{{ segment.text }}</code>
+                  <template v-else>{{ segment.text }}</template>
+                </template>
+              </p>
+            </template>
           </div>
           <p v-else-if="turn.failed" class="ops-text is-failed">{{ t('opsAssistant.failed') }}</p>
           <p v-else class="ops-text is-waiting">{{ t('opsAssistant.thinking') }}</p>
@@ -399,7 +411,7 @@ import { ElMessage } from 'element-plus';
 import { fetchOpsAssistantStats, undoOpsAction } from '@/api/opsAssistant';   // 第 477 批：撤销
 import { formatApiError } from '@/api/http';
 import { useI18n } from '@/i18n';
-import { parseAnswerParagraphs } from '@/utils/assistantText';
+import { parseAnswerBlocks, toPlainText } from '@/utils/assistantText';
 import { submitTurnFeedback } from '@/api/assistantAdmin';   // 第 470 批：有用/没用
 // 对话状态放 store：这个页签由 Hub 用 `v-if` 挂载，**切页签会被卸载** ——
 // 状态留在组件里就会"切走再回来内容没了"（第 414 批用户实测）。
@@ -408,8 +420,11 @@ import { useOpsAssistantStore } from '@/stores/opsAssistant';
 const { t, locale } = useI18n();
 const opsStore = useOpsAssistantStore();
 
-/** 回答分段（与农户侧共用同一个解析器；为什么不用逐行版见模板里那段注释） */
-const answerParagraphs = parseAnswerParagraphs;
+/**
+ * 回答分块（第 631 批）：段落 + 围栏代码块 + 行内代码，与农户侧共用同一个受控解析器。
+ * 之前只解析 `**加粗**`，恢复步骤里的 ```bash 与 `backend_restore` 会原样露出。
+ */
+const answerBlocks = parseAnswerBlocks;
 
 /**
  * 第 555 批：降级原因说人话。
@@ -453,17 +468,28 @@ const isCollapsed = (turn) => Boolean(turn.collapsed) && isLong(turn);
 const toggleCollapse = (turn) => { turn.collapsed = !turn.collapsed; };
 
 /**
- * 复制回答全文。
+ * 复制回答全文（第 631 批：用 `toPlainText` 去掉 ``` 围栏、反引号与 `**`，
+ * 粘到聊天/工单里不带走 Markdown 标记；命令与缩进原样保留）。
  *
- * ⚠️ 刻意复制**原文**而不是渲染后的 DOM：命令里的引号/反斜杠必须一字不差，
- * 从 DOM 取 textContent 会把换行和缩进吃掉，粘贴到终端就变了样。
+ * ⚠️ 仍从**原文**解析而不是读渲染后的 DOM：DOM 的 textContent 会把换行/缩进吃掉；
+ * 代码块另有「复制命令」按钮（只复制代码内容，不含围栏）。
  */
 const copyAnswer = async (turn) => {
   try {
-    await navigator.clipboard.writeText(String(turn.answer || ''));
+    await navigator.clipboard.writeText(toPlainText(String(turn.answer || '')));
     ElMessage.success(t('opsAssistant.copied'));
   } catch {
     //: clipboard 不可用（非 HTTPS / 无权限）：提示手动复制，不抛错
+    ElMessage.error(t('opsAssistant.copyFailed'));
+  }
+};
+
+/** 只复制一段命令（代码块内容，不带 ``` 围栏与语言标记） */
+const copyCode = async (code) => {
+  try {
+    await navigator.clipboard.writeText(String(code || ''));
+    ElMessage.success(t('opsAssistant.codeCopied'));
+  } catch {
     ElMessage.error(t('opsAssistant.copyFailed'));
   }
 };
@@ -925,6 +951,59 @@ function reset() {
 
 .ops-text p:last-child {
   margin-bottom: 0;
+}
+
+/* 第 631 批：模型写的 ```bash 代码块与 `行内代码` —— 命令要能一眼认出、原样复制 */
+.ops-code-block {
+  margin: 8px 0;
+  border: 1px solid var(--el-border-color-lighter);
+  border-radius: 8px;
+  overflow: hidden;
+  white-space: normal;
+}
+
+.ops-code-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 2px 10px 2px 12px;
+  background: var(--el-fill-color);
+  border-bottom: 1px solid var(--el-border-color-lighter);
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+}
+
+.ops-code-lang {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  letter-spacing: 0.02em;
+}
+
+.ops-code {
+  margin: 0;
+  padding: 10px 12px;
+  background: var(--el-fill-color-light);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12.5px;
+  line-height: 1.65;
+  white-space: pre;
+  overflow-x: auto;
+  tab-size: 2;
+}
+
+.ops-code code {
+  font-family: inherit;
+  color: var(--el-text-color-primary);
+}
+
+.ops-inline-code {
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: var(--el-fill-color);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.9em;
+  color: var(--el-text-color-primary);
+  word-break: break-all;
 }
 
 .ops-text.is-failed {

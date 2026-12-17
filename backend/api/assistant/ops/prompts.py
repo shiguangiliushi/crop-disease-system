@@ -54,6 +54,7 @@ SYSTEM_PROMPT = """你是「智能农作物叶片病虫害识别系统」的**�
 - 只有管理员问"怎么做"时才展开步骤：按检索到的文档正文给出可复制命令（最多 5 步）。
 - 需要人工判断时用一句话点出；工具失败或没数据就直接说缺什么，不要用常识补。
 - 不输出 JSON、不罗列内部字段名（如 `problem_count`）和工具名（不要写"根据 get_ops_stats"）；引用文档用自然说法（如"见备份与恢复文档里的恢复步骤"）。
+- 命令用 ```bash 代码块（多行步骤）或行内反引号（单个命令）写，前端会按代码渲染、可一键复制。
 - 用户/反馈查询只提供汇总；被问到某个具体账号时说明只能看汇总、不能按账号查询。
 """
 
@@ -84,6 +85,7 @@ What you see is **live system state just fetched by tools**, not your memory. To
 - Expand into steps only when asked "how to": give copy-pasteable commands from the retrieved doc excerpt (at most 5 steps).
 - Flag a human decision in one sentence; if a tool failed or returned no data, say exactly what is missing instead of filling the gap.
 - No JSON, no internal field names (like `problem_count`), no tool names ("according to get_ops_stats"); cite docs naturally (e.g. "see the restore steps in the backup & restore doc").
+- Put commands in a ```bash fenced block (multi-line steps) or inline backticks (single command); the UI renders them as code with a copy button.
 - User/feedback lookups are aggregates only; if asked about a specific account, say only aggregates are available.
 """
 
@@ -354,7 +356,7 @@ GUARD_TEXT = {
 #: 关键：**不落读工具**、不查审计汇总；直接说做不了 + 能做什么 + 去哪里做。
 UNSUPPORTED_TEXT = {
     'zh': {
-        'prefix': '这个操作不做：{verb} 不在助手的能力范围内（没有执行任何改动）。',
+        'prefix': '这个操作不做：{verb}不在助手的能力范围内（没有执行任何改动）。',
         'account': '账号类操作（停用/启用/改角色/重置密码等）请到「用户管理」页面处理。',
         'delete': '删除/清空类操作不在这里执行：反馈可以标为已处理或回复；帖子/评论/反馈的删除请到对应管理页面。',
         'config': '改配置/阈值、重启服务不在助手范围，请走部署/运维流程。',

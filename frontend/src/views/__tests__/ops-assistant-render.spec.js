@@ -30,7 +30,8 @@ const STORE = readFileSync(resolve(HERE, '../../stores/opsAssistant.js'), 'utf8'
 describe('系统助手页签的回答渲染', () => {
   it('用共用的受控解析器，而不是把回答直出', () => {
     expect(SOURCE).toContain("from '@/utils/assistantText'");
-    expect(SOURCE).toContain('parseAnswerParagraphs');
+    expect(SOURCE).toContain('parseAnswerBlocks');
+    expect(SOURCE).toContain('toPlainText');
     // 直出（`{{ turn.answer }}`）会把 `**` 原样显示出来
     expect(SOURCE).not.toContain('{{ turn.answer }}');
   });
@@ -41,6 +42,27 @@ describe('系统助手页签的回答渲染', () => {
 
   it('没有 v-html=（模型输出是不可信输入）', () => {
     expect(SOURCE).not.toMatch(/v-html\s*=/);
+  });
+});
+
+describe('系统助手：命令行按代码渲染（第 631 批）', () => {
+  it('围栏代码块 / 行内代码都走受控解析，标签写死在模板里', () => {
+    expect(SOURCE).toContain('parseAnswerBlocks');
+    expect(SOURCE).toContain("block.type === 'code'");
+    expect(SOURCE).toMatch(/<pre class="ops-code"><code>\{\{ block\.code \}\}<\/code><\/pre>/);
+    expect(SOURCE).toMatch(/<code v-else-if="segment\.code" class="ops-inline-code">/);
+    expect(SOURCE).not.toMatch(/v-html\s*=/);
+  });
+
+  it('代码块有单独「复制命令」按钮，只复制代码、不带 ``` 围栏', () => {
+    expect(SOURCE).toContain('@click="copyCode(block.code)"');
+    expect(SOURCE).toContain("t('opsAssistant.copyCode')");
+    expect(SOURCE).toContain("navigator.clipboard.writeText(String(code || ''))");
+  });
+
+  it('整条复制走 toPlainText：去掉围栏/反引号/**，命令与缩进保留', () => {
+    expect(SOURCE).toContain('navigator.clipboard.writeText(toPlainText(String(turn.answer || \'\')))');
+    expect(SOURCE).not.toContain('navigator.clipboard.writeText(String(turn.answer');
   });
 });
 

@@ -210,6 +210,7 @@ class OpsPrompt630Tests(SimpleTestCase):
         self.assertIn('用户概览', text)
         self.assertIn('反馈概览', text)
         self.assertIn('用户管理', text)
+        self.assertIn('```bash', text, '命令引导用围栏代码块（前端按代码渲染）')
 
     def test_read_prompt_en_is_conversational(self):
         text = prompts.SYSTEM_PROMPT_EN
@@ -219,6 +220,7 @@ class OpsPrompt630Tests(SimpleTestCase):
         self.assertIn('Reversible writes', text)
         self.assertIn('Cannot do', text)
         self.assertIn('user overview', text)
+        self.assertIn('```bash', text)
 
     def test_doc_commands_can_be_quoted(self):
         """规则 3 必须允许引用检索到的文档里的恢复命令，否则"怎么做"会全被拦。"""
@@ -240,6 +242,8 @@ class OpsPrompt630Tests(SimpleTestCase):
     def test_unsupported_answer_is_specific(self):
         account = prompts.unsupported_answer('停用')
         self.assertIn('不在助手的能力范围内', account)
+        self.assertIn('停用不在助手的能力范围内', account, '模板拼接不留多余空格')
+        self.assertNotIn('停用 不在', account)
         self.assertIn('用户管理', account)
         self.assertNotIn('审计汇总', account)
         delete = prompts.unsupported_answer('删了')
