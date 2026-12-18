@@ -8,6 +8,7 @@
 
 from io import StringIO
 
+import json
 import os
 import pathlib
 import tempfile
@@ -258,3 +259,162 @@ class BackupFreshnessTests(TestCase):
         log.write_text('/bin/sh: 1: backup_offsite.sh: Permission denied\n', encoding='utf-8')
         output = self._call(offsite_log=str(log))
         self.assertIn('异地备份从未成功', output)
+
+    def test_offsite_stale_includes_last_failure_reason(self):
+        """第 632 批：过期时明细里要带"最近一次失败"——否则只看到 64 小时不知道为什么。"""
+        log = self.root / 'backup-offsite.log'
+        stamp = time.strftime('%Y-%m-%d %H:%M:%S', time.localtime(time.time() - 72 * 3600))
+        log.write_text(
+            f'[{stamp}] ✅ 已异地保存：20261215-023005（18M）\n'
+            '备份根目录：/home/ubuntu/app/backups\n'
+            '上传中：/home/ubuntu/app/backups/20261216-025640 → cos:bucket/20261216-025640\n'
+            '2026/12/16 04:20:02 CRITICAL: Failed to create file system for "cos:bucket/x": '
+            'is a file not a directory\n'
+            '2026/12/17 04:20:02 CRITICAL: Failed to create file system for "cos:bucket/y": '
+            'is a file not a directory\n',
+            encoding='utf-8')
+        output = self._call(offsite_log=str(log), offsite_gap_hours=48)
+        self.assertIn('异地备份已 72 小时没有成功', output)
+        self.assertIn('异地备份最近一次失败：', output)
+        self.assertIn('CRITICAL', output)
+        self.assertEqual(output.count('异地备份最近一次失败：'), 1)
+
+    def test_offsite_new_style_failure_line_is_shown(self):
+        log = self.root / 'backup-offsite.log'
+        stamp = time.strftime('%Y-%m-%d %H:%M:%S', time.localtime(time.time() - 60 * 3600))
+        log.write_text(
+            f'[{stamp}] ✅ 已异地保存：20261216-025640（35M）\n'
+            '[2026-12-18 04:20:02] ❌ 异地备份失败：rclone 无法访问 cos:bucket'
+            '（operation error S3: ListObjects, https response error StatusCode: 403, '
+            'api error AccessDenied: Access Denied）\n',
+            encoding='utf-8')
+        output = self._call(offsite_log=str(log), offsite_gap_hours=48)
+        self.assertIn('异地备份最近一次失败：', output)
+        self.assertIn('❌ 异地备份失败：rclone 无法访问', output)
+        self.assertIn('AccessDenied', output)
+        self.assertIn('异地备份：最近成功 60.0 小时前', output)  # 成功行仍用于算时间
+
+    def test_offsite_failure_before_latest_success_is_ignored(self):
+        """最后一次成功之前的失败不该再被当成"最近一次失败"。"""
+        log = self.root / 'backup-offsite.log'
+        stamp = time.strftime('%Y-%m-%d %H:%M:%S', time.localtime(time.time() - 72 * 3600))
+        log.write_text(
+            '2026/12/14 04:20:02 CRITICAL: old failure before success\n'
+            f'[{stamp}] ✅ 已异地保存：20261215-023005（18M）\n'
+            '（之后没有失败记录）\n',
+            encoding='utf-8')
+        output = self._call(offsite_log=str(log), offsite_gap_hours=48)
+        self.assertIn('异地备份已 72 小时没有成功', output)
+        self.assertNotIn('异地备份最近一次失败：', output)
+
+    def test_alert_signature_is_stable_across_changing_numbers(self):
+        """同类告警指纹：64/65 小时、磁盘 66.2/66.4% 都算同一类（否则冷却永远失效）。"""
+        from .management.commands.check_alerts import Command
+
+        self.assertEqual(
+            Command._alert_signature('异地备份已 64 小时没有成功（阈值 48）'),
+            Command._alert_signature('异地备份已 65 小时没有成功（阈值 48）'))
+        self.assertNotEqual(
+            Command._alert_signature('异地备份已 64 小时没有成功（阈值 48）'),
+            Command._alert_signature('磁盘占用 66.2% 超过阈值 85%'))
+
+
+class AlertCooldownTests(TestCase):
+    """第 632 批：同类告警冷却去重（异地备份持续失败时别每 10 分钟发一封）。"""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.root = pathlib.Path(self.tmp.name)
+        self.state = self.root / 'alerts-state.json'
+        self.log = self.root / 'backup-offsite.log'
+        stamp = time.strftime('%Y-%m-%d %H:%M:%S', time.localtime(time.time() - 72 * 3600))
+        self.log.write_text(
+            f'[{stamp}] ✅ 已异地保存：20261215-023005（18M）\n'
+            '[2026-12-18 04:20:02] ❌ 异地备份失败：rclone 无法访问 cos:bucket（403 AccessDenied）\n',
+            encoding='utf-8')
+
+    def _run(self, **extra):
+        out = StringIO()
+        kwargs = {
+            'offsite_log': str(self.log), 'offsite_gap_hours': 48,
+            'state_file': str(self.state), 'alert_cooldown_hours': 6,
+            'email': 'ops@example.invalid',
+            'pending_feedback': 9999, 'login_failures': 99999,
+            'backup_gap_hours': 9999,
+        }
+        kwargs.update(extra)
+        with self.assertRaises(SystemExit) as ctx:
+            call_command('check_alerts', stdout=out, **kwargs)
+        return ctx.exception.code, out.getvalue()
+
+    def test_same_alert_sent_once_then_cooled_down(self):
+        code, output = self._run()
+        self.assertEqual(code, 1)
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertIn('异地备份最近一次失败：', mail.outbox[0].body)
+        self.assertTrue(self.state.exists(), '发信成功后应写冷却状态文件')
+
+        # 立刻再跑一次：同类告警仍在阈值外，但冷却中 → 不发第二封
+        code, output = self._run()
+        self.assertEqual(code, 1, '冷却中仍应视为"触发告警"（退出码 1），只是不重复发信')
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertIn('冷却中', output)
+        self.assertNotIn('已发送告警邮件', output)
+
+    def test_sends_again_after_cooldown_expires(self):
+        self._run()
+        self.assertEqual(len(mail.outbox), 1)
+        state = json.loads(self.state.read_text(encoding='utf-8'))
+        for key in state:
+            state[key] = time.time() - 7 * 3600
+        self.state.write_text(json.dumps(state), encoding='utf-8')
+        self._run()
+        self.assertEqual(len(mail.outbox), 2)
+
+    def test_new_alert_type_is_sent_immediately_during_cooldown(self):
+        """异地备份还在冷却，但新出现"待处理反馈积压" → 这一封要立刻发。"""
+        self._run()
+        self.assertEqual(len(mail.outbox), 1)
+        from .models import Feedback
+
+        feedback = Feedback.objects.create(category='suggestion', status='pending')
+        try:
+            code, output = self._run(pending_feedback=0)
+            self.assertEqual(code, 1)
+            self.assertEqual(len(mail.outbox), 2, '新类型告警不能被旧告警的冷却压住')
+            body = mail.outbox[1].body
+            self.assertIn('待处理反馈积压', body)
+            self.assertIn('异地备份', body)
+        finally:
+            feedback.delete()
+
+        # 新告警也已记录 → 再跑不发
+        code, _output = self._run(pending_feedback=0)
+        self.assertEqual(code, 1)
+        self.assertEqual(len(mail.outbox), 2)
+
+    def test_cooldown_zero_disables_dedupe(self):
+        self._run(alert_cooldown_hours=0)
+        self._run(alert_cooldown_hours=0)
+        self.assertEqual(len(mail.outbox), 2)
+        self.assertFalse(self.state.exists(), '关闭冷却时不写状态文件')
+
+    def test_corrupt_state_file_recovers_and_sends(self):
+        self.state.write_text('{not json', encoding='utf-8')
+        code, _output = self._run()
+        self.assertEqual(code, 1)
+        self.assertEqual(len(mail.outbox), 1)
+        # 写回合法 JSON
+        self.assertIsInstance(json.loads(self.state.read_text(encoding='utf-8')), dict)
+
+    def test_dry_run_does_not_write_state_or_send(self):
+        out = StringIO()
+        call_command('check_alerts', '--dry-run', stdout=out,
+                     offsite_log=str(self.log), offsite_gap_hours=48,
+                     state_file=str(self.state), alert_cooldown_hours=6,
+                     pending_feedback=9999, login_failures=99999,
+                     backup_gap_hours=9999)
+        self.assertEqual(len(mail.outbox), 0)
+        self.assertFalse(self.state.exists(), '--dry-run 不能产生冷却状态（否则会吃掉真实告警）')
+        self.assertIn('异地备份最近一次失败：', out.getvalue())

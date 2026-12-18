@@ -1,4 +1,4 @@
-"""告警自检：错误率、磁盘、登录失败、待处理反馈、DB 大小、证书到期。
+"""告警自检：错误率、磁盘、登录失败、待处理反馈、本地/异地备份、证书到期、DB 大小。
 
     python manage.py check_alerts --access-log /var/log/nginx/access.log --dry-run
 
@@ -7,8 +7,14 @@
 
 信号全部取自**真实数据源**：nginx 日志、数据库、宿主机 openssl 传入的证书到期时间。
 不读 `/api/metrics` 的内存计数 —— 那是另一个进程，永远是 0。
+
+第 632 批：
+· 异地备份过期时，明细里带上"最近一次失败"那一行（否则只看到 64 小时，不知道为什么）；
+· `--state-file` + `--alert-cooldown-hours`：同类告警冷却（默认由 run_alerts.sh 传 6 小时），
+  避免异地备份持续故障时每 10 分钟发一封邮件；有**新类型**告警时仍会立即发。
 """
 
+import json
 import os
 import re
 import time
@@ -45,6 +51,10 @@ class Command(BaseCommand):
         parser.add_argument('--offsite-log', default='', help='异地备份日志路径（不传则跳过）')
         parser.add_argument('--offsite-gap-hours', type=float, default=48.0,
                             help='异地备份超过多少小时没有成功记录算过期（默认 48）')
+        parser.add_argument('--state-file', default='',
+                            help='告警冷却状态文件（JSON；宿主机 backend/logs 挂载可见）；不传则不去重')
+        parser.add_argument('--alert-cooldown-hours', type=float, default=6.0,
+                            help='同类告警最短发送间隔小时数（默认 6；0 = 不去重）')
         parser.add_argument('--email', default='', help='收件人；不传则用 settings.ALERT_EMAIL')
         parser.add_argument('--cert-not-after', default='',
                             help='TLS 证书到期时间（ISO 8601）。宿主机用 openssl 读出后传进来 —— '
@@ -158,6 +168,58 @@ class Command(BaseCommand):
             return None
         return (time.time() - stamp) / 3600
 
+    def _offsite_last_failure(self, log_path):
+        """异地备份日志里**最后一次成功之后**的失败行（第 632 批）。
+
+        只回最后一条，避免把整段 rclone 输出搬进邮件；没有成功记录时看整个日志。
+        这样告警明细里能直接看到原因（如 `403 AccessDenied` / `❌ 异地备份失败：…`），
+        而不是只有"64 小时没有成功"。
+        """
+        if not log_path:
+            return ''
+        path = Path(log_path)
+        if not path.is_file():
+            return ''
+        lines = path.read_text(encoding='utf-8', errors='ignore').splitlines()
+        success = re.compile(r'\[\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\].*已异地保存')
+        last_success = -1
+        for index, line in enumerate(lines):
+            if success.search(line):
+                last_success = index
+        candidates = lines[last_success + 1:] if last_success >= 0 else lines
+        markers = ('❌', 'CRITICAL', 'ERROR', 'Permission denied', 'Failed', 'AccessDenied', 'Forbidden')
+        for line in reversed(candidates):
+            text = re.sub(r'\x1b\[[0-9;]*m', '', line).strip()
+            if not text or '已异地保存' in text:
+                continue
+            if any(marker in text for marker in markers):
+                return text[:240]
+        return ''
+
+    @staticmethod
+    def _alert_signature(text):
+        """同类告警的稳定指纹：抹掉会每次变化的数字（64/65 小时、磁盘 66.2% 等）。"""
+        return re.sub(r'\d+(?:\.\d+)?', '#', str(text or '')).strip()
+
+    @staticmethod
+    def _load_alert_state(path):
+        try:
+            data = json.loads(Path(path).read_text(encoding='utf-8'))
+            return data if isinstance(data, dict) else {}
+        except (OSError, ValueError):
+            return {}
+
+    def _save_alert_state(self, path, state):
+        target = Path(path)
+        try:
+            target.parent.mkdir(parents=True, exist_ok=True)
+            temp = target.with_suffix(target.suffix + '.tmp')
+            temp.write_text(json.dumps(state, ensure_ascii=False), encoding='utf-8')
+            os.replace(temp, target)
+        except OSError as exc:
+            # 状态写不进去不能拖垮告警发送本身（最坏退化成每次都发）
+            self.stderr.write(self.style.WARNING(f'告警冷却状态写入失败：{exc}'))
+
     def handle(self, *args, **options):
         dry_run = options['dry_run']
         alerts = []
@@ -221,8 +283,9 @@ class Command(BaseCommand):
                 alerts.append(
                     f'本地备份已 {backup_age:.0f} 小时未更新（阈值 {options["backup_gap_hours"]:.0f}）')
 
-        offsite_age = self._offsite_age_hours((options.get('offsite_log') or '').strip())
-        if (options.get('offsite_log') or '').strip():
+        offsite_log = (options.get('offsite_log') or '').strip()
+        offsite_age = self._offsite_age_hours(offsite_log)
+        if offsite_log:
             if offsite_age is None:
                 lines.append('异地备份：日志里没有成功记录（算过期）')
                 alerts.append('异地备份从未成功（日志无“已异地保存”）')
@@ -232,6 +295,11 @@ class Command(BaseCommand):
                 if offsite_age > options['offsite_gap_hours']:
                     alerts.append(
                         f'异地备份已 {offsite_age:.0f} 小时没有成功（阈值 {options["offsite_gap_hours"]:.0f}）')
+            # 第 632 批：过期时把最后一次失败原因带进明细（如 403 AccessDenied）
+            if offsite_age is None or offsite_age > options['offsite_gap_hours']:
+                last_failure = self._offsite_last_failure(offsite_log)
+                if last_failure:
+                    lines.append(f'异地备份最近一次失败：{last_failure}')
 
         # ── 证书到期（第 531 批）──────────────────────────────────────
         # 为什么由宿主机传进来：证书在 `deploy/certs/`，backend 容器没挂载；
@@ -279,6 +347,31 @@ class Command(BaseCommand):
             self.stdout.write(self.style.WARNING('没有配置收件人（--email 或 settings.ALERT_EMAIL），只写日志'))
             return
 
+        # ── 第 632 批：同类告警冷却（去重）────────────────────────────────
+        # 起因：异地备份从 12/16 起一直失败，cron 每 10 分钟检查一次 → 每 10 分钟发一封。
+        # 规则：同一指纹（抹掉数字后的告警文案）在 cooldown 内只发一次；有新类型告警
+        # （如磁盘同时超限）照常立即发，并在邮件里带上当前全部告警；冷却期间退出码仍为 1
+        # （状态仍算"触发告警"，只是不重复发信）。state 文件只在**发信成功后**更新。
+        cooldown_hours = float(options.get('alert_cooldown_hours') or 0)
+        state_file = (options.get('state_file') or '').strip()
+        state = {}
+        if state_file and cooldown_hours > 0:
+            state = self._load_alert_state(state_file)
+            now = time.time()
+            due = [
+                item for item in alerts
+                if now - float(state.get(self._alert_signature(item), 0) or 0) >= cooldown_hours * 3600
+            ]
+            if not due:
+                waits = [
+                    cooldown_hours * 3600 - (now - float(state.get(self._alert_signature(item), 0) or 0))
+                    for item in alerts
+                ]
+                self.stdout.write(self.style.WARNING(
+                    f'（冷却中：同类告警 {cooldown_hours:g} 小时内已发过，本次不重复发信；'
+                    f'约 {max(0.0, min(waits)) / 3600:.1f} 小时后再提醒）'))
+                raise SystemExit(1)
+
         from django.core.mail import send_mail
 
         try:
@@ -292,6 +385,16 @@ class Command(BaseCommand):
                 fail_silently=False,
             )
             self.stdout.write(self.style.SUCCESS(f'已发送告警邮件到 {recipient}'))
+            if state_file and cooldown_hours > 0:
+                sent_at = time.time()
+                for item in alerts:
+                    state[self._alert_signature(item)] = sent_at
+                # 只保留 30 天内的指纹，防止状态文件无限增长
+                state = {
+                    key: value for key, value in state.items()
+                    if sent_at - float(value or 0) < 30 * 86400
+                }
+                self._save_alert_state(state_file, state)
         except Exception as exc:  # noqa: BLE001 - 发信失败要能被 cron 看到
             self.stderr.write(self.style.ERROR(f'告警邮件发送失败：{exc}'))
             raise SystemExit(2) from exc

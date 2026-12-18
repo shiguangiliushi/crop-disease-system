@@ -7,7 +7,7 @@
 
 | 层 | 测试框架 | 数量 | 结果 | 耗时（参考）|
 |---|---|---|---|---|
-| 后端 | Django `manage.py test`（unittest） | **1709** 项（34 个 `api.tests*` 模块） | ✅ 通过（带仓库内权重 4 skipped：1 字体 + 3 文档依赖；无权重 7 skipped） | ~50–90 s |
+| 后端 | Django `manage.py test`（unittest） | **1719** 项（34 个 `api.tests*` 模块） | ✅ 通过（带仓库内权重 4 skipped：1 字体 + 3 文档依赖；无权重 7 skipped） | ~50–90 s |
 | 前端 | Vitest | **308** 项 / **35** 个测试文件 | ✅ 通过 | ~65 s |
 | 端到端 | Playwright | **10** 个 spec（`frontend/e2e/*.spec.mjs`） | 需完整运行环境；发布前验证（CI 不跑）| — |
 | 文档门禁 | 自研脚本 | 全仓 LF + 相对链接存在 | ✅ 通过 | < 5 s |
