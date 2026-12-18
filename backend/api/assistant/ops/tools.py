@@ -52,6 +52,12 @@ DOCS_SKIP_FILES = {
     '系统助手框架.md', '智能回答助手框架.md', '角色与权限矩阵.md', '越权测试矩阵.md',
     '游客试用方案.md', 'API文档.md', 'ROS2接入.md', '知识库入库方案.md',
 }
+#: 第 632 批：线上部署是"公开快照代码 + 宿主机完整 docs/"，所以不能只靠上面的
+#: 显式文件名跳过内部过程材料 —— 用文件名特征 + 体积兜底，公开/私有仓同一份代码都生效。
+DOCS_SKIP_NAME_HINTS = ('完善记录', '审计报告', '功能取舍', '角色方案', '真机自测', '仓库约定', '状态机方案')
+#: 超过这个体积的 md 基本是流水账/归档（实测 1.6MB 的变更记录在"异地备份失败怎么排查"
+#: 这类词上会霸榜）；正常运维手册都远小于 400KB。
+DOCS_MAX_BYTES = 400_000
 #: 单次检索最多读多少篇文档（防止 docs 膨胀后把一次问答拖成几十秒）
 DOCS_MAX_FILES = 200
 #: 工具输出里 checks 最多带多少条（check_env 现在约 40 条，超了就是被人加了东西）
@@ -576,6 +582,13 @@ def _doc_files() -> list[Path]:
         if any(part in DOCS_SKIP_DIRS for part in path.parts):
             continue
         if path.name in DOCS_SKIP_FILES:
+            continue
+        if any(hint in path.name for hint in DOCS_SKIP_NAME_HINTS):
+            continue
+        try:
+            if path.stat().st_size > DOCS_MAX_BYTES:
+                continue
+        except OSError:
             continue
         files.append(path)
         if len(files) >= DOCS_MAX_FILES:
