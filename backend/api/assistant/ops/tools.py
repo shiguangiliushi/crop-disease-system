@@ -742,6 +742,11 @@ def _best_section(content: str, grams: list[str], *, want_steps: bool = False,
         # 放在所有加分之后：否则它靠"恢复+备份+命令多"仍会压过真正的恢复步骤。
         if '演练' in (title or '') and '演练' not in query:
             score *= 0.5
+        # 同理：问"怎么恢复/怎么办"时，优先给操作步骤，而不是故障排查/事故记录；
+        # 只有问题本身在问失败/排查/原因（"异地备份失败怎么排查"）才让排查小节排前。
+        if any(word in (title or '') for word in ('排查', '失败')) and not any(
+                word in (query or '') for word in ('排查', '失败', '报错', '原因', '为什么')):
+            score *= 0.6
         if len(text) <= DOC_EXCERPT_CHARS:
             excerpt, offset = text.strip(), 0
         else:

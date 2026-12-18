@@ -161,6 +161,11 @@ class OpsTools630Tests(TestCase):
         # 过程/评测材料不再混进结果
         paths = [hit['path'] for hit in hits]
         self.assertFalse(any('评测/' in path or '工程变更记录（内部）' in path for path in paths), paths)
+        # 问"怎么恢复"给操作步骤（而不是刚加的故障排查小节）；问"失败怎么排查"才给排查
+        failure = tools.search_ops_docs('异地备份失败怎么排查')
+        ftop = failure.data['hits'][0]
+        self.assertEqual(ftop['path'], 'docs/备份与恢复.md')
+        self.assertIn('排查', ftop['title'])
 
     def test_docs_search_defaults_to_three_sections_under_context_limit(self):
         result = tools.search_ops_docs('备份过期了该怎么恢复？')
