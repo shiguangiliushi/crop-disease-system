@@ -1182,7 +1182,8 @@ def list_feedback(status: str = 'pending', limit: int = 10) -> ToolResult:
         'by_category': by_category,
         'with_image': with_image,
         'source': 'Feedback（只含编号/类型/时间，不含正文/联系方式/提交人）',
-        'note': '只列最近若干条；处理请按编号：把反馈 #12 标为已处理 / 回复 #12：<内容>；'
+        'note': '回答时请逐条列出 items 的编号/类型/时间（不能只给类型分布）；'
+                '处理请按编号：把反馈 #12 标为已处理 / 回复 #12：<内容>；'
                 '更完整的筛选与正文请到 /admin/feedback 查看',
     }
     lines = []
