@@ -385,6 +385,10 @@ class AlertCooldownTests(TestCase):
         self.assertIn('最近一次失败', question)
         self.assertIn('403 AccessDenied', question)
         self.assertLess(len(question), 500, '预填问题不能超过闸门的 500 字软上限')
+        self.assertIn('？', question, '诊断问题必须是疑问句，避免被写路径当成命令')
+        from .assistant.ops import intent as ops_intent
+        self.assertIsNone(ops_intent.detect_action(question),
+                          '告警诊断问题不能触发写操作判定（线上实测：待处理反馈积压 999 条 → 要改哪一条反馈？）')
 
     @override_settings(ADMIN_SITE_URL='')
     def test_alert_email_without_site_url_has_no_dead_link(self):
