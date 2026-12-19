@@ -1114,6 +1114,7 @@ def get_feedback_overview(days: int = 30) -> ToolResult:
         'note': '只提供汇总；不返回反馈正文、联系方式与提交人信息；'
                 '处理/回复反馈请到「意见反馈」页面，或按编号让助手标记状态/回复',
         'comparable': '与 /admin/feedback 的统计卡同源（那边跟随筛选，这里是全量/按时间窗）',
+        'by_category_scope': '全部状态合计（不随 status 筛选）——谈某个状态（如待处理）的类型分布请用 list_feedback.by_category',
     }
     evidence = [{
         'title': f'反馈概览（近 {days} 天）',
@@ -1163,6 +1164,12 @@ def list_feedback(status: str = 'pending', limit: int = 10) -> ToolResult:
             'is_recognition': item.category == 'recognition',
             'is_correct': item.is_correct,
         })
+    #: 当前状态下的类型分布与带图数（第 634 批补：避免把"全部状态"的分类说成"待处理"的）
+    by_category = {value: 0 for value, _label in Feedback.CATEGORY_CHOICES}
+    for row in queryset.order_by().values('category').annotate(n=Count('id')):
+        if row['category'] in by_category:
+            by_category[row['category']] = row['n']
+    with_image = queryset.exclude(image__isnull=True).exclude(image='').count()
     remaining = max(0, total - len(items))
     data = {
         'status': status,
@@ -1172,6 +1179,8 @@ def list_feedback(status: str = 'pending', limit: int = 10) -> ToolResult:
         'limit': limit,
         'remaining': remaining,
         'items': items,
+        'by_category': by_category,
+        'with_image': with_image,
         'source': 'Feedback（只含编号/类型/时间，不含正文/联系方式/提交人）',
         'note': '只列最近若干条；处理请按编号：把反馈 #12 标为已处理 / 回复 #12：<内容>；'
                 '更完整的筛选与正文请到 /admin/feedback 查看',

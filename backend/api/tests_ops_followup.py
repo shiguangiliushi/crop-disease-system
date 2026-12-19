@@ -97,6 +97,12 @@ class OpsFeedbackList634Tests(TestCase):
         self.assertEqual(data['total'], 3)
         self.assertEqual(data['returned'], 3)
         self.assertEqual(data['remaining'], 0)
+        # 第 634 批补：当前状态自己的类型分布与带图数（不是 overview 的全部状态合计）
+        self.assertEqual(data['by_category'],
+                         {'suggestion': 1, 'bug': 1, 'recognition': 1, 'other': 0})
+        self.assertEqual(data['with_image'], 1)
+        overview = tools.get_feedback_overview(30).data
+        self.assertIn('全部状态', overview['by_category_scope'])
         by_id = {row['id']: row for row in data['items']}
         self.assertTrue(by_id[self.new.id]['has_image'])
         self.assertFalse(by_id[self.old.id]['has_image'])
@@ -271,6 +277,8 @@ class OpsFollowupApi634Tests(APITestCase):
         self.assertIn(f'#{self.f2.id}', answer)
         self.assertNotIn(f'#{self.f_done.id}', answer)
         self.assertIn('反馈共', answer)
+        self.assertIn('全部状态合计', answer, '概览的类型分布要标明是全部状态，不能说成待处理')
+        self.assertIn('其中带图', answer)
         self.assertEqual(body['links'], [{
             'key': 'feedback_pending', 'label': '查看待处理反馈',
             'to': '/admin/feedback?status=pending',
