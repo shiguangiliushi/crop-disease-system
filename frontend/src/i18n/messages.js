@@ -194,6 +194,13 @@ export const zhCN = {
     // 第 428 批：待确认队列（刷新页面后靠它把凭据找回来）
     statsPending: '待确认',
     statsUseless: '无用率（{useless}/{rated}）',
+    // 第 635 批：结果指标 —— 任务是否办完
+    statsOutcomes: '办结与流转（任务是否办完）',
+    statsActions: '可逆写成功',
+    statsUndoRate: '撤销率（{undone}/{executed}）',
+    statsLinkClicks: '下一步点击（{rate} · {total} 次）',
+    statsRepeat: '重复提问率（{turns} 次）',
+    statsPendingOutcome: '待确认写：确认 {confirmed} / 取消 {cancelled} / 过期 {expired}',
     expand: '展开全文',
     collapse: '收起',
     copy: '复制',
@@ -1732,6 +1739,9 @@ export const zhCN = {
     replyPlaceholder: '填写给用户的回复（用户会在「意见反馈」页看到）',
     editReply: '修改回复',
     replyAction: '回复 / 处理',
+    // 第 635 批：反馈卡「问助手」——带编号预填问题，不自动发送
+    askAssistant: '问助手',
+    askAssistantHint: '带入这条反馈的编号预填问题（不会自动发送，可在提问前改成回复 / 确认样本等）',
     replyRequiredForResolved: '标记为「已处理」时请填写回复内容，便于用户知道处理结果',
     loadFailed: '获取反馈失败，请稍后重试',
     noText: '（无文字描述）',
@@ -4186,6 +4196,13 @@ export const en = {
     // Batch 428: the pending queue (survives a page refresh)
     statsPending: 'Pending',
     statsUseless: 'Useless rate ({useless}/{rated})',
+    // Batch 635: outcome metrics — did the task actually get done?
+    statsOutcomes: 'Outcomes (did the task get done?)',
+    statsActions: 'Reversible writes done',
+    statsUndoRate: 'Undo rate ({undone}/{executed})',
+    statsLinkClicks: 'Next-step clicks ({rate} · {total})',
+    statsRepeat: 'Repeat-question rate ({turns})',
+    statsPendingOutcome: 'Pending writes: confirmed {confirmed} / cancelled {cancelled} / expired {expired}',
     expand: 'Show all',
     collapse: 'Collapse',
     copy: 'Copy',
@@ -5640,6 +5657,9 @@ export const en = {
     replyPlaceholder: 'Write a reply for the user (visible on the Feedback page)',
     editReply: 'Edit reply',
     replyAction: 'Reply / handle',
+    // Batch 635: ask-assistant button on a feedback card (prefills a question with the ID, never auto-sends)
+    askAssistant: 'Ask assistant',
+    askAssistantHint: 'Prefill a question with this feedback ID (not sent automatically; edit it to reply / confirm a sample first)',
     replyRequiredForResolved: 'Add a reply when marking an item as resolved, so the user knows the outcome',
     loadFailed: 'Could not load feedback, please try again later',
     noText: '(no description)',
@@ -7867,4 +7887,3 @@ export const en = {
 };
 
 export const messages = { 'zh-CN': zhCN, en };
-

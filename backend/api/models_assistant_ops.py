@@ -213,3 +213,38 @@ class OpsActionUndo(models.Model):
         from django.utils import timezone
 
         return self.consumed_at is None and self.expires_at > timezone.now()
+
+
+class OpsAssistantLinkClick(models.Model):
+    """第 635 批：回答后的"下一步"按钮点击（只用于观测，不影响权限/写操作）。
+
+    为什么单独记：`links` 是第 634 批加的导流按钮 —— "有没有真被点、被点了多少"没有数据，
+    就分不清"没人用"是答得不好、还是入口不明显。这里只记 `(turn, key)` 的**首次点击**：
+
+      · `turn` 外键级联 —— 问答被清理时点击随之清理；
+      · `(turn, key)` 唯一 —— 同一按钮重复点只算一次，点击率的分子是"点过下一步的问答数"；
+      · `to` 只存站内 `/admin/` 路径（接口校验），是链接表里的固定目标，不含用户输入。
+    """
+
+    turn = models.ForeignKey(
+        OpsAssistantTurn, on_delete=models.CASCADE, related_name='link_clicks',
+        verbose_name='问答',
+    )
+    user = models.ForeignKey(
+        django_settings.AUTH_USER_MODEL, on_delete=models.CASCADE,
+        related_name='ops_link_clicks', verbose_name='点击人',
+    )
+    key = models.CharField('链接标识', max_length=40, blank=True, default='')
+    to = models.CharField('目标路径', max_length=200, blank=True, default='')
+    created_at = models.DateTimeField('点击时间', auto_now_add=True)
+
+    class Meta:
+        verbose_name = '系统助手下一步点击'
+        verbose_name_plural = '系统助手下一步点击'
+        ordering = ['-created_at']
+        constraints = [
+            models.UniqueConstraint(fields=['turn', 'key'], name='uniq_ops_link_click_turn_key'),
+        ]
+
+    def __str__(self) -> str:
+        return f'{self.key or "link"} @{self.turn_id}'

@@ -255,3 +255,26 @@ async function httpError(response) {
 export async function undoOpsAction(id) {
   return http.post(`/admin/assistant/ops/undo/${id}/`).then((res) => res.data);
 }
+
+/**
+ * 记录回答后的"下一步"按钮点击（第 635 批，只用于观测，不参与权限/写操作判定）
+ *
+ * 一次问答里同一按钮重复点只记一次（后端 `(turn_id, key)` 唯一）；没拿到 turn_id
+ * （落库失败）时页面直接不记 —— 观测缺口不该挡着跳转。失败也**不抛给用户**，调用方静默吞掉。
+ *
+ * @param {{turnId: number, key?: string, to?: string}} payload
+ * @returns {Promise<{ok: boolean, recorded: boolean}>}
+ */
+export async function trackOpsLinkClick({ turnId, key = '', to = '' } = {}) {
+  const authStore = useAuthStore();
+  const response = await fetch(`${baseURL}/admin/assistant/ops/links/click/`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      ...(authStore.authToken ? { Authorization: `Token ${authStore.authToken}` } : {}),
+    },
+    body: JSON.stringify({ turn_id: turnId, key, to }),
+  });
+  if (!response.ok) throw await httpError(response);
+  return response.json();
+}

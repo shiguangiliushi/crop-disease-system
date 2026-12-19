@@ -45,7 +45,7 @@ from .assistant.ops import actions as action_specs
 from .assistant.ops import orchestrator, pending, prompts
 from .assistant.prompts import normalize_lang
 from .capabilities import is_full_admin
-from .models_assistant_ops import OpsAssistantTurn
+from .models_assistant_ops import OpsAssistantLinkClick, OpsAssistantTurn
 
 logger = logging.getLogger(__name__)
 
@@ -502,6 +502,57 @@ class OpsAssistantStatsView(APIView):
         useless = turns.filter(verdict='useless').count()
         rated = helpful + useless
 
+        # ── 第 635 批：结果指标（"任务是否办完"的代理指标，全部来自已有表）──────────
+        # 可逆写成功 = 对应撤销凭据数（每条可逆写执行时必落一条）；撤销率 = 真正撤回了的。
+        from .models_assistant_ops import OpsActionUndo, OpsPendingWrite
+
+        undo_qs = OpsActionUndo.objects.filter(created_at__gte=since)
+        actions_executed = undo_qs.count()
+        actions_undone = undo_qs.filter(undone_by__isnull=False).count()
+        # 待确认写（`delete_feedback` 这类，默认关闭）：确认 / 取消 / 过期 / 失败。
+        pending_qs = OpsPendingWrite.objects.filter(created_at__gte=since)
+        pending_by_status = {
+            key: pending_qs.filter(status=key).count()
+            for key, _label in OpsPendingWrite.STATUS
+        }
+        pending_decided = (pending_by_status.get('confirmed', 0)
+                           + pending_by_status.get('cancelled', 0)
+                           + pending_by_status.get('expired', 0))
+        # 下一步按钮点击：按"点过的问答数"算点击率（同一问答点多个按钮也只算一轮）。
+        click_qs = OpsAssistantLinkClick.objects.filter(created_at__gte=since)
+        clicked_turns = click_qs.values('turn_id').distinct().count()
+        click_by_key = [
+            {'key': row['key'] or 'link', 'count': row['n']}
+            for row in click_qs.values('key').annotate(n=Count('id')).order_by('-n')[:8]
+        ]
+        # 重复提问：同一管理员、同一原话在窗口内出现 >1 次；多出来的次数计入 repeat_turns。
+        repeated = list(
+            turns.values('user_id', 'question').annotate(n=Count('id')).filter(n__gt=1)
+        )
+        repeat_turns = sum(row['n'] - 1 for row in repeated)
+        outcomes = {
+            'actions_executed': actions_executed,
+            'actions_undone': actions_undone,
+            'undo_rate': round(actions_undone / actions_executed, 4) if actions_executed else None,
+            'pending_writes': {
+                'total': sum(pending_by_status.values()),
+                **pending_by_status,
+                'decided': pending_decided,
+                'confirm_rate': (
+                    round(pending_by_status.get('confirmed', 0) / pending_decided, 4)
+                    if pending_decided else None
+                ),
+            },
+            'link_clicks': {
+                'total': click_qs.count(),
+                'turns_clicked': clicked_turns,
+                'click_rate': round(clicked_turns / total, 4) if total else None,
+                'by_key': click_by_key,
+            },
+            'repeat_turns': repeat_turns,
+            'repeat_rate': round(repeat_turns / total, 4) if total else None,
+        }
+
         return Response({
             'range': {'days': days, 'since': since.date().isoformat()},
             'totals': {
@@ -523,7 +574,52 @@ class OpsAssistantStatsView(APIView):
             'by_intent': by_intent,
             'tool_failures': _tool_failures(turns),
             'recent_unverified': recent_unverified,
+            #: 第 635 批：任务是否办完 —— 可逆写/撤销、待确认结果、下一步点击、重复提问
+            'outcomes': outcomes,
         })
+
+
+class OpsAssistantLinkClickView(APIView):
+    """记录回答后的"下一步"按钮点击（第 635 批，只用于观测，不改变任何权限/数据）。
+
+    口径：
+      · 仅全权管理员；只能记**自己的**问答（`turn.user == request.user`）；
+      · 只接受站内 `/admin/` 链接（与前端 `openLink` 的白名单同一口径）；
+      · 同一 `(turn, key)` 重复点只记一次（唯一约束 + get_or_create），点击率的分子是
+        "点过下一步的问答数"，分母是时间窗内问答总数；
+      · 这是旁路观测：前端失败静默，绝不挡着跳转。
+    """
+
+    permission_classes = [permissions.IsAuthenticated]
+
+    @extend_schema(
+        summary='记录系统助手下一步点击（观测）',
+        description='仅全权管理员；只接受站内 `/admin/` 链接；同一问答同一按钮只记一次。',
+        responses={200: OpenApiTypes.OBJECT, 400: OpenApiResponse(description='参数不合法'),
+                   403: OpenApiResponse(description='非全权管理员'), 404: OpenApiResponse(description='问答不存在')},
+    )
+    def post(self, request):
+        if not is_full_admin(request.user):
+            return Response({'detail': '只有管理员可以记录助手点击'},
+                            status=status.HTTP_403_FORBIDDEN)
+        to = str(request.data.get('to') or '').strip()
+        key = str(request.data.get('key') or '').strip()[:40]
+        # 与前端同一口径：站内 /admin/ 路径，拒绝路径穿越 / 反斜杠 / 控制字符
+        unsafe = ('..' in to or '\\' in to or any(ord(ch) < 32 for ch in to))
+        if not to.startswith('/admin/') or len(to) > 200 or unsafe:
+            return Response({'detail': '只记录管理页内部链接'},
+                            status=status.HTTP_400_BAD_REQUEST)
+        try:
+            turn_id = int(request.data.get('turn_id'))
+        except (TypeError, ValueError):
+            return Response({'detail': '缺少有效的 turn_id'},
+                            status=status.HTTP_400_BAD_REQUEST)
+        turn = OpsAssistantTurn.objects.filter(pk=turn_id, user=request.user).first()
+        if turn is None:
+            return Response({'detail': '问答记录不存在'}, status=status.HTTP_404_NOT_FOUND)
+        _click, created = OpsAssistantLinkClick.objects.get_or_create(
+            turn=turn, key=key, defaults={'to': to, 'user': request.user})
+        return Response({'ok': True, 'recorded': created, 'turn_id': turn.pk, 'key': key})
 
 
 class OpsUndoView(APIView):

@@ -7,8 +7,8 @@
 
 | 层 | 测试框架 | 数量 | 结果 | 耗时（参考）|
 |---|---|---|---|---|
-| 后端 | Django `manage.py test`（unittest） | **1753** 项（35 个 `api.tests*` 模块） | ✅ 通过（带仓库内权重 4 skipped：1 字体 + 3 文档依赖；无权重 7 skipped） | ~50–90 s |
-| 前端 | Vitest | **313** 项 / **35** 个测试文件 | ✅ 通过 | ~65 s |
+| 后端 | Django `manage.py test`（unittest） | **1765** 项（36 个 `api.tests*` 模块） | ✅ 通过（带仓库内权重 4 skipped：1 字体 + 3 文档依赖；无权重 7 skipped） | ~50–90 s |
+| 前端 | Vitest | **322** 项 / **37** 个测试文件 | ✅ 通过 | ~65 s |
 | 端到端 | Playwright | **10** 个 spec（`frontend/e2e/*.spec.mjs`） | 需完整运行环境；发布前验证（CI 不跑）| — |
 | 文档门禁 | 自研脚本 | 全仓 LF + 相对链接存在 | ✅ 通过 | < 5 s |
 | 后端覆盖率 | coverage.py | 门槛 **60%**（`backend/.coveragerc` `fail_under`）| 工程记录约 **80%** | — |
@@ -29,7 +29,7 @@
 | 模型能力/版本 | `tests_model_capabilities.py`、`tests_model_version.py` | 可识别 vs 仅百科判定、版本登记与切换、类别映射 |
 | 媒体隐私 | `tests_media_privacy.py` | 私有媒体无签名 403/404、签名 URL 有效、越权与过期 |
 | 智能问答 | `tests_agent.py`、`tests_assistant_anchor.py`、`tests_assistant_capability.py`、`tests_assistant_dosage.py`、`tests_assistant_quality.py` | 检索、引用、拒答/边界、用药校验、质量指标；LLM 用 `ScriptedModel` 替身**不打真实端点** |
-| 系统助手体验 | `tests_ops_experience.py`、`tests_agent.py`、`tests_ops_evidence.py`、`tests_ops_failure.py`、`tests_ops_turns.py`、`tests_ops_undo.py` | 用户/反馈概览工具、能力边界路由（不支持的写请求不落读工具）、文档小节正文检索（含恢复命令）、提示词/能力清单一致性、命令白名单与数字校验、诊断详情渲染契约、agent history/校验 |
+| 系统助手体验 | `tests_ops_experience.py`、`tests_ops_followup.py`、`tests_ops_outcomes635.py`、`tests_agent.py`、`tests_ops_evidence.py`、`tests_ops_failure.py`、`tests_ops_turns.py`、`tests_ops_undo.py` | 用户/反馈概览工具、能力边界路由（不支持的写请求不落读工具）、文档小节正文检索（含恢复命令）、提示词/能力清单一致性、命令白名单与数字校验、诊断详情渲染契约、agent history/校验 |
 | 系统助手（运维侧）| `tests_ops_evidence.py`、`tests_ops_failure.py`、`tests_ops_turns.py`、`tests_ops_undo.py` | 只读查询、可逆写确认/撤销、审计留痕、失败与回滚 |
 | 知识库 | `tests_load_kb.py`、`tests_load_kb_only.py`、`tests_attach_pest_images.py`、`tests_apply_kb_en_additions.py` | 词条入库幂等、配图挂载/撤下、英文译稿三层校验（完整性/无中文残留/数字对齐）|
 | 游客与配额 | `tests_guest.py`、`tests_auth_events.py`、`tests_user_activity.py` | 游客额度原子扣减、登录/注册事件审计、配额重置 |
@@ -44,7 +44,7 @@
 
 ### 2.2 前端（Vitest）
 
-35 个测试文件 / 313 项，覆盖：API 层错误与参数规范化、媒体 URL 归一化、Store（登录/游客/系统助手确认）、i18n 键与组件接线、工具函数（富文本、内联 Markdown、占位图、模型版本风险、离线队列）、关键视图挂载与空值安全、系统助手渲染契约（诊断详情折叠、能力说明与真实边界一致；Markdown 代码块/行内代码渲染、复制不带围栏；反馈列表/下一步链接）。
+37 个测试文件 / 322 项，覆盖：API 层错误与参数规范化、媒体 URL 归一化、Store（登录/游客/系统助手确认）、i18n 键与组件接线、工具函数（富文本、内联 Markdown、占位图、模型版本风险、离线队列）、关键视图挂载与空值安全、系统助手渲染契约（诊断详情折叠、能力说明与真实边界一致；Markdown 代码块/行内代码渲染、复制不带围栏；反馈列表/下一步链接；`?q=` 深链预填/自动诊断；点击观测；结果指标）；反馈行「问助手」预填路由。
 
 `npm run check` 额外执行 6 项一致性检查：ESLint、i18n key 对齐、英文文案无中文残留、i18n 词条一致性、Element 组件注册、文档标题；随后 `npm run build` 做生产构建。
 

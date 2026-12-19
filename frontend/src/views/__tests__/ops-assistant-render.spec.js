@@ -188,11 +188,12 @@ describe('系统助手：回答后的「下一步」按钮（第 634 批）', ()
   const API = readFileSync(resolve(HERE, '../../api/opsAssistant.js'), 'utf8');
 
   it('用 router 跳转，且只允许站内 /admin/ 路径（防开放重定向）', () => {
-    expect(SOURCE).toContain("import { useRouter } from 'vue-router'");
+    expect(SOURCE).toContain("import { useRoute, useRouter } from 'vue-router'");
     expect(SOURCE).toContain('const router = useRouter()');
-    expect(SOURCE).toContain('@click="openLink(link)"');
+    expect(SOURCE).toContain('@click="openLink(link, turn)"');
     expect(SOURCE).toContain('router.push(to)');
     expect(SOURCE).toContain("to.startsWith('/admin/')");
+    expect(SOURCE).toContain("to.includes('..')");
     expect(SOURCE).not.toMatch(/window\.location|location\.href/);
   });
 
@@ -206,5 +207,42 @@ describe('系统助手：回答后的「下一步」按钮（第 634 批）', ()
     expect(STORE).toContain('links: []');
     expect(API).toContain('links: []');
     expect(API).toContain('result.links = Array.isArray(data.links)');
+  });
+});
+
+describe('系统助手：?q= 深链预填 / 自动诊断 + 点击观测（第 635 批）', () => {
+  const API = readFileSync(resolve(HERE, '../../api/opsAssistant.js'), 'utf8');
+  const MESSAGES = readFileSync(resolve(HERE, '../../i18n/messages.js'), 'utf8');
+
+  it('读取 route.query.q；只有 autorun=1 才自动提问；消费后清掉 q（保留 tab 等其他参数）', () => {
+    expect(SOURCE).toContain('const route = useRoute()');
+    expect(SOURCE).toContain("queryText('q')");
+    expect(SOURCE).toContain("queryText('autorun') === '1'");
+    expect(SOURCE).toContain('question.value = q.slice(0, 480)');
+    expect(SOURCE).toContain('delete nextQuery.q');
+    expect(SOURCE).toContain('delete nextQuery.autorun');
+    expect(SOURCE).toContain('await router.replace({ query: nextQuery })');
+    expect(SOURCE).toContain('if (auto && !opsStore.loading) await submit()');
+    expect(SOURCE).toContain('watch([() => route.query.q, () => route.query.autorun]');
+  });
+
+  it('点击"下一步"先记观测（不阻塞跳转；失败静默）', () => {
+    expect(SOURCE).toContain('trackOpsLinkClick({ turnId: turn.turn_id');
+    expect(SOURCE).toContain('.catch(() => {})');
+    expect(API).toContain('/admin/assistant/ops/links/click/');
+    expect(API).toContain('export async function trackOpsLinkClick');
+    expect(API).toContain('body: JSON.stringify({ turn_id: turnId, key, to })');
+  });
+
+  it('观测区展示结果指标：可逆写/撤销、下一步点击、重复提问、待确认写', () => {
+    expect(SOURCE).toContain('stats.outcomes');
+    expect(SOURCE).toContain("t('opsAssistant.statsOutcomes')");
+    expect(SOURCE).toContain("t('opsAssistant.statsLinkClicks'");
+    expect(SOURCE).toContain('stats.outcomes.link_clicks?.turns_clicked');
+    expect(SOURCE).toContain('stats.outcomes.repeat_rate');
+    expect(MESSAGES).toContain('办结与流转');
+    expect(MESSAGES).toContain('Outcomes (did the task get done?)');
+    expect(MESSAGES).toContain('下一步点击');
+    expect(MESSAGES).toContain('Next-step clicks');
   });
 });

@@ -362,6 +362,38 @@ class AlertCooldownTests(TestCase):
         self.assertIn('冷却中', output)
         self.assertNotIn('已发送告警邮件', output)
 
+    @override_settings(ADMIN_SITE_URL='https://ops.example.test/')
+    def test_alert_email_has_one_click_assistant_diagnose_link(self):
+        """第 635 批：告警邮件 → 助手深链（带告警/失败原因预填，autorun=1）。"""
+        import re
+        from urllib.parse import parse_qs, urlparse
+
+        code, _output = self._run()
+        self.assertEqual(code, 1)
+        body = mail.outbox[0].body
+        self.assertIn('让助手诊断这次告警', body)
+        match = re.search(r'https://ops\.example\.test/admin/health\?[^\s]+', body)
+        self.assertIsNotNone(match, body)
+        parsed = urlparse(match.group(0))
+        query = parse_qs(parsed.query)
+        self.assertEqual(parsed.path, '/admin/health')
+        self.assertEqual(query.get('tab'), ['assistant'])
+        self.assertEqual(query.get('autorun'), ['1'])
+        question = query['q'][0]
+        self.assertIn('请诊断这次告警', question)
+        self.assertIn('异地备份已', question)
+        self.assertIn('最近一次失败', question)
+        self.assertIn('403 AccessDenied', question)
+        self.assertLess(len(question), 500, '预填问题不能超过闸门的 500 字软上限')
+
+    @override_settings(ADMIN_SITE_URL='')
+    def test_alert_email_without_site_url_has_no_dead_link(self):
+        """站点地址没配（如本地/空配置）就不硬拼链接，邮件退化为纯文本。"""
+        self._run(alert_cooldown_hours=0)
+        body = mail.outbox[0].body
+        self.assertNotIn('让助手诊断', body)
+        self.assertNotIn('/admin/health?tab=assistant', body)
+
     def test_sends_again_after_cooldown_expires(self):
         self._run()
         self.assertEqual(len(mail.outbox), 1)

@@ -981,6 +981,10 @@ DEFAULT_FROM_EMAIL = os.environ.get('DJANGO_DEFAULT_FROM_EMAIL', 'no-reply@cropc
 #     DJANGO_ALERT_EMAIL=alert@example.com
 ALERT_EMAIL = os.environ.get('DJANGO_ALERT_EMAIL', '').strip()
 
+# 管理端站点地址（第 635 批）：告警邮件里"让助手诊断"深链用；
+# 可用 DJANGO_ADMIN_SITE_URL 覆盖。为空时邮件不带链接（退化为纯文本）。
+ADMIN_SITE_URL = (os.environ.get('DJANGO_ADMIN_SITE_URL') or 'https://www.shiguangiliushi.com').strip().rstrip('/')
+
 # 管理员回复反馈时，是否**同时发邮件**通知提交人（第 532 批）。
 # 站内通知一直有（services_feedback.notify_replied），但用户不登录就看不到；
 # 邮件补的是"离开站点也能知道"这一环。默认开，可用环境变量关掉。

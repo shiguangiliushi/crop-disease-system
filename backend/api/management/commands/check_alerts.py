@@ -20,6 +20,7 @@ import re
 import time
 from pathlib import Path
 from datetime import timedelta
+from urllib.parse import quote
 
 from django.conf import settings
 from django.core.management.base import BaseCommand
@@ -27,6 +28,29 @@ from django.utils import timezone
 
 #: nginx 默认 combined 格式里的状态码字段：`"GET /x HTTP/1.1" 200 1234`
 STATUS_RE = re.compile(r'"\s+(\d{3})\s+\d+')
+
+
+def assistant_diagnostic_question(alerts, lines) -> str:
+    """第 635 批：把本次告警压成一句可交给系统助手的问题（含最近失败原因，不含密钥）。"""
+    parts = [str(item) for item in alerts[:4]]
+    detail = [line for line in lines if line.startswith('异地备份最近一次失败：')]
+    text = '请诊断这次告警：' + '；'.join(parts)
+    if detail:
+        text += '。' + '；'.join(detail)
+    text += '。请结合系统健康检查、备份日志与运维文档，判断原因并给出安全的排查/恢复步骤。'
+    return text[:480]
+
+
+def assistant_diagnose_url(question: str) -> str:
+    """告警邮件里的"让助手诊断"深链（第 635 批）：`?tab=assistant&autorun=1&q=…`。
+
+    管理员点开登录后，助手页会预填问题并**自动提问一次**（只读诊断；消费后清掉 q，
+    刷新不会重复问）。`ADMIN_SITE_URL` 未配或配空时返回空串，邮件退化为纯文本，不硬拼链接。
+    """
+    base = (getattr(settings, 'ADMIN_SITE_URL', '') or '').strip().rstrip('/')
+    if not base:
+        return ''
+    return f'{base}/admin/health?tab=assistant&autorun=1&q={quote(question, safe="")}'
 
 
 class Command(BaseCommand):
@@ -375,11 +399,16 @@ class Command(BaseCommand):
         from django.core.mail import send_mail
 
         try:
+            # 第 635 批：告警邮件附"让助手诊断"深链（只读诊断；点开自动提问）
+            diagnose_url = assistant_diagnose_url(assistant_diagnostic_question(alerts, lines))
+            message = ('检查时间：' + timezone.localtime().strftime('%Y-%m-%d %H:%M:%S') + '\n\n'
+                       + '\n'.join(f'· {item}' for item in alerts))
+            if diagnose_url:
+                message += '\n\n让助手诊断这次告警（点开自动提问）：\n' + diagnose_url
+            message += '\n\n明细：\n' + '\n'.join(lines)
             send_mail(
                 subject='[作物病害系统] 告警：' + alerts[0][:40],
-                message='检查时间：' + timezone.localtime().strftime('%Y-%m-%d %H:%M:%S') + '\n\n'
-                        + '\n'.join(f'· {item}' for item in alerts)
-                        + '\n\n明细：\n' + '\n'.join(lines),
+                message=message,
                 from_email=getattr(settings, 'DEFAULT_FROM_EMAIL', None),
                 recipient_list=[recipient],
                 fail_silently=False,

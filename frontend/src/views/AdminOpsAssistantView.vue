@@ -83,6 +83,45 @@
             </div>
           </div>
 
+          <!-- 第 635 批：结果指标 —— 任务是否办完（可逆写/撤销、待确认、下一步点击、重复提问） -->
+          <div v-if="stats.outcomes" class="ops-outcomes">
+            <h4>{{ t('opsAssistant.statsOutcomes') }}</h4>
+            <div class="ops-stats-grid">
+              <div class="ops-stat">
+                <strong>{{ stats.outcomes.actions_executed ?? 0 }}</strong>
+                <span>{{ t('opsAssistant.statsActions') }}</span>
+              </div>
+              <div class="ops-stat">
+                <strong>{{ pct(stats.outcomes.undo_rate) }}</strong>
+                <span>{{ t('opsAssistant.statsUndoRate', {
+                  undone: stats.outcomes.actions_undone ?? 0,
+                  executed: stats.outcomes.actions_executed ?? 0,
+                }) }}</span>
+              </div>
+              <div class="ops-stat">
+                <strong>{{ stats.outcomes.link_clicks?.turns_clicked ?? 0 }}</strong>
+                <span>{{ t('opsAssistant.statsLinkClicks', {
+                  rate: pct(stats.outcomes.link_clicks?.click_rate),
+                  total: stats.outcomes.link_clicks?.total ?? 0,
+                }) }}</span>
+              </div>
+              <div class="ops-stat">
+                <strong>{{ pct(stats.outcomes.repeat_rate) }}</strong>
+                <span>{{ t('opsAssistant.statsRepeat', {
+                  turns: stats.outcomes.repeat_turns ?? 0,
+                }) }}</span>
+              </div>
+              <div class="ops-stat">
+                <strong>{{ stats.outcomes.pending_writes?.confirmed ?? 0 }}</strong>
+                <span>{{ t('opsAssistant.statsPendingOutcome', {
+                  confirmed: stats.outcomes.pending_writes?.confirmed ?? 0,
+                  cancelled: stats.outcomes.pending_writes?.cancelled ?? 0,
+                  expired: stats.outcomes.pending_writes?.expired ?? 0,
+                }) }}</span>
+              </div>
+            </div>
+          </div>
+
           <div class="ops-stats-cols">
             <div>
               <h4>{{ t('opsAssistant.statsIntents') }}</h4>
@@ -212,7 +251,7 @@
               size="small"
               type="primary"
               plain
-              @click="openLink(link)"
+              @click="openLink(link, turn)"
             >
               {{ link.label }} <i class="fas fa-arrow-right"></i>
             </el-button>
@@ -421,10 +460,10 @@
 </template>
 
 <script setup>
-import { computed, onMounted, ref } from 'vue';
-import { useRouter } from 'vue-router';
+import { computed, onMounted, ref, watch } from 'vue';
+import { useRoute, useRouter } from 'vue-router';
 import { ElMessage } from 'element-plus';
-import { fetchOpsAssistantStats, undoOpsAction } from '@/api/opsAssistant';   // 第 477 批：撤销
+import { fetchOpsAssistantStats, trackOpsLinkClick, undoOpsAction } from '@/api/opsAssistant';   // 第 477 批：撤销；第 635 批：下一步点击观测
 import { formatApiError } from '@/api/http';
 import { useI18n } from '@/i18n';
 import { parseAnswerBlocks, toPlainText } from '@/utils/assistantText';
@@ -435,6 +474,7 @@ import { useOpsAssistantStore } from '@/stores/opsAssistant';
 
 const { t, locale } = useI18n();
 const opsStore = useOpsAssistantStore();
+const route = useRoute();
 const router = useRouter();
 
 /**
@@ -446,10 +486,14 @@ const answerBlocks = parseAnswerBlocks;
 /**
  * 第 634 批：回答后面的"下一步"按钮（管理页深链，后端 `links` 给出）。
  * 只允许站内 `/admin/` 路径（防开放重定向）；跳转不改权限，高风险动作仍需人到页面操作。
+ * 第 635 批：点击同时记一条观测（turn_id + key，一人一轮一键只记一次），用于"是否真的被接手"。
  */
-const openLink = (link) => {
+const openLink = (link, turn) => {
   const to = String(link?.to || '');
-  if (!to.startsWith('/admin/')) return;
+  if (!to.startsWith('/admin/') || to.includes('..') || to.includes('\\')) return;
+  if (turn?.turn_id) {
+    trackOpsLinkClick({ turnId: turn.turn_id, key: link?.key || '', to }).catch(() => {});
+  }
   router.push(to).catch(() => {});
 };
 
@@ -557,6 +601,7 @@ const answerLang = computed(() => (String(locale.value).startsWith('en') ? 'en' 
 /* ── 观测（E） ─────────────────────────────────────────────────────── */
 const stats = ref({
   totals: {}, by_intent: [], tool_failures: [], recent_unverified: [],
+  outcomes: null,
 });
 const statsDays = ref(7);
 const statsOpen = ref([]);
@@ -580,10 +625,39 @@ function pct(value) {
   return typeof value === 'number' ? `${Math.round(value * 1000) / 10}%` : '—';
 }
 
+/* ── 第 635 批：外部深链 `?q=...` 预填 / `autorun=1` 自动诊断 ─────────────
+ * 来源：告警邮件（autorun=1，一键诊断）、反馈行「问助手」（只预填，不自动发送）。
+ * 安全口径：q 只是**问题文本**，不改变任何写权限；自动提问只发生在管理员亲自打开
+ * 带 autorun=1 的链接之后。消费后把 q/autorun 从地址栏移除（保留 tab），刷新不会重复提问。
+ */
+const queryText = (key) => {
+  const raw = route.query[key];
+  return String(Array.isArray(raw) ? raw[0] : raw || '').trim();
+};
+let prefillBusy = false;
+async function consumeDeepLink() {
+  const q = queryText('q');
+  if (!q || prefillBusy) return;
+  prefillBusy = true;
+  const auto = queryText('autorun') === '1';
+  const nextQuery = { ...route.query };
+  delete nextQuery.q;
+  delete nextQuery.autorun;
+  question.value = q.slice(0, 480);
+  try {
+    await router.replace({ query: nextQuery }).catch(() => {});
+    if (auto && !opsStore.loading) await submit();
+  } finally {
+    prefillBusy = false;
+  }
+}
+watch([() => route.query.q, () => route.query.autorun], () => { consumeDeepLink(); });
+
 // 进这一页就取好两样东西：看板（一次只读聚合）与待确认队列（刷新后靠它找回凭据）
-onMounted(() => {
+onMounted(async () => {
   loadStats();
   opsStore.loadPending();
+  await consumeDeepLink();
 });
 
 const examples = computed(() => [
@@ -803,6 +877,19 @@ function reset() {
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 14px;
   margin-top: 12px;
+}
+
+/* 第 635 批：结果指标块（任务是否办完：写/撤销、待确认、下一步点击、重复提问） */
+.ops-outcomes {
+  margin-top: 14px;
+  padding-top: 10px;
+  border-top: 1px dashed var(--el-border-color-lighter);
+}
+
+.ops-outcomes h4 {
+  margin: 0 0 8px;
+  font-size: 12.5px;
+  color: var(--el-text-color-regular);
 }
 
 .ops-stats-cols h4,

@@ -201,6 +201,8 @@ AdminAssistantTurnFeedbackView = import_view('api.views_assistant_admin', 'Admin
 OpsAssistantAskView = import_view('api.views_assistant_ops', 'OpsAssistantAskView')
 OpsAssistantAskStreamView = import_view('api.views_assistant_ops', 'OpsAssistantAskStreamView')
 OpsAssistantStatsView = import_view('api.views_assistant_ops', 'OpsAssistantStatsView')
+# 第 635 批：回答后的"下一步"点击观测（只读页面导流 → 只记点击）
+OpsAssistantLinkClickView = import_view('api.views_assistant_ops', 'OpsAssistantLinkClickView')
 # 第 477 批：可逆写的撤销
 OpsUndoView = import_view('api.views_assistant_ops', 'OpsUndoView')
 # 第 425 批：待确认写的确认/取消（token 一次性，不经过模型）
@@ -651,6 +653,8 @@ path('feedback/export-csv/', FeedbackView.as_view({'get': 'export_csv'}),
          name='ops-undo'),
     path('admin/assistant/ops/stats/', OpsAssistantStatsView.as_view(),
          name='admin-assistant-ops-stats'),
+    path('admin/assistant/ops/links/click/', OpsAssistantLinkClickView.as_view(),
+         name='admin-assistant-ops-link-click'),
     path('admin/assistant/ops/confirm/', OpsAssistantConfirmView.as_view(),
          name='admin-assistant-ops-confirm'),
     path('admin/assistant/ops/pending/', OpsAssistantPendingView.as_view(),

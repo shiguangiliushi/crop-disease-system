@@ -257,6 +257,15 @@
             <el-button size="small" type="primary" plain @click="openReply(item)">
               <i class="fas fa-reply"></i> {{ item.admin_reply ? t('feedbackAdmin.editReply') : t('feedbackAdmin.replyAction') }}
             </el-button>
+            <!-- 第 635 批：带编号预填问题跳到系统助手（只预填、不自动发送；可改成回复/确认样本） -->
+            <el-button
+              size="small"
+              plain
+              :title="t('feedbackAdmin.askAssistantHint')"
+              @click="askAssistant(item)"
+            >
+              <i class="fas fa-comments"></i> {{ t('feedbackAdmin.askAssistant') }}
+            </el-button>
             <!--
               第 126 批：删除只给**全权管理员**。
               产品口径：信息编辑员可以看、可以回复，但"删别人的反馈"是不可逆动作，
@@ -532,6 +541,8 @@ import { useI18n } from '@/i18n';  // 第 67 批：多语言
 import { useLocalized } from '@/utils/localized';  // 第 79 批：病害名等内容数据
 import { useQueryState } from '@/composables/useQueryState';  // 第 98 批：筛选/分页进 URL
 import { useAuthStore } from '@/stores/auth';  // 第 126 批：按能力决定"删除"按钮是否显示
+import { useRouter } from 'vue-router';
+import { feedbackAssistantRoute } from '@/utils/feedbackAssistant';  // 第 635 批：反馈卡「问助手」预填
 
 export default {
   name: 'AdminFeedbackView',
@@ -539,6 +550,13 @@ export default {
     const { t, locale } = useI18n();  // 必须在 setup 内取，模板才能拿到（locale：第 226 批）
     const { localizedField } = useLocalized();  // 第 79 批：病害名（中文快照 → 英文）
     const authStore = useAuthStore();
+    const router = useRouter();
+
+    /** 第 635 批：把这条反馈交给助手 —— 问题里带明确编号（目标来自原话），只预填不自动提交 */
+    const askAssistant = (item) => {
+      const target = feedbackAssistantRoute(item);
+      if (target) router.push(target).catch(() => {});
+    };
 
     /**
      * 能不能删除反馈（第 126 批）
@@ -1124,6 +1142,7 @@ export default {
       handleFilter,
       handleSizeChange,  // 第 89 批：分页
       openReply,
+      askAssistant,
       submitReply,
       removeItem,
       // 第 138 批：多选与批量操作
