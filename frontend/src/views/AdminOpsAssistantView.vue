@@ -203,6 +203,21 @@
           <p v-else-if="turn.failed" class="ops-text is-failed">{{ t('opsAssistant.failed') }}</p>
           <p v-else class="ops-text is-waiting">{{ t('opsAssistant.thinking') }}</p>
 
+          <!-- 第 634 批：回答后面的"下一步"按钮（后端 links：意图固定动作 / 能力边界导流）。
+               只负责跳转到管理页（带筛选/搜索词），不改变任何写权限；流式未结束时先不显示。 -->
+          <div v-if="!turn.streaming && (turn.links || []).length" class="ops-links">
+            <el-button
+              v-for="(link, linkIndex) in turn.links"
+              :key="`${link.key || 'link'}-${linkIndex}`"
+              size="small"
+              type="primary"
+              plain
+              @click="openLink(link)"
+            >
+              {{ link.label }} <i class="fas fa-arrow-right"></i>
+            </el-button>
+          </div>
+
           <!-- 第 470 批：长回答折叠 + 一键复制 + 有用/没用 -->
           <div v-if="turn.answer" class="ops-answer-tools">
             <el-button v-if="isLong(turn)" size="small" link @click="toggleCollapse(turn)">
@@ -407,6 +422,7 @@
 
 <script setup>
 import { computed, onMounted, ref } from 'vue';
+import { useRouter } from 'vue-router';
 import { ElMessage } from 'element-plus';
 import { fetchOpsAssistantStats, undoOpsAction } from '@/api/opsAssistant';   // 第 477 批：撤销
 import { formatApiError } from '@/api/http';
@@ -419,12 +435,23 @@ import { useOpsAssistantStore } from '@/stores/opsAssistant';
 
 const { t, locale } = useI18n();
 const opsStore = useOpsAssistantStore();
+const router = useRouter();
 
 /**
  * 回答分块（第 631 批）：段落 + 围栏代码块 + 行内代码，与农户侧共用同一个受控解析器。
  * 之前只解析 `**加粗**`，恢复步骤里的 ```bash 与 `backend_restore` 会原样露出。
  */
 const answerBlocks = parseAnswerBlocks;
+
+/**
+ * 第 634 批：回答后面的"下一步"按钮（管理页深链，后端 `links` 给出）。
+ * 只允许站内 `/admin/` 路径（防开放重定向）；跳转不改权限，高风险动作仍需人到页面操作。
+ */
+const openLink = (link) => {
+  const to = String(link?.to || '');
+  if (!to.startsWith('/admin/')) return;
+  router.push(to).catch(() => {});
+};
 
 /**
  * 第 555 批：降级原因说人话。
@@ -925,6 +952,14 @@ function reset() {
   flex-wrap: wrap;
   gap: 8px;
   margin-top: 6px;
+}
+
+/* 第 634 批：回答后面的"下一步"按钮（意图固定动作 / 能力边界导流） */
+.ops-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
 }
 
 .ops-verdict-label {

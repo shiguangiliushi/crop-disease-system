@@ -183,3 +183,28 @@ describe('系统助手：技术细节收进「诊断详情」（第 630 批）',
     expect(MESSAGES).toContain("example5: '待处理的反馈有多少条？'");
   });
 });
+
+describe('系统助手：回答后的「下一步」按钮（第 634 批）', () => {
+  const API = readFileSync(resolve(HERE, '../../api/opsAssistant.js'), 'utf8');
+
+  it('用 router 跳转，且只允许站内 /admin/ 路径（防开放重定向）', () => {
+    expect(SOURCE).toContain("import { useRouter } from 'vue-router'");
+    expect(SOURCE).toContain('const router = useRouter()');
+    expect(SOURCE).toContain('@click="openLink(link)"');
+    expect(SOURCE).toContain('router.push(to)');
+    expect(SOURCE).toContain("to.startsWith('/admin/')");
+    expect(SOURCE).not.toMatch(/window\.location|location\.href/);
+  });
+
+  it('模板渲染 turn.links 的 label，流式未结束时不显示', () => {
+    expect(SOURCE).toMatch(/v-if="!turn\.streaming && \(turn\.links \|\| \[\]\)\.length"/);
+    expect(SOURCE).toContain('{{ link.label }}');
+    expect(SOURCE).toContain('class="ops-links"');
+  });
+
+  it('store 的 turn 初始字段与 SSE 客户端都显式带 links（不静默丢新字段）', () => {
+    expect(STORE).toContain('links: []');
+    expect(API).toContain('links: []');
+    expect(API).toContain('result.links = Array.isArray(data.links)');
+  });
+});

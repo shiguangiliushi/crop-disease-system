@@ -19,6 +19,8 @@ test 用户停用"时模型一边说"我是只读的"一边甩审计汇总（写
 from __future__ import annotations
 
 import json
+import re
+from urllib.parse import quote
 
 #: 拼进提示词的单个工具结果上限（字符）。十个工具全塞满分分钟把预算吃光。
 #: 第 630 批 3000 → 4000：文档检索一次返回 3 个小节正文（各最多 800 字）+ 元数据，
@@ -55,6 +57,7 @@ SYSTEM_PROMPT = """你是「智能农作物叶片病虫害识别系统」的**�
 - 需要人工判断时用一句话点出；工具失败或没数据就直接说缺什么，不要用常识补。
 - 不输出 JSON、不罗列内部字段名（如 `problem_count`）和工具名（不要写"根据 get_ops_stats"）；引用文档用自然说法（如"见备份与恢复文档里的恢复步骤"）。
 - 命令用 ```bash 代码块（多行步骤）或行内反引号（单个命令）写，前端会按代码渲染、可一键复制。
+- 反馈列表类问题：按工具返回列出编号、类型、时间（最多 10 条），说明"共 N 条、列出最近 M 条"；管理员可按编号继续处理（把反馈 #12 标为已处理 / 回复 #12：…）。不要编造未返回的记录。
 - 用户/反馈查询只提供汇总；被问到某个具体账号时说明只能看汇总、不能按账号查询。
 """
 
@@ -86,6 +89,7 @@ What you see is **live system state just fetched by tools**, not your memory. To
 - Flag a human decision in one sentence; if a tool failed or returned no data, say exactly what is missing instead of filling the gap.
 - No JSON, no internal field names (like `problem_count`), no tool names ("according to get_ops_stats"); cite docs naturally (e.g. "see the restore steps in the backup & restore doc").
 - Put commands in a ```bash fenced block (multi-line steps) or inline backticks (single command); the UI renders them as code with a copy button.
+- Feedback-list questions: list IDs, categories and times from the tool output (at most 10), and state "N in total, latest M shown"; the admin can follow up by ID ("mark feedback #12 as handled" / "reply to #12: ..."). Never invent records.
 - User/feedback lookups are aggregates only; if asked about a specific account, say only aggregates are available.
 """
 
@@ -313,7 +317,7 @@ QUESTION_LABEL = {
 CAN_ASK = (
     '我能做这些：\n'
     '· 看状态：系统健康（几项红 / 备份是否过期）、健康趋势（快照缺了几天）\n'
-    '· 看数据：识别量、准确率、助手降级率、识别质量；**用户概览**（总数 / 角色 / 停用数）；**反馈概览**（总量 / 待处理）\n'
+    '· 看数据：识别量、准确率、助手降级率、识别质量；**用户概览**（总数 / 角色 / 停用数）；**反馈概览**（总量 / 待处理）与**待处理反馈列表**（最近 10 条的编号 / 类型 / 时间，不含正文）\n'
     '· 查记录：这周谁删了帖子 / 改了角色、训练样本（可训练多少 / 待确认队列）、误判线索、模型阈值\n'
     '· 问步骤：部署、备份恢复、回滚、换模型要跑什么命令（来自 docs）\n'
     '· 改反馈（可逆、留审计）：把反馈 #123 标为已处理 / 把 #123 的样本标为已确认 / 回复 #123：<内容>\n'
@@ -323,7 +327,7 @@ CAN_ASK = (
 CAN_ASK_EN = (
     'What I can do:\n'
     '· Status: system health (failing checks / stale backup), health trend (missing snapshots)\n'
-    '· Data: detections, accuracy, assistant degradation, recognition quality; **user overview** (total / roles / disabled); **feedback overview** (total / pending)\n'
+    '· Data: detections, accuracy, assistant degradation, recognition quality; **user overview** (total / roles / disabled); **feedback overview** (total / pending) and the **pending feedback list** (latest 10: ID / category / time, no content)\n'
     '· Records: who deleted posts or changed roles this week, training samples, misdetection clues, model thresholds\n'
     '· How-to: deploy, backup restore, roll back, swapping models — commands from the docs\n'
     '· Change feedback (reversible, audited): mark feedback #123 as handled / confirm sample #123 / reply to #123: <text>\n'
@@ -389,6 +393,73 @@ def unsupported_answer(verb: str, *, lang: str = 'zh') -> str:
         lines.append(where)
     lines.append(words['can'])
     return '\n'.join(lines)
+
+
+def _username_in(question: str) -> str:
+    """从不支持请求的原话里取一个 ASCII 用户名（仅用于"去用户管理搜它"的深链）。
+
+    取不到就返回空串（链接退化为不带搜索词的 `/admin/users`）——**不猜**、不把
+    "这个/普通/管理"之类当用户名。只用于拼 URL，不进入写操作判定。
+    """
+    text = question or ''
+    skip = {'user', 'users', 'account', 'accounts', 'the', 'this', 'that', 'my', 'our', 'a', 'an', 'please'}
+    patterns = (
+        r'(?:用户|账号|帐号)\s*[`"\'“”]?([A-Za-z0-9_.-]{2,30})',
+        r'[`"\'“”]?([A-Za-z0-9_.-]{2,30})[`"\'“”]?\s*(?:这个|该)?\s*(?:用户|账号|帐号)',
+        r'\buser\s+[`"\'“”]?([A-Za-z0-9_.-]{2,30})',
+        r'[`"\'“”]?([A-Za-z0-9_.-]{2,30})[`"\'“”]?\s+(?:user|account)\b',
+    )
+    for pattern in patterns:
+        for match in re.finditer(pattern, text, re.IGNORECASE):
+            token = match.group(1).strip('`"\'“”')
+            if token.lower() in skip:
+                continue
+            return token[:30]
+    return ''
+
+
+def unsupported_links(question: str, verb: str, *, lang: str = 'zh') -> list[dict]:
+    """不支持的动作 → 对应管理页深链（第 634 批，"不只拒绝，把人送到操作现场"）。
+
+    只做导流：`/admin/users?search=<用户>`、`/admin/feedback`、`/admin/content?tab=posts|comments`
+    —— 目标页已用 `useQueryState` 把搜索/筛选写进 URL（`AdminUsersView` / `AdminFeedbackView`）。
+    改阈值/重启等配置类没有对应后台页面，只保留文字说明，不硬凑链接。
+    """
+    from .intent import unsupported_category
+
+    code = _lang(lang)
+    zh = code == 'zh'
+    category = unsupported_category(verb)
+    text = question or ''
+    links: list[dict] = []
+    if category == 'account' or ('用户' in text and category == 'delete'):
+        target = _username_in(text)
+        to = '/admin/users' + (f'?search={quote(target, safe="")}' if target else '')
+        if zh:
+            label = f'前往用户管理（已搜 {target}）' if target else '前往用户管理'
+        else:
+            label = f'Open User management (search: {target})' if target else 'Open User management'
+        links.append({'key': 'users_search' if target else 'users', 'label': label, 'to': to})
+    elif category == 'delete':
+        if '反馈' in text:
+            links.append({
+                'key': 'feedback',
+                'label': '打开反馈管理' if zh else 'Open feedback management',
+                'to': '/admin/feedback',
+            })
+        elif '评论' in text:
+            links.append({
+                'key': 'content_comments',
+                'label': '打开内容管理（评论）' if zh else 'Open Content management (comments)',
+                'to': '/admin/content?tab=comments',
+            })
+        elif any(word in text for word in ('帖子', '内容', '动态', '文章', '下架')):
+            links.append({
+                'key': 'content_posts',
+                'label': '打开内容管理（帖子）' if zh else 'Open Content management (posts)',
+                'to': '/admin/content?tab=posts',
+            })
+    return links
 
 
 def _lang(value) -> str:
@@ -574,6 +645,23 @@ def _summary_samples(data: dict) -> list[str]:
     ]
 
 
+def _summary_feedback_list(data: dict) -> list[str]:
+    """反馈列表的降级摘要（LLM 不可用/降级时也要把编号列清楚，管理员才能接着办）。"""
+    rows = data.get('items') or []
+    lines = [
+        f'{data.get("status_label") or data.get("status")}反馈共 {data.get("total")} 条，'
+        f'这里列出最近 {data.get("returned")} 条（还有 {data.get("remaining")} 条）',
+    ]
+    for row in rows[:10]:
+        flag = ' · 带图' if row.get('has_image') else ''
+        if row.get('is_recognition'):
+            flag += ' · 识别纠错'
+        lines.append(f'#{row.get("id")} · {row.get("category_label") or row.get("category")} · {row.get("created")}{flag}')
+    if not rows:
+        lines.append('当前没有符合条件的反馈')
+    return lines
+
+
 def _summary_errors(data: dict) -> list[str]:
     detections = data.get('detections') or {}
     feedback = data.get('feedback') or {}
@@ -609,6 +697,7 @@ def _summary_action(data: dict) -> list[str]:
 _SUMMARIES = {
     'get_user_stats': _summary_users,
     'get_feedback_overview': _summary_feedback,
+    'list_feedback': _summary_feedback_list,
     'get_system_health': _summary_health,
     'get_health_trend': _summary_trend,
     'get_audit_summary': _summary_audit,

@@ -30,6 +30,7 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 import time
 from datetime import timedelta
 
@@ -55,10 +56,54 @@ ACTION_INTENT = 'action'
 #: 不支持的动作（停用用户/删帖/改配置…）的意图标识（第 630 批）
 CAPABILITY_INTENT = 'capability'
 
+#: 第 634 批：回答后面的"下一步"按钮（固定动作 → 管理页深链；页面已用 useQueryState 支持这些参数）。
+#: 只做**导流**，不改变任何权限/写能力边界——高风险操作仍然只能由人在对应页面完成。
+_INTENT_LINKS: dict[str, tuple[tuple[str, str], ...]] = {
+    'feedback': (('feedback_pending', '/admin/feedback?status=pending'),),
+    'users': (('users', '/admin/users'),),
+    'health': (('health', '/admin/health'),),
+    'trend': (('health', '/admin/health'),),
+    'audit': (('audit', '/admin/health?tab=audit'),),
+    'stats': (('dashboard', '/admin/dashboard'),),
+    'samples': (('feedback', '/admin/feedback'),),
+    'errors': (('feedback', '/admin/feedback'),),
+    'quality': (('quality', '/admin/health?tab=quality'),),
+    'model': (('models', '/admin/health?tab=models'),),
+    # 写操作成功/失败后都能回到反馈管理（当前三类可逆写都在反馈/样本上）
+    'action': (('feedback', '/admin/feedback'),),
+}
+_INTENT_LINK_LABELS: dict[str, dict[str, str]] = {
+    'feedback_pending': {'zh': '查看待处理反馈', 'en': 'View pending feedback'},
+    'feedback': {'zh': '打开反馈管理', 'en': 'Open feedback management'},
+    'users': {'zh': '打开用户管理', 'en': 'Open user management'},
+    'health': {'zh': '打开系统健康', 'en': 'Open system health'},
+    'audit': {'zh': '打开操作日志', 'en': 'Open audit log'},
+    'dashboard': {'zh': '打开数据看板', 'en': 'Open dashboard'},
+    'quality': {'zh': '打开识别质量', 'en': 'Open recognition quality'},
+    'models': {'zh': '打开模型版本', 'en': 'Open model versions'},
+}
+
+
+def _intent_links(intents: list[str], lang: str = 'zh') -> list[dict]:
+    """按意图给出"回答后面可点的下一步"（固定动作，不经过模型/不改变权限）。"""
+    code = 'en' if str(lang or '').lower().startswith('en') else 'zh'
+    links: list[dict] = []
+    seen: set[str] = set()
+    for intent in intents or []:
+        for key, to in _INTENT_LINKS.get(intent, ()):
+            if to in seen:
+                continue
+            seen.add(to)
+            links.append({'key': key, 'label': _INTENT_LINK_LABELS[key][code], 'to': to})
+    return links[:3]
+
+
 #: 意图 → 工具计划。`query` 占位符表示"用管理员原话当检索词"。
 INTENT_TOOLS: dict[str, tuple[tuple[str, dict], ...]] = {
     'users': (('get_user_stats', {}),),
-    'feedback': (('get_feedback_overview', {}),),
+    # 第 634 批：概览只回答"多少条"；管理员下一步要"是哪几条" → 同时取最近待处理列表
+    # （只含编号/类型/时间，不含正文/联系方式）。两工具合计 2 个，恰在 MAX_TOOLS 内。
+    'feedback': (('get_feedback_overview', {}), ('list_feedback', {'status': 'pending'})),
     'health': (('get_system_health', {}),),
     'trend': (('get_health_trend', {}),),
     'audit': (('get_audit_summary', {}),),
@@ -117,6 +162,15 @@ def _plan(intents: list[str], question: str) -> list[tuple[str, dict]]:
             args = dict(kwargs)
             if args.get('query', '') is None:
                 args['query'] = question
+            if name == 'list_feedback':
+                # 第 634 批：按问题里的状态词取对应列表（默认待处理）；"前 N 条"跟问题走
+                if any(word in question for word in ('已处理', '处理完', '已解决', 'resolved')):
+                    args['status'] = 'resolved'
+                elif any(word in question for word in ('处理中', 'processing')):
+                    args['status'] = 'processing'
+                match = re.search(r'前\s*(\d{1,2})\s*条', question or '')
+                if match:
+                    args['limit'] = max(1, min(20, int(match.group(1))))
             if name in DEFAULT_WINDOWS:
                 # 时间窗跟问题走："这个月" => 30 天。否则口径与问题不符（见 intent.window_days）
                 args['days'] = intent_mod.window_days(question, DEFAULT_WINDOWS[name])
@@ -250,7 +304,7 @@ def _action_payload(result: tools.ToolResult, *, user, question: str, started: f
         results=[result],
         # 成功执行**不算降级**：答案是准确的，只是不经模型（见模块说明）
         degraded=not result.ok, reason='' if result.ok else _failure_reason(result),
-        verified=True, started=started,
+        verified=True, started=started, lang=lang,
     )
 
 
@@ -308,7 +362,8 @@ def _guard_text(result: guard.GuardResult, *, lang: str = 'zh') -> str:
 def _respond(*, user, question: str, answer: str, intents: list[str],
              results: list[tools.ToolResult], degraded: bool, reason: str,
              verified: bool, started: float, usage: dict | None = None,
-             model: str = '', persist: bool = True) -> dict:
+             model: str = '', persist: bool = True,
+             links: list[dict] | None = None, lang: str = 'zh') -> dict:
     """统一出口：算耗时、落库、拼返回体"""
     latency = int((time.time() - started) * 1000)
     payload = {
@@ -324,6 +379,9 @@ def _respond(*, user, question: str, answer: str, intents: list[str],
         #: 第 555 批：模型看到的是不是**压缩后的摘要**（见 prompts.is_compacted）。
         #: 前端据此提示"完整数据见证据面板"，而不是让人以为数据就这么多。
         'compacted': prompts.is_compacted(results),
+        #: 第 634 批：可点击的"下一步"（管理页深链）；由意图或能力边界给出，模型不参与。
+        #: 恒定存在（没有就是 []）——前端不需要判断"有没有这个键"。
+        'links': list(links) if links is not None else _intent_links(intents, lang),
     }
     turn = None
     if persist and user is not None:
@@ -442,7 +500,7 @@ def ask_with_agent(*, user, question: str, history=None, lang: str = 'zh') -> di
         return _respond(
             user=user, question=question, answer=_guard_text(gate, lang=lang),
             intents=[], results=[], degraded=True, reason=gate.reason,
-            verified=True, started=started, persist=gate.reason != 'rate_limited',
+            verified=True, started=started, persist=gate.reason != 'rate_limited', lang=lang,
         )
 
     if rate_limited(user):
@@ -451,7 +509,7 @@ def ask_with_agent(*, user, question: str, history=None, lang: str = 'zh') -> di
             user=user, question=question,
             answer=words['rate_limited'].format(limit=_rate_limit()),
             intents=[], results=[], degraded=True, reason='rate_limited',
-            verified=True, started=started, persist=False,
+            verified=True, started=started, persist=False, lang=lang,
         )
 
     # 第 427 批：同一时刻只跑一次 agent（见 AGENT_LOCK_KEY 的说明）。
@@ -463,7 +521,7 @@ def ask_with_agent(*, user, question: str, history=None, lang: str = 'zh') -> di
             user=user, question=question,
             answer=words['agent_busy'],
             intents=[AGENT_INTENT], results=[], degraded=True, reason='agent_busy',
-            verified=True, started=started,
+            verified=True, started=started, lang=lang,
         )
 
     try:
@@ -512,7 +570,7 @@ def ask_with_agent(*, user, question: str, history=None, lang: str = 'zh') -> di
     payload = _respond(
         user=user, question=question, answer=answer,
         intents=[AGENT_INTENT], results=results,
-        degraded=bool(reason), reason=reason, verified=verified, started=started,
+        degraded=bool(reason), reason=reason, verified=verified, started=started, lang=lang,
     )
     if pending:
         # 不可逆写的提议：把 token 交给前端，执行发生在 /confirm/（不经过模型）
@@ -527,7 +585,7 @@ def _degrade(*, user, question, intents, results, reason, started, note='',
     return _respond(
         user=user, question=question, answer=answer, intents=intents, results=results,
         degraded=True, reason=reason, verified=verified,
-        started=started, persist=persist,
+        started=started, persist=persist, lang=lang,
     )
 
 
@@ -545,7 +603,7 @@ def _prepare(*, user, question: str, started: float, lang: str = 'zh', history=N
         return _respond(
             user=user, question=question, answer=_guard_text(gate, lang=lang), intents=[], results=[],
             degraded=True, reason=gate.reason, verified=True, started=started,
-            persist=gate.reason != 'rate_limited',
+            persist=gate.reason != 'rate_limited', lang=lang,
         ), [], []
 
     # ①' 限流（被拦下的请求**不落库**，否则重试会把自己锁得更久）
@@ -555,8 +613,25 @@ def _prepare(*, user, question: str, started: float, lang: str = 'zh', history=N
             user=user, question=question,
             answer=words['rate_limited'].format(limit=_rate_limit()),
             intents=[], results=[], degraded=True, reason='rate_limited',
-            verified=True, started=started, persist=False,
+            verified=True, started=started, persist=False, lang=lang,
         ), [], []
+
+    # ②' 不支持的动作（第 630 批；第 634 批提前到写链路之前）——
+    #     `unsupported_request` 内部遇到"受支持的写动作"会返回 None（让给 _run_action），
+    #     所以这里先判它不改变"受支持写动作优先"的语义；却能拦住被 `detect_action`
+    #     误读成"缺 ID 的反馈写"的配置类指令（"把阈值改一下" → 能力边界，
+    #     而不是回一句"要改哪一条反馈？"）。"帮我把 test 用户停用" 这类请求**不能落到读意图**：
+    #     以前它命中 audit 的「停用」，被塞去查 7 天审计汇总（答非所问）。
+    #     这里直接回能力边界，不跑任何工具、不改任何数据。
+    unsupported = intent_mod.unsupported_request(question)
+    if unsupported:
+        return _respond(
+            user=user, question=question,
+            answer=prompts.unsupported_answer(unsupported, lang=lang),
+            intents=[CAPABILITY_INTENT], results=[], degraded=False, reason='',
+            verified=True, started=started, lang=lang,
+            links=prompts.unsupported_links(question, unsupported, lang=lang),
+        ), [CAPABILITY_INTENT], []
 
     # ② 写操作（第 423 批）—— **独占这一轮**：命中就不再看读意图、不跑读工具。
     #    理由见模块说明：这一轮的产品是"改没改成"，混进读工具会让答案变成两份结论。
@@ -567,18 +642,6 @@ def _prepare(*, user, question: str, started: float, lang: str = 'zh', history=N
                                   started=started, lang=lang)
         return payload, [ACTION_INTENT], [action_result]
 
-    # ②' 不支持的动作（第 630 批）—— "帮我把 test 用户停用" 这类请求**不能落到读意图**：
-    #     以前它命中 audit 的「停用」，被塞去查 7 天审计汇总（答非所问）。
-    #     这里直接回能力边界，不跑任何工具、不改任何数据。
-    unsupported = intent_mod.unsupported_request(question)
-    if unsupported:
-        return _respond(
-            user=user, question=question,
-            answer=prompts.unsupported_answer(unsupported, lang=lang),
-            intents=[CAPABILITY_INTENT], results=[], degraded=False, reason='',
-            verified=True, started=started,
-        ), [CAPABILITY_INTENT], []
-
     # ③ 意图
     intents = intent_mod.detect(question)
     if not intents:
@@ -587,7 +650,7 @@ def _prepare(*, user, question: str, started: float, lang: str = 'zh', history=N
             user=user, question=question,
             answer=words['no_intent'] + _can_ask(lang),
             intents=[], results=[], degraded=True, reason='no_intent',
-            verified=True, started=started,
+            verified=True, started=started, lang=lang,
         ), [], []
 
     # ③ 工具
@@ -679,7 +742,7 @@ def ask(*, user, question: str, history=None, lang: str = 'zh') -> dict:
     return _respond(
         user=user, question=question, answer=answer, intents=intents, results=results,
         degraded=False, reason='', verified=verified, started=started,
-        usage=usage, model=chat.model,
+        usage=usage, model=chat.model, lang=lang,
     )
 
 
@@ -701,6 +764,7 @@ def _meta(payload: dict) -> dict:
         'degrade_reason': payload.get('degrade_reason') or '',
         #: 第 555 批：上下文被压缩过 → 页面上提示"模型看到的是摘要"
         'compacted': bool(payload.get('compacted')),
+        'links': payload.get('links') or [],
     }
 
 
@@ -731,6 +795,8 @@ def _done(payload: dict) -> dict:
         'turn_id': payload.get('turn_id'),
         #: 第 477 批：可撤销的改动（没有就是空列表，前端据此不画那块）。
         'undo': payload.get('undo') or [],
+        #: 第 634 批：回答后面的下一步按钮（同步/流式/降级/能力边界都带；没有就是 []）。
+        'links': payload.get('links') or [],
     }
 
 
@@ -824,7 +890,7 @@ def ask_stream(*, user, question: str, history=None, lang: str = 'zh'):
         payload = _respond(
             user=user, question=question, answer=answer, intents=intents, results=results,
             degraded=False, reason='', verified=verified, started=started,
-            usage=usage, model=model,
+            usage=usage, model=model, lang=lang,
         )
     yield _sse('done', _done(payload))
 

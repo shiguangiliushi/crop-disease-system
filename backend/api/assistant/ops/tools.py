@@ -1127,9 +1127,75 @@ def get_feedback_overview(days: int = 30) -> ToolResult:
     return ToolResult(ok=True, data=data, evidence=evidence)
 
 
+@_tool
+def list_feedback(status: str = 'pending', limit: int = 10) -> ToolResult:
+    """反馈列表（第 634 批）：只回编号 / 类型 / 状态 / 时间 / 是否带图 / 是否识别纠错。
+
+    为什么只回这些：管理员问完"待处理反馈有多少条"后的下一步是"是哪几条"——
+    但反馈正文、联系方式、提交人都是用户可控的个人信息，不进外部模型上下文。
+    拿到编号后走已有的可逆写（`把反馈 #12 标为已处理` / `回复 #12：…`），
+    每次写都有确认/审计/撤销（`docs/系统助手框架.md` 17.5）。
+    """
+    from ...models import Feedback
+
+    valid = {value for value, _label in Feedback.STATUS_CHOICES}
+    status = (status or 'pending').strip().lower()
+    if status not in valid:
+        status = 'pending'
+    try:
+        limit = max(1, min(20, int(limit)))
+    except (TypeError, ValueError):
+        limit = 10
+    labels = dict(Feedback.STATUS_CHOICES)
+    category_labels = dict(Feedback.CATEGORY_CHOICES)
+
+    queryset = Feedback.objects.filter(status=status).order_by('-timestamp', '-id')
+    total = queryset.count()
+    items = []
+    for item in queryset[:limit]:
+        items.append({
+            'id': item.id,
+            'category': item.category,
+            'category_label': category_labels.get(item.category, item.category),
+            'status': item.status,
+            'created': timezone.localtime(item.timestamp).strftime('%Y-%m-%d %H:%M'),
+            'has_image': bool(item.image),
+            'is_recognition': item.category == 'recognition',
+            'is_correct': item.is_correct,
+        })
+    remaining = max(0, total - len(items))
+    data = {
+        'status': status,
+        'status_label': labels.get(status, status),
+        'total': total,
+        'returned': len(items),
+        'limit': limit,
+        'remaining': remaining,
+        'items': items,
+        'source': 'Feedback（只含编号/类型/时间，不含正文/联系方式/提交人）',
+        'note': '只列最近若干条；处理请按编号：把反馈 #12 标为已处理 / 回复 #12：<内容>；'
+                '更完整的筛选与正文请到 /admin/feedback 查看',
+    }
+    lines = []
+    for row in items:
+        flag = ' · 带图' if row['has_image'] else ''
+        if row['is_recognition']:
+            flag += ' · 识别纠错'
+        lines.append(f'#{row["id"]} · {row["category_label"]} · {row["created"]}{flag}')
+    if not lines:
+        lines = [f'当前没有{labels.get(status, status)}反馈']
+    evidence = [{
+        'title': f'{labels.get(status, status)}反馈（最近 {len(items)} 条 / 共 {total} 条）',
+        'source': 'Feedback（仅编号/类型/时间）',
+        'lines': lines,
+    }]
+    return ToolResult(ok=True, data=data, evidence=evidence)
+
+
 TOOLS = {
     'get_user_stats': get_user_stats,
     'get_feedback_overview': get_feedback_overview,
+    'list_feedback': list_feedback,
     'get_system_health': get_system_health,
     'get_health_trend': get_health_trend,
     'get_audit_summary': get_audit_summary,

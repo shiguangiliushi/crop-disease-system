@@ -59,7 +59,7 @@ export async function askOpsAssistant({ question, history, lang = 'zh' } = {}) {
  * `onDelta(text)` 收增量；`onDelta(null, finalAnswer)` 表示"定稿，请整体替换"。
  * 这个双参数约定与农户侧的 `askAssistantStream` 一致 —— 两处不要写成两种。
  *
- * @returns {Promise<{answer, intent, tools, degraded, degrade_reason, verified, evidence, usage, latency_ms}>}
+ * @returns {Promise<{answer, intent, tools, degraded, degrade_reason, verified, evidence, usage, latency_ms, links}>}
  */
 export async function askOpsAssistantStream({ question, history, lang = 'zh' } = {}, { onDelta } = {}) {
   const authStore = useAuthStore();
@@ -88,6 +88,8 @@ export async function askOpsAssistantStream({ question, history, lang = 'zh' } =
     //: 第 477 批：可撤销的改动（`[{id, label, expires_at, ttl_seconds}]`）。
     //: 同样必须显式拷 —— 472 批的教训：逐字段拼的返回体最容易漏新字段。
     undo: [],
+    //: 第 634 批：回答后面的"下一步"按钮（管理页深链，`[{key,label,to}]`）。同样显式拷。
+    links: [],
   };
 
   const reader = response.body.getReader();
@@ -114,6 +116,7 @@ export async function askOpsAssistantStream({ question, history, lang = 'zh' } =
       result.tools = Array.isArray(data.tools) ? data.tools : [];
       result.degraded = Boolean(data.degraded);
       result.degrade_reason = data.degrade_reason || '';
+      result.links = Array.isArray(data.links) ? data.links : result.links;
     } else if (eventName === 'delta') {
       const text = data.text || '';
       result.answer += text;
@@ -134,6 +137,7 @@ export async function askOpsAssistantStream({ question, history, lang = 'zh' } =
       result.token = data.token || '';
       result.turn_id = data.turn_id ?? null;
       result.undo = Array.isArray(data.undo) ? data.undo : [];
+      result.links = Array.isArray(data.links) ? data.links : [];
       if (onDelta) onDelta(null, result.answer);
     }
   };

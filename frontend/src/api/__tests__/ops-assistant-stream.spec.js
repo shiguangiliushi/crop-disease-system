@@ -124,3 +124,25 @@ it('done 缺 turn_id 时是 null（落库失败的情形）', async () => {
   const result = await askOpsAssistantStream({ question: 'q' });
   expect(result.turn_id).toBeNull();
 });
+
+it('meta / done 里的 links 要带出来 —— 回答后面的"下一步"按钮靠它（第 634 批）', async () => {
+  const links = [{ key: 'feedback_pending', label: '查看待处理反馈', to: '/admin/feedback?status=pending' }];
+  vi.stubGlobal('fetch', vi.fn(async () => sseResponse([
+    event('meta', { intent: 'feedback', tools: [], links }),
+    event('delta', { text: '待处理 2 条…' }),
+    event('done', { answer: '待处理 2 条…', links }),
+  ])));
+
+  const result = await askOpsAssistantStream({ question: '待处理的反馈有多少条？' });
+  expect(result.links).toEqual(links);
+});
+
+it('done 缺 links 时是空数组（旧后端/普通回答不会让模板报错）', async () => {
+  vi.stubGlobal('fetch', vi.fn(async () => sseResponse([
+    event('meta', { intent: 'health', tools: [] }),
+    event('done', { answer: '正常' }),
+  ])));
+
+  const result = await askOpsAssistantStream({ question: 'q' });
+  expect(result.links).toEqual([]);
+});

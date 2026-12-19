@@ -68,6 +68,8 @@ export const useOpsAssistantStore = defineStore('opsAssistant', () => {
       //: 第 555 批：模型看到的是压缩摘要（`done` 事件会覆盖它）
       compacted: false,
       streaming: true, failed: false,
+      //: 第 634 批：回答后面的"下一步"按钮（管理页深链，`done` 事件覆盖）
+      links: [],
       //: 第 426 批：不可逆写的提议。`pending` 非空且 `token` 有效时，页面上出现确认按钮
       pending: null, token: '',
       //: 确认结果（`null` = 还没决定）。有了它就不再显示按钮 —— 凭据是一次性的

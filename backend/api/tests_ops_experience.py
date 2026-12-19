@@ -300,7 +300,9 @@ class OpsRouting630ApiTests(APITestCase):
     def test_feedback_overview_uses_its_tool(self):
         body = self._ask('现在有多少条反馈')
         self.assertEqual(body['intent'], 'feedback')
-        self.assertEqual([item['name'] for item in body['tools']], ['get_feedback_overview'])
+        # 第 634 批：概览 + 最近待处理列表（只含编号/类型/时间）一起查，回答后面有可点的下一步
+        self.assertEqual([item['name'] for item in body['tools']],
+                         ['get_feedback_overview', 'list_feedback'])
         self.assertIn('反馈共', body['answer'])
 
     def test_unsupported_action_returns_capability_boundary_not_audit(self):
