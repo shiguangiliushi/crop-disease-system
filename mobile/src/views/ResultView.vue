@@ -234,7 +234,17 @@
               <van-loading size="18" /> {{ t('assistantAsk.asking') }}
             </div>
             <div v-else-if="askAnswer" class="ask-bubble ask-bubble--bot">
-              <p class="pre-wrap">{{ askAnswer }}</p>
+              <!-- 第 638 批：复用桌面 assistantText 的受控解析（只输出文本/粗体/行内代码/代码块，绝不 v-html） -->
+              <template v-for="(block, bi) in answerBlocks" :key="bi">
+                <p v-if="block.type === 'paragraph'" class="ask-para">
+                  <template v-for="(seg, si) in block.segments" :key="si">
+                    <strong v-if="seg.bold">{{ seg.text }}</strong>
+                    <code v-else-if="seg.code" class="ask-inline-code">{{ seg.text }}</code>
+                    <template v-else>{{ seg.text }}</template>
+                  </template>
+                </p>
+                <pre v-else class="ask-code"><code>{{ block.code }}</code></pre>
+              </template>
               <p v-if="askCitations.length" class="ask-sources">
                 {{ t('assistantAsk.sources') }}：{{ askCitations.map((c) => c.pest_name || c.name || '词条').join('、') }}
               </p>
@@ -346,6 +356,7 @@ import { useRoute, useRouter } from 'vue-router';
 import { showFailToast, showImagePreview, showSuccessToast } from 'vant';
 import { fetchHistoryDetail } from '@/api/history';
 import { askAssistant } from '@/api/assistant';  // 第 253 批：识别后追问
+import { parseAnswerBlocks } from '@/utils/assistantText';  // 第 638 批：助手回答受控排版（与桌面同一套）
 import { copyText } from '@/utils/clipboard';
 import { dataUrlToFile, renderResultCard } from '@/utils/shareCard';  // 第 177 批：生成分享图  // 第 176 批：复制求助文案（含 HTTP 回退）
 import { submitRecognitionFeedback } from '@/api/detection';
@@ -381,6 +392,8 @@ const askAnswer = ref('');
 const askCitations = ref([]);
 const askRelated = ref([]); // 第 375 批：同作物其他病害
 const askLoading = ref(false);
+/** 第 638 批：`**加粗**` / 行内代码 / ```代码块``` 解析为受控片段；模型输出仍只当文字，绝不 v-html */
+const answerBlocks = computed(() => parseAnswerBlocks(askAnswer.value));
 
 /**
  * 第 376 批：隐私开关 —— 是否允许把问题发送到外部 AI 模型。
@@ -819,6 +832,44 @@ onMounted(async () => {
 .ask-bubble--bot {
   background: #f6f8f7;
   color: #24352c;
+}
+
+/* 第 638 批：助手回答的受控排版（与桌面 AssistantView 同思路，碎片走文本插值） */
+.ask-para {
+  margin: 0 0 8px;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.ask-para:last-child { margin-bottom: 0; }
+
+.ask-bubble--bot strong {
+  font-weight: 700;
+  color: #163d2a;
+}
+
+.ask-inline-code {
+  padding: 1px 4px;
+  border-radius: 4px;
+  background: #e8f0eb;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.82em;
+}
+
+.ask-code {
+  margin: 0 0 8px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: #1f2d26;
+  color: #e8f6ee;
+  font-size: 0.72rem;
+  line-height: 1.55;
+  overflow-x: auto;
+  white-space: pre;
+}
+
+.ask-code code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 }
 
 .ask-sources {

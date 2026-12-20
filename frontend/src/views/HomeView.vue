@@ -19,12 +19,19 @@ import { FEATURE_FORUM, FEATURE_NEWS } from '@/config/features'
 //   · navigateTo 会把**任何**导航失败跳到 /404（含用户主动取消导航），
 //     这是刻意策略，不是漏写判断。
 import { ref, onMounted, computed } from 'vue';
-import { useRouter } from 'vue-router';
+import { useRoute, useRouter } from 'vue-router';
 import { fetchLatestAnnouncement } from '@/api/notify';  // 第 37 批：首页公告横幅
 import { fetchAlerts } from '@/api/alert';  // 第 46 批：首页病害预警提示条
 import { useI18n } from '@/i18n';  // 第 57 批：多语言（首页此前漏接）
 import { fetchPublicStats } from '@/api/publicStats';  // 第 580 批：可信数据条
 import { useLocalized } from '@/utils/localized';  // 第 72 批：预警文案/热门作物的英文内容
+// 第 638 批：手机 UA 首页分流 + 访问电脑版逃生口 + 首页 CTA 二维码
+import {
+  markDesktopPreference,
+  mobileEntryUrl,
+  readDesktopPreference,
+  shouldRedirectHomeToMobile,
+} from '@/utils/mobileEntry';
 
 const { t, tl } = useI18n();
 const { localizedField } = useLocalized();
@@ -113,13 +120,43 @@ const loadStats = async () => {
 /** 轮播是否需要翻页（可见张数 > 一屏展示数） */
 const canPage = computed(() => visibleSlides.value.length > Math.min(3, visibleSlides.value.length));
 
+const route = useRoute();
+const router = useRouter();
+
+// 第 638 批：手机真人访问首页 → 手机版（带 from=ua_redirect）；?desktop=1 或选过电脑版的不跳
+if (route.query.desktop === '1') markDesktopPreference();
+if (typeof window !== 'undefined' && typeof navigator !== 'undefined') {
+  if (shouldRedirectHomeToMobile({
+    ua: navigator.userAgent,
+    path: route.path,
+    search: window.location.search,
+    preferDesktop: readDesktopPreference(),
+  })) {
+    window.location.replace(mobileEntryUrl('ua_redirect'));
+  }
+}
+
+// 第 638 批：PC 上给 CTA 配二维码（桌面用户自己点"打开手机版"会看到窄版；扫码到手机最自然）
+const qrDataUrl = ref('');
+const loadMobileQr = async () => {
+  try {
+    const { default: QRCode } = await import('qrcode');
+    qrDataUrl.value = await QRCode.toDataURL(`${window.location.origin}${mobileEntryUrl('qr')}`, {
+      width: 180,
+      margin: 1,
+      color: { dark: '#17432f', light: '#ffffff' },
+    });
+  } catch (error) {
+    console.warn('生成手机版二维码失败:', error);
+  }
+};
+
 onMounted(() => {
   loadAnnouncement();
   loadAlerts();
   loadStats();
+  loadMobileQr();
 });
-
-const router = useRouter();
 
 // 导航函数
 const navigateTo = (path) => {
@@ -491,6 +528,10 @@ const popularCrops = computed(() => {
         <span class="mobile-entry-text">
           <strong>{{ t('home.mobileEntryTitle') }}</strong>
           <span>{{ t('home.mobileEntryDesc') }}</span>
+        </span>
+        <span v-if="qrDataUrl" class="mobile-entry-qr">
+          <img :src="qrDataUrl" :alt="t('home.mobileEntryQr')" width="84" height="84" />
+          <span>{{ t('home.mobileEntryQr') }}</span>
         </span>
         <span class="mobile-entry-btn">{{ t('home.mobileEntryCta') }} <i class="bi bi-arrow-right"></i></span>
       </a>
@@ -1028,6 +1069,31 @@ const popularCrops = computed(() => {
   white-space: nowrap;
 }
 
+.mobile-entry-qr {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 14px 2px 16px;
+  border-left: 1px dashed #b7d9c5;
+}
+
+.mobile-entry-qr img {
+  display: block;
+  width: 84px;
+  height: 84px;
+  border-radius: 8px;
+  background: #fff;
+}
+
+.mobile-entry-qr span {
+  font-size: 0.7rem;
+  line-height: 1.2;
+  color: #4c6a5b;
+  white-space: nowrap;
+}
+
 @media (max-width: 640px) {
   .mobile-entry-card {
     flex-wrap: wrap;
@@ -1038,6 +1104,8 @@ const popularCrops = computed(() => {
     width: 100%;
     justify-content: center;
   }
+
+  .mobile-entry-qr { display: none; }
 }
 
 .section-head {

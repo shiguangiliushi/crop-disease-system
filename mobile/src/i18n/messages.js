@@ -269,6 +269,8 @@ export const messages = {
       about: '关于系统',
       aboutDesc: '基于深度学习（YOLO）的农作物叶片病害识别系统，支持拍照识别、病害百科与防治建议。',
       version: '版本',
+      // 第 638 批：手机上主动进入电脑版的逃生口（写偏好，之后首页不再自动跳手机版）
+      desktopVersion: '访问电脑版',
       // 第 95 批：注销账号
       deleteAccount: '注销账号',
       deleteAccountConfirm: '确认注销',
@@ -621,6 +623,8 @@ export const messages = {
       about: 'About',
       aboutDesc: 'A deep-learning (YOLO) crop leaf disease detection system with photo detection, disease wiki and treatment advice.',
       version: 'Version',
+      // Batch 638: escape hatch to the desktop site (remembered so home no longer auto-redirects)
+      desktopVersion: 'Desktop version',
       // 第 95 批：注销账号
       deleteAccount: 'Delete account',
       deleteAccountConfirm: 'Delete',

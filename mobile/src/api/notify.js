@@ -33,3 +33,11 @@ export async function fetchUnreadCount() {
 export async function markAllRead() {
   await http.post('/notifications/read-all/');
 }
+
+/**
+ * 第 638 批：单条标记已读（后端 `POST /api/notifications/<id>/read/`）。
+ * 之前点击通知只跳转、未调这个接口：用户看完反馈回复回来，未读角标还在。
+ */
+export async function markRead(id) {
+  await http.post(`/notifications/${id}/read/`);
+}

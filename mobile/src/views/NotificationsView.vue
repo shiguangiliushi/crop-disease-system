@@ -33,7 +33,7 @@
 /** 站内通知列表（第 261 批）—— 入口在「我的」→ 系统通知 */
 import { computed, onMounted, ref } from 'vue';
 import { useRouter } from 'vue-router';
-import { fetchNotifications, fetchUnreadCount, markAllRead } from '@/api/notify';
+import { fetchNotifications, fetchUnreadCount, markAllRead, markRead } from '@/api/notify';
 import { notificationTarget } from '@/utils/notificationTarget';
 import { useI18n } from '@/i18n';
 
@@ -52,7 +52,17 @@ const labelOf = (item) => {
   return text.slice(0, 80);
 };
 
-function openItem(item) {
+async function openItem(item) {
+  // 第 638 批：点击先标已读（后端单条 read），再按移动端落点跳转；失败不阻断跳转
+  if (!item.is_read) {
+    try {
+      await markRead(item.id);
+      item.is_read = true;
+      unread.value = Math.max(0, unread.value - 1);
+    } catch (error) {
+      console.warn('[notify] 标记已读失败', error);
+    }
+  }
   // 第 637 批：反馈回复按 type 映射到「我的反馈」（后端 url=/feedback 是桌面路由；移动端 /feedback 是提交表单）
   const target = notificationTarget(item);
   if (target) router.push(target).catch(() => {});

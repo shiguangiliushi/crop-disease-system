@@ -111,6 +111,10 @@
       </div>
 
       <p class="version muted">{{ t('mine.version') }} {{ APP_VERSION }}</p>
+      <!-- 第 638 批：手机用户想用完整桌面版时的逃生口（写偏好，回首页不再被自动送去 /m/） -->
+      <p class="desktop-version">
+        <a href="/?desktop=1" @click="preferDesktop">{{ t('mine.desktopVersion') }}</a>
+      </p>
     </div>
 
     <van-action-sheet
@@ -226,6 +230,10 @@ const loadStats = async () => {
 
 const refreshUnread = async () => { unread.value = await fetchUnreadCount(); };
 const handleQueueChanged = () => { loadStats(); };
+/** 与 frontend/src/utils/mobileEntry.js 的 MOBILE_PREFER_KEY 保持同一 key（跨两个独立工程） */
+const preferDesktop = () => {
+  try { localStorage.setItem('crop_prefer_desktop', '1'); } catch { /* 存不了也能靠 ?desktop=1 进电脑版 */ }
+};
 
 const onSelectLanguage = (action) => {
   setLocale(action.value);
@@ -433,5 +441,18 @@ watch(() => auth.userId, () => { loadStats(); refreshUnread(); });
   text-align: center;
   margin-top: 18px;
   font-size: 0.78rem;
+}
+
+/* 第 638 批：访问电脑版逃生口 */
+.desktop-version {
+  text-align: center;
+  margin: 10px 0 0;
+  font-size: 0.78rem;
+}
+
+.desktop-version a {
+  color: #6f806f;
+  text-decoration: underline;
+  text-underline-offset: 2px;
 }
 </style>

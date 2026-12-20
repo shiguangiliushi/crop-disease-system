@@ -152,3 +152,6 @@ npm run verify:mobile   # 401 自愈 / keep-alive / 忘记密码 / 离线队列
   底部固定 `[再拍一张][问助手][复制求助][纠错]`、助手快捷问题、「我的」四指标（识别次数/待同步照片/我的反馈/未读通知）、
   反馈回复通知落到 `/feedback/mine`。
 - **`mobile-uni/` 暂停维护**（未部署）：移动端以本目录 H5 为准；详见 `../mobile-uni/README.md`。
+- 第 638 批：`我的` 页底部加「访问电脑版」→ `/?desktop=1`（写入 `localStorage.crop_prefer_desktop=1`，
+  与桌面首页分流共用 key；之后 `/` 不再自动跳 `/m/`）；通知点击先调 `POST /notifications/<id>/read/` 标已读；
+  助手回答改用 `utils/assistantText.js` 受控解析（与桌面同一套，只渲染加粗/行内代码/代码块，绝不 `v-html`）。
