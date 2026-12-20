@@ -258,6 +258,12 @@ describe('系统助手：入口来源 + 动态待办建议（第 636 批）', ()
     expect(SOURCE).toContain("submit('suggestion')");
     expect(STORE).toContain('source = \'\'');
     expect(API).toContain('body: JSON.stringify({ question, history, lang, source })');
+    // 模板必须显式 submit()：写成 @click="submit" 会把 MouseEvent/KeyboardEvent 当 source 传进去
+    // （线上实测：global_entry/typed 全变成空 → by_source 只有 unknown/suggestion）。
+    expect(SOURCE).toContain('@click="submit()"');
+    expect(SOURCE).toContain('@keydown.ctrl.enter.prevent="submit()"');
+    expect(SOURCE).not.toContain('@click="submit"');
+    expect(SOURCE).not.toContain('@keydown.ctrl.enter.prevent="submit"');
   });
 
   it('示例来自 stats.suggestions（当下真实待办）；没有时退回固定 5 句', () => {

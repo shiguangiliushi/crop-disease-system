@@ -443,10 +443,10 @@
         show-word-limit
         :placeholder="t('opsAssistant.placeholder')"
         :disabled="opsStore.loading"
-        @keydown.ctrl.enter.prevent="submit"
+          @keydown.ctrl.enter.prevent="submit()"
       />
       <div class="ops-actions">
-        <el-button type="primary" :loading="opsStore.loading" @click="submit">
+        <el-button type="primary" :loading="opsStore.loading" @click="submit()">
           <i class="fas fa-paper-plane"></i> {{ t('opsAssistant.ask') }}
         </el-button>
         <el-button v-if="opsStore.turns.length" plain :disabled="opsStore.loading" @click="reset">
