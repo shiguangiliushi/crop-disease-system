@@ -31,6 +31,8 @@ from drf_spectacular.utils import extend_schema
 
 from .models import NewsSubscription
 from .serializers import NewsSubscriptionSerializer
+# 第 639 批：新闻模块关闭时，订阅接口也一起不对外开放（管理员/新闻编辑仍可访问）
+from .public_modules import NewsModulePermission
 
 logger = logging.getLogger(__name__)
 User = get_user_model()
@@ -143,7 +145,7 @@ class NewsSubscriptionViewSet(
     """
 
     serializer_class = NewsSubscriptionSerializer
-    permission_classes = [permissions.IsAuthenticated]
+    permission_classes = [NewsModulePermission, permissions.IsAuthenticated]  # 第 639 批：跟随新闻模块开关
     #: ⚠️ 真正生效的查询在下面的 `get_queryset()`（强制 filter(user=request.user)）。
     #: 这个类属性只给 drf-spectacular 推导详情路由的 pk 类型用 —— 不写的话
     #: openapi 会把 `/api/news-subscriptions/{id}/` 的 id 当字符串并报 warning。

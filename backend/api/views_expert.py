@@ -22,6 +22,8 @@ from drf_spectacular.types import OpenApiTypes  # 第 389 批
 from drf_spectacular.utils import OpenApiResponse, extend_schema  # 第 389 批：OpenAPI 标注
 # 第 124 批：统一的能力/全权管理员判定（本文件原来自己抄了一份管理员判定）
 from .capabilities import CAP_USER_ADMIN, has_capability, is_full_admin
+# 第 639 批：专家咨询模块服务端开关（关闭时非全权管理员 → 404）
+from .public_modules import ConsultModulePermission
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
@@ -163,7 +165,7 @@ def _serialize_answer(answer, request=None):
 
 class QuestionListView(APIView):
     """提问列表 / 发起提问"""
-    permission_classes = [permissions.IsAuthenticated]
+    permission_classes = [ConsultModulePermission, permissions.IsAuthenticated]  # 第 639 批：跟随专家咨询模块开关
 
     @extend_schema(
         responses={200: OpenApiTypes.OBJECT, 201: OpenApiTypes.OBJECT, 204: None},
@@ -298,7 +300,7 @@ class QuestionListView(APIView):
 
 class QuestionDetailView(APIView):
     """提问详情（浏览数 +1）/ 关闭问题"""
-    permission_classes = [permissions.IsAuthenticated]
+    permission_classes = [ConsultModulePermission, permissions.IsAuthenticated]  # 第 639 批：跟随专家咨询模块开关
 
     @extend_schema(
         responses={200: OpenApiTypes.OBJECT, 201: OpenApiTypes.OBJECT, 204: None},
@@ -339,7 +341,7 @@ class QuestionDetailView(APIView):
 
 class AnswerCreateView(APIView):
     """作答（仅专家或管理员）"""
-    permission_classes = [permissions.IsAuthenticated]
+    permission_classes = [ConsultModulePermission, permissions.IsAuthenticated]  # 第 639 批：跟随专家咨询模块开关
 
     @extend_schema(
         request=OpenApiTypes.OBJECT,
@@ -394,7 +396,7 @@ class AnswerCreateView(APIView):
 
 class AnswerAcceptView(APIView):
     """采纳回答（仅提问者本人）"""
-    permission_classes = [permissions.IsAuthenticated]
+    permission_classes = [ConsultModulePermission, permissions.IsAuthenticated]  # 第 639 批：跟随专家咨询模块开关
 
     @extend_schema(
         request=OpenApiTypes.OBJECT,
@@ -443,7 +445,7 @@ class AnswerAcceptView(APIView):
 
 class ExpertListView(APIView):
     """专家列表 / 授予或取消专家（仅管理员）"""
-    permission_classes = [permissions.IsAuthenticated]
+    permission_classes = [ConsultModulePermission, permissions.IsAuthenticated]  # 第 639 批：跟随专家咨询模块开关
 
     @extend_schema(
         responses={200: OpenApiTypes.OBJECT, 201: OpenApiTypes.OBJECT, 204: None},

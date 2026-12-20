@@ -1050,6 +1050,23 @@ PASSWORD_RESET_TIMEOUT = int(os.environ.get('PASSWORD_RESET_TIMEOUT', 3600))
 POST_REQUIRE_REVIEW = _env_bool('POST_REQUIRE_REVIEW', True)
 
 # ============================================================================
+# 公开内容模块服务端开关（第 639 批）
+# ----------------------------------------------------------------------------
+# 前端 `VITE_FEATURE_FORUM / VITE_FEATURE_NEWS / VITE_FEATURE_CONSULT` 只管"有没有入口"，
+# 而且只是构建期开关；之前实测：前台是关的，但 `/api/forums/*`、`/api/news/*` 仍可匿名读取。
+# 这里补服务端闸门（`api/public_modules.py`）：模块关闭时，非管理员/非内容维护者访问
+# 对应公开接口 → 404；管理员与对应内容维护者仍可进后台管理。
+#
+# 默认跟随 `DJANGO_DEBUG`：生产（DJANGO_DEBUG=false）默认关闭；开发/测试默认开启。
+# 生产环境显式写 `PUBLIC_*_ENABLED=false` 更直观（见 backend/.env.example）。
+# 开启某模块必须同时改前端 `VITE_FEATURE_*` 并重新构建，别只改一边。
+# ============================================================================
+_PUBLIC_MODULES_DEFAULT = _env_bool('DJANGO_DEBUG', True)
+PUBLIC_FORUM_ENABLED = _env_bool('PUBLIC_FORUM_ENABLED', _PUBLIC_MODULES_DEFAULT)
+PUBLIC_NEWS_ENABLED = _env_bool('PUBLIC_NEWS_ENABLED', _PUBLIC_MODULES_DEFAULT)
+PUBLIC_CONSULT_ENABLED = _env_bool('PUBLIC_CONSULT_ENABLED', _PUBLIC_MODULES_DEFAULT)
+
+# ============================================================================
 # AI 识别（第 107 批）
 # ----------------------------------------------------------------------------
 # 启动时用一张**合成的假图**完整跑一遍识别，把冷启动代价从"第一个用户"挪到启动阶段。

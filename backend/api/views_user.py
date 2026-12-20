@@ -55,6 +55,8 @@ from .capabilities import (
     CAP_USER_ADMIN, CONTENT_MODULES, MODULE_LABELS,
     IsUserAdmin, content_modules_of, has_capability, is_full_admin,
 )
+# 第 639 批：论坛关闭时，用户资料页的"帖子/评论"接口也一起关闭（管理员/版主仍可访问）
+from .public_modules import ForumModulePermission
 
 from .serializers import (
     UserProfileSerializer,
@@ -1959,7 +1961,7 @@ class UserCommentsView(APIView):
     （所属帖子的标题与版块）—— 由 `UserCommentSerializer` 提供这几个字段。
     仅返回未删除的评论；按时间倒序。
     """
-    permission_classes = [permissions.IsAuthenticatedOrReadOnly]
+    permission_classes = [ForumModulePermission, permissions.IsAuthenticatedOrReadOnly]  # 第 639 批：跟随论坛模块开关
 
     @extend_schema(
         responses={200: OpenApiTypes.OBJECT, 201: OpenApiTypes.OBJECT, 204: None},
@@ -1993,7 +1995,7 @@ class UserPostsView(APIView):
     GET /api/users/me/posts/
     - 用户只能查看自己发布的帖子
     """
-    permission_classes = [permissions.IsAuthenticated]  # 需要登录才能访问
+    permission_classes = [ForumModulePermission, permissions.IsAuthenticated]  # 第 639 批：跟随论坛模块开关
 
     @extend_schema(
         responses={200: OpenApiTypes.OBJECT, 201: OpenApiTypes.OBJECT, 204: None},

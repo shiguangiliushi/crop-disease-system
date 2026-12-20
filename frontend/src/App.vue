@@ -759,7 +759,22 @@ onUnmounted(() => {
             </template>
             <template v-if="ICP_NUMBER && POLICE_NUMBER"><span class="divider">|</span></template>
             <template v-if="POLICE_NUMBER">
-              <a href="https://beian.mps.gov.cn/" target="_blank" rel="noopener noreferrer">{{ POLICE_NUMBER }}</a>
+              <!-- 第 639 批：公安联网备案号 + 官方标识（来自 beian.mps.gov.cn 官方徽标，不自绘） -->
+              <a
+                href="https://beian.mps.gov.cn/"
+                target="_blank"
+                rel="noopener noreferrer"
+                class="beian-police"
+              >
+                <img
+                  src="@/assets/beian-gongan.png"
+                  alt=""
+                  aria-hidden="true"
+                  width="16"
+                  height="17"
+                />
+                <span>{{ POLICE_NUMBER }}</span>
+              </a>
             </template>
           </div>
         </div>
@@ -1316,9 +1331,24 @@ onUnmounted(() => {
   transition: color var(--dur) var(--ease);
 }
 
-.beian a:hover {
-  color: #fff;
-}
+  .beian a:hover {
+    color: #fff;
+  }
+
+  .beian a.beian-police {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    vertical-align: middle;
+  }
+
+  .beian a.beian-police img {
+    width: 16px;
+    height: 17px;
+    flex: none;
+    display: block;
+    object-fit: contain;
+  }
 
 /* ============ 响应式 ============ */
 /* 断点策略（第 81 批重排，替换掉第 73 批"放不下就折行 / 藏品牌名"的取舍）

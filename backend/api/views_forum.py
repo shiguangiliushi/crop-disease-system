@@ -62,6 +62,8 @@ from .capabilities import (
     IsBroadcastManager, CAP_BROADCAST, MODULE_FORUM, MODULE_REVIEW,
     has_capability, has_content_module, is_full_admin,
 )
+# 第 639 批：公开模块服务端开关（关闭时非管理/非版主访问公开接口 → 404）
+from .public_modules import ForumModulePermission
 
 from .models_forum import ForumBoard, Post, Comment, Like, Favorite  # 导入论坛模型
 from .serializers_forum import (  # 导入论坛序列化器
@@ -110,7 +112,7 @@ class ForumBoardViewSet(viewsets.ModelViewSet):  # 定义论坛版块视图集
     - 支持版块排序、状态管理
     """
     serializer_class = ForumBoardSerializer  # 设置序列化器类
-    permission_classes = [permissions.IsAuthenticatedOrReadOnly]  # 设置权限类
+    permission_classes = [ForumModulePermission, permissions.IsAuthenticatedOrReadOnly]  # 第 639 批：服务端模块闸门
     pagination_class = None  # 不需要分页
 
     def get_queryset(self):  # 定义获取查询集方法
@@ -271,10 +273,10 @@ class PostViewSet(viewsets.ModelViewSet):  # 定义帖子视图集
 
     def get_permissions(self):  # 定义获取权限方法
         if self.action in ['update', 'partial_update']:  # 检查操作类型
-            return [permissions.IsAuthenticated(), IsOwnerOrReadOnly()]  # 返回需要认证和所有者的权限
+            return [ForumModulePermission(), permissions.IsAuthenticated(), IsOwnerOrReadOnly()]  # 返回需要认证和所有者的权限
         elif self.action == 'destroy':  # 删除操作
-            return [permissions.IsAuthenticated(), CanDeletePost()]  # 使用删除权限类
-        return [permission() for permission in self.permission_classes]  # 返回默认权限
+            return [ForumModulePermission(), permissions.IsAuthenticated(), CanDeletePost()]  # 使用删除权限类
+        return [ForumModulePermission()] + [permission() for permission in self.permission_classes]  # 返回默认权限
 
     def get_serializer_class(self):  # 定义获取序列化器类方法
         if self.action == 'retrieve':  # 检查操作类型
@@ -1138,7 +1140,8 @@ class CommentViewSet(viewsets.ModelViewSet):  # 定义评论视图集
             # 界面上每个人评论旁的点赞按钮对非作者全部失效。
             # 点赞只要求登录，不应要求对象所有权。
             self.permission_classes = [permissions.IsAuthenticated]
-        return super().get_permissions()  # 返回父类权限
+        # 第 639 批：每个 action 分支都先过服务端模块闸门（开启时无额外限制）
+        return [ForumModulePermission()] + super().get_permissions()  # 返回父类权限
 
     def get_queryset(self):  # 定义获取查询集方法
         """
@@ -1519,7 +1522,7 @@ class LikeViewSet(viewsets.ModelViewSet):  # 定义点赞视图集
     - 防刷限制和频率控制
     """
     serializer_class = LikeSerializer  # 设置序列化器类
-    permission_classes = [permissions.IsAuthenticated]  # 设置权限类
+    permission_classes = [ForumModulePermission, permissions.IsAuthenticated]  # 第 639 批：服务端模块闸门
 
     def get_queryset(self):  # 定义获取查询集方法
         # 用户只能查看自己的点赞记录

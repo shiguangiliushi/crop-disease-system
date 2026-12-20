@@ -31,6 +31,8 @@ from .serializers import NewsRelatedResponseSerializer, NewsSerializer
 from .views_news_subscription import notify_news_subscribers
 # 第 124 批：能力判定统一收口（新闻维护 = CONTENT，信息编辑员可）
 from .capabilities import MODULE_NEWS, has_content_module
+# 第 639 批：新闻模块服务端开关（关闭时非管理/非内容维护者 → 404；管理员/编辑员仍可管理）
+from .public_modules import NewsModulePermission
 # 第 91 批：图片上传统一校验（大小上限 + 按文件头探测真实格式 + 随机文件名）
 from .image_validation import (
     ALLOWED_FORMATS,
@@ -284,23 +286,23 @@ class NewsViewSet(viewsets.ModelViewSet):
         """
         # 只读动作对所有人开放（含旧版兼容接口 legacy_detail、tags 聚合与第 401 批的 related）
         if self.action in ['list', 'retrieve', 'recent', 'legacy_detail', 'tags', 'related']:
-            return [permissions.AllowAny()]
+            return [NewsModulePermission(), permissions.AllowAny()]
 
         user = self.request.user
         if not user or not user.is_authenticated:
-            return [permissions.IsAdminUser()]
+            return [NewsModulePermission(), permissions.IsAdminUser()]
 
         if self._can_manage_news(user):
-            return [permissions.IsAuthenticated()]
+            return [NewsModulePermission(), permissions.IsAuthenticated()]
 
         if self.action in ['update', 'partial_update', 'destroy']:
             try:
                 if self.get_object().author_id == user.id:
-                    return [permissions.IsAuthenticated()]
+                    return [NewsModulePermission(), permissions.IsAuthenticated()]
             except Exception as e:  # 对象不存在等情况交给视图正常处理
                 logger.warning('新闻权限检查出错: %s', e)
 
-        return [permissions.IsAdminUser()]
+        return [NewsModulePermission(), permissions.IsAdminUser()]
 
     def get_queryset(self):
         """
