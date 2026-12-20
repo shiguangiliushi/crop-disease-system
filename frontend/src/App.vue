@@ -688,10 +688,12 @@ onUnmounted(() => {
           <h3>{{ $t('footer.quickLinks') }}</h3>
           <ul>
             <li><RouterLink to="/">{{ $t('nav.home') }}</RouterLink></li>
-            <li><RouterLink to="/detect">{{ $t('nav.detect') }}</RouterLink></li>
-            <li><RouterLink to="/pests">{{ $t('nav.pests') }}</RouterLink></li>
-            <li><RouterLink to="/history">{{ $t('nav.history') }}</RouterLink></li>
-          </ul>
+<li><RouterLink to="/detect">{{ $t('nav.detect') }}</RouterLink></li>
+<li><RouterLink to="/pests">{{ $t('nav.pests') }}</RouterLink></li>
+<li><RouterLink to="/history">{{ $t('nav.history') }}</RouterLink></li>
+<!-- 第 637 批：手机拍照版入口（/m/ 已上线；带 from 便于 nginx 统计来源） -->
+<li><a href="/m/?from=footer">{{ $t('footer.mobileEntry') }}</a></li>
+</ul>
         </div>
 
         <!-- 农事工具：原来这几项在页脚完全没有入口 -->

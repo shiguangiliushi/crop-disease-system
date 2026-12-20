@@ -32,20 +32,34 @@
         </div>
       </div>
 
+      <!-- 第 637 批：田间四指标 —— 识别 / 待同步 / 我的反馈 / 未读通知；不再显示没有入口的发帖数、积分 -->
       <div v-if="auth.isAuthenticated" class="card stats-card">
         <div class="stat">
           <strong>{{ stats.detections }}</strong>
           <span>{{ t('mine.detections') }}</span>
         </div>
         <div class="stat">
-          <strong>{{ stats.posts }}</strong>
-          <span>{{ t('mine.posts') }}</span>
+          <strong>{{ stats.pendingSync }}</strong>
+          <span>{{ t('mine.pendingSync') }}</span>
         </div>
         <div class="stat">
-          <strong>{{ stats.points }}</strong>
-          <span>{{ t('mine.points') }}</span>
+          <strong>{{ stats.feedback }}</strong>
+          <span>{{ t('mine.myFeedback') }}</span>
+        </div>
+        <div class="stat">
+          <strong>{{ unread }}</strong>
+          <span>{{ t('mine.unread') }}</span>
         </div>
       </div>
+      <RouterLink
+        v-if="auth.isAuthenticated && !auth.isGuest && stats.replied > 0"
+        to="/feedback/mine"
+        class="reply-hint"
+      >
+        <i class="bi bi-chat-left-text"></i>
+        <span>{{ t('mine.repliesHint', { count: stats.replied }) }}</span>
+        <em>{{ t('mine.viewReplies') }} ›</em>
+      </RouterLink>
 
       <van-cell-group inset class="cells">
         <van-cell
@@ -150,13 +164,18 @@
 /**
  * 「我的」页（移动端）
  * ----------------------------------------------------------------------------
- * 统计数字（识别次数 / 发帖 / 积分）都是**尽力而为**：任何一个接口挂了都只回落 0，
+ * 统计数字（识别次数 / 待同步照片 / 我的反馈 / 未读通知）都是**尽力而为**：任何一个接口挂了都只回落 0，
  * 不让整页打不开 —— 这些只是"看一眼"的信息，不该阻塞用户退出登录或换语言。
+ *
+ * 第 637 批：发帖数 / 积分在论坛关闭期没有任何移动端入口（FEATURE_FORUM=false），
+ * 显示它们只会让用户看到 0 却不知道去哪用；换成当前真能办事的四项。
  */
-import { computed, onMounted, ref, watch } from 'vue';
-import { useRouter } from 'vue-router';
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { RouterLink, useRouter } from 'vue-router';
 import { showConfirmDialog, showFailToast, showSuccessToast } from 'vant';
-import { fetchDetectionCount, fetchMyPoints, fetchUserStats } from '@/api/user';
+import { fetchDetectionCount } from '@/api/user';
+import { fetchMyFeedback } from '@/api/feedback';
+import { getOfflineQueue } from '@/utils/offlineStorage';
 import { toAbsoluteMediaUrl, formatApiError } from '@/api/http';
 import { deleteMyAccount } from '@/api/account';  // 第 95 批：自助注销
 import { useAuthStore } from '@/stores/auth';
@@ -168,10 +187,9 @@ const router = useRouter();
 const auth = useAuthStore();
 const unread = ref(0);  // 第 261 批：未读通知数
 import { fetchUnreadCount } from '@/api/notify';
-onMounted(async () => { unread.value = await fetchUnreadCount(); });
 const { t, locale, setLocale, locales } = useI18n();
 
-const stats = ref({ detections: 0, posts: 0, points: 0 });
+const stats = ref({ detections: 0, pendingSync: 0, feedback: 0, replied: 0 });
 const showLanguageSheet = ref(false);
 const showAbout = ref(false);
 
@@ -186,16 +204,28 @@ const languageActions = computed(() =>
 
 const loadStats = async () => {
   if (!auth.isAuthenticated || !auth.userId) {
-    stats.value = { detections: 0, posts: 0, points: 0 };
+    stats.value = { detections: 0, pendingSync: 0, feedback: 0, replied: 0 };
     return;
   }
-  const [detections, userStats, points] = await Promise.all([
+  // 任何一项失败只回落 0，不影响其它数字与整页
+  const [detRes, queueRes, feedbackRes] = await Promise.allSettled([
     fetchDetectionCount(),
-    fetchUserStats(auth.userId),
-    fetchMyPoints(),
+    getOfflineQueue().count(),
+    fetchMyFeedback({ pageSize: 100 }),
   ]);
-  stats.value = { detections, posts: userStats.postCount, points: points.points };
+  const items = feedbackRes.status === 'fulfilled' ? (feedbackRes.value.items || []) : [];
+  stats.value = {
+    detections: detRes.status === 'fulfilled' ? detRes.value : 0,
+    // 待同步 = 还没传上去的（pending）+ 多次失败留在队列里的（failed，仍可手动重试）
+    pendingSync: queueRes.status === 'fulfilled'
+      ? Number(queueRes.value.pending || 0) + Number(queueRes.value.failed || 0) : 0,
+    feedback: feedbackRes.status === 'fulfilled' ? Number(feedbackRes.value.count || items.length) : 0,
+    replied: items.filter((item) => item.admin_reply).length,
+  };
 };
+
+const refreshUnread = async () => { unread.value = await fetchUnreadCount(); };
+const handleQueueChanged = () => { loadStats(); };
 
 const onSelectLanguage = (action) => {
   setLocale(action.value);
@@ -259,9 +289,15 @@ const onDeleteDialogClose = async (action) => {
   }
 };
 
-onMounted(loadStats);
+onMounted(async () => {
+  await Promise.all([loadStats(), refreshUnread()]);
+  window.addEventListener('offline-queue-changed', handleQueueChanged);
+});
+onBeforeUnmount(() => {
+  window.removeEventListener('offline-queue-changed', handleQueueChanged);
+});
 // 登录/退出后刷新统计（同一个页面内切换账号不会重新 mount）
-watch(() => auth.userId, loadStats);
+watch(() => auth.userId, () => { loadStats(); refreshUnread(); });
 </script>
 
 <style scoped>
@@ -314,8 +350,9 @@ watch(() => auth.userId, loadStats);
 }
 
 .stats-card {
-  display: flex;
-  justify-content: space-around;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px 4px;
   text-align: center;
 }
 
@@ -334,6 +371,24 @@ watch(() => auth.userId, loadStats);
   font-size: 0.8rem;
   color: #6f806f;
 }
+
+/* 第 637 批：有管理员回复时的提示（指向我的反馈） */
+.reply-hint {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: -4px 16px 14px;
+  padding: 9px 11px;
+  border-radius: 10px;
+  background: #eef8f1;
+  color: #23613e;
+  font-size: 0.8rem;
+  line-height: 1.45;
+  text-decoration: none;
+}
+
+.reply-hint span { flex: 1; }
+.reply-hint em { font-style: normal; color: var(--brand); white-space: nowrap; }
 
 .cells {
   margin-bottom: 18px;

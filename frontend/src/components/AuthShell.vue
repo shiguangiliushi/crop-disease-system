@@ -91,6 +91,11 @@ const currentYear = new Date().getFullYear();
 
       <div class="auth-topbar-actions">
         <span class="auth-top-hint"><slot name="topbar-actions" /></span>
+        <!-- 第 637 批：登录/注册页也把"手机拍照识别"摆出来（/m/ 已上线但此前全站无入口） -->
+        <a href="/m/?from=login" class="auth-ghost-link auth-mobile-link">
+          <i class="fas fa-mobile-screen-button"></i>
+          <span>{{ t('auth.mobileEntry') }}</span>
+        </a>
         <LanguageSwitcher />
         <RouterLink to="/" class="auth-ghost-link">
           <i class="fas fa-house"></i>

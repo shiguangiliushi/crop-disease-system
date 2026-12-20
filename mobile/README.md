@@ -138,3 +138,17 @@ npm run verify:mobile   # 401 自愈 / keep-alive / 忘记密码 / 离线队列
 > ⚠️ 401 拦截器**不能只删 localStorage**：`isAuthenticated` 是 `computed(() => Boolean(token.value))`，
 > 读的是内存里的 ref，而 ref 只在 store 创建时初始化一次 —— 只清存储的话路由守卫仍认为已登录，
 > 会把 `/login` 又弹回 `/detect`。必须调 `useAuthStore().clearAuth()`。
+
+## 九、入口与到达率（第 637 批）
+
+- 生产地址：**`/m/`**（nginx `location /m/` → `mobile/dist`；桌面 `/` 与 `/m/` 同域）。
+- **入口**（第 637 批补，之前全站没有任何 `/m/` 链接）：
+  - 桌面首页 CTA → `/m/?from=home_cta`；
+  - 全局 Footer → `/m/?from=footer`；
+  - 登录/注册/找回密码页 → `/m/?from=login`。
+- **看到达**：`grep 'GET /m/' nginx access.log`（可按 `from=` 分来源）；登录态看 `DeviceToken.device='mobile'`。
+  注意游客不建 token，只能从 nginx 侧看；不要只看登录 token 判断没人用。
+- 第 637 批结果页/我的/通知改动：结论按置信度给指引、低置信度补拍快捷入口（`/detect?shot=near|back|whole`）、
+  底部固定 `[再拍一张][问助手][复制求助][纠错]`、助手快捷问题、「我的」四指标（识别次数/待同步照片/我的反馈/未读通知）、
+  反馈回复通知落到 `/feedback/mine`。
+- **`mobile-uni/` 暂停维护**（未部署）：移动端以本目录 H5 为准；详见 `../mobile-uni/README.md`。

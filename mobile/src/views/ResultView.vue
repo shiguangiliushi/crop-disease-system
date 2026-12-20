@@ -46,17 +46,49 @@
           track-color="#e6ece6"
         />
 
+        <!-- 第 637 批：结论要能落到动作 —— 按置信度给不同指引；低置信度直接给补拍入口 -->
+        <div v-if="!isHealthy" class="confidence-guide" :class="`is-${confidenceLevel}`">
+          <van-icon name="info-o" />
+          <span>{{ guideText }}</span>
+        </div>
+        <div v-if="!isHealthy && confidenceLevel === 'low'" class="reshoot-actions">
+          <span class="reshoot-label">{{ t('result.guideReshoot') }}</span>
+          <div class="reshoot-btns">
+            <van-button size="small" round plain type="primary" @click="reshoot('near')">{{ t('result.reshootNear') }}</van-button>
+            <van-button size="small" round plain type="primary" @click="reshoot('back')">{{ t('result.reshootBack') }}</van-button>
+            <van-button size="small" round plain type="primary" @click="reshoot('whole')">{{ t('result.reshootWhole') }}</van-button>
+            <van-button size="small" round plain type="danger" @click="onInaccurate">{{ t('result.wrongGuess') }}</van-button>
+          </div>
+        </div>
+
         <p v-if="result.historyId" class="muted saved-tip">✓ {{ t('result.saved') }}</p>
+      </div>
+
+      <!-- 第 637 批：先给"现在怎么处理"，症状放后面；长文本默认收起，避免划很久才看到操作 -->
+      <div class="card treatment-card">
+        <p class="card-title">{{ t('result.nextStep') }}</p>
+        <p class="pre-wrap">{{ showFullPrevention ? preventionText : previewText(preventionText) }}</p>
+        <button
+          v-if="isLongText(preventionText)"
+          type="button"
+          class="text-toggle"
+          @click="showFullPrevention = !showFullPrevention"
+        >
+          {{ showFullPrevention ? t('result.collapse') : t('result.expand') }}
+        </button>
       </div>
 
       <div class="card">
         <p class="card-title">{{ t('result.symptoms') }}</p>
-        <p class="pre-wrap">{{ symptoms || t('result.noSymptoms') }}</p>
-      </div>
-
-      <div class="card">
-        <p class="card-title">{{ t('result.prevention') }}</p>
-        <p class="pre-wrap">{{ prevention || t('result.noPrevention') }}</p>
+        <p class="pre-wrap">{{ showFullSymptoms ? symptomsText : previewText(symptomsText) }}</p>
+        <button
+          v-if="isLongText(symptomsText)"
+          type="button"
+          class="text-toggle"
+          @click="showFullSymptoms = !showFullSymptoms"
+        >
+          {{ showFullSymptoms ? t('result.collapse') : t('result.expand') }}
+        </button>
       </div>
 
       <!--
@@ -227,6 +259,21 @@
             <van-switch v-model="allowLlm" size="20px" />
           </div>
 
+          <!-- 第 637 批：田间少打字 —— 点一下直接发送；仍带 pest_identifier、隐私开关与来源 -->
+          <div class="ask-quick">
+            <span class="ask-quick-title">{{ t('assistantAsk.quickTitle') }}</span>
+            <div class="ask-quick-list">
+              <button
+                v-for="item in quickQuestions"
+                :key="item"
+                type="button"
+                class="ask-quick-btn"
+                :disabled="askLoading"
+                @click="askQuick(item)"
+              >{{ item }}</button>
+            </div>
+          </div>
+
           <div class="ask-sheet-input">
             <van-field
               v-model="askDraft"
@@ -236,7 +283,7 @@
               maxlength="200"
               show-word-limit
               :placeholder="t('assistantAsk.placeholder')"
-              @keyup.enter.stop="submitAsk"
+              @keyup.enter.stop="submitAsk()"
             />
             <van-button
               size="small"
@@ -244,20 +291,37 @@
               round
               :loading="askLoading"
               :disabled="!askDraft.trim()"
-              @click="submitAsk"
+              @click="submitAsk()"
             >{{ t('assistantAsk.send') }}</van-button>
           </div>
         </div>
       </van-popup>
 
       <div class="result-actions">
-        <van-button block round type="primary" size="large" @click="router.replace('/detect')">
-          {{ t('result.retry') }}
-        </van-button>
         <van-button block round plain size="large" @click="router.push('/history')">
           {{ t('result.goHistory') }}
         </van-button>
       </div>
+    </div>
+
+    <!-- 第 637 批：田间单手高频动作固定在底部（结果页不显示 TabBar；safe-area 已垫） -->
+    <div v-if="result && !loading" class="sticky-actions" role="group" :aria-label="t('result.actionsLabel')">
+      <button type="button" class="sticky-btn sticky-btn--primary" @click="router.replace('/detect')">
+        <van-icon name="photograph" />
+        <span>{{ t('result.retry') }}</span>
+      </button>
+      <button type="button" class="sticky-btn" @click="openAsk">
+        <van-icon name="chat-o" />
+        <span>{{ t('assistantAsk.openShort') }}</span>
+      </button>
+      <button type="button" class="sticky-btn" :disabled="askingHelp" @click="askForHelp">
+        <van-icon name="records-o" />
+        <span>{{ t('askHelp.copyShort') }}</span>
+      </button>
+      <button type="button" class="sticky-btn" @click="onInaccurate">
+        <van-icon name="warning-o" />
+        <span>{{ t('result.feedbackShort') }}</span>
+      </button>
     </div>
   </div>
 </template>
@@ -344,6 +408,19 @@ function openAsk() {
   }
 }
 
+/** 第 637 批：快捷问题 —— 田间少打字；点一下填好并发送（仍走同一套隐私开关/来源/降级） */
+const quickQuestions = computed(() => [
+  t('assistantAsk.quickPrevent'),
+  t('assistantAsk.quickMedicine'),
+  t('assistantAsk.quickInterval'),
+  t('assistantAsk.quickSpread'),
+  t('assistantAsk.quickReshoot'),
+]);
+const askQuick = (text) => {
+  askDraft.value = text;
+  submitAsk();
+};
+
 // 移动端的病害详情路由是 /pests/:keyword（用名称搜），不是 /pests/:id
 const openRelated = (item) => {
   if (!item?.name) return;
@@ -351,8 +428,9 @@ const openRelated = (item) => {
   router.push(`/pests/${encodeURIComponent(item.name)}`);
 };
 
-async function submitAsk() {
-  const question = askDraft.value.trim();
+async function submitAsk(override) {
+  // 模板里坚持 `@click="submitAsk()"`（不要裸 submitAsk，否则会把 MouseEvent/KeyboardEvent 当 override）
+  const question = (typeof override === 'string' ? override : askDraft.value).trim();
   if (!question || askLoading.value) return;
   askedQuestion.value = question;
   askAnswer.value = '';
@@ -399,6 +477,22 @@ const symptoms = computed(() => pick(disease.value.symptoms, disease.value.sympt
 const prevention = computed(() => pick(disease.value.prevention, disease.value.preventionEn));
 
 const displayImage = computed(() => result.value?.annotatedImage || result.value?.originalImage || '');
+
+/* ── 第 637 批：结果页三层（结论 → 处理 → 下一步）────────────────────── */
+const PREVIEW_CHARS = 150;
+const preventionText = computed(() => prevention.value || t('result.noPrevention'));
+const symptomsText = computed(() => symptoms.value || t('result.noSymptoms'));
+const isLongText = (text) => String(text || '').length > PREVIEW_CHARS;
+const previewText = (text) => (isLongText(text)
+  ? `${String(text).slice(0, PREVIEW_CHARS).trim()}…`
+  : String(text || ''));
+const showFullPrevention = ref(false);
+const showFullSymptoms = ref(false);
+
+/** 低置信度补拍：带着提示进入识别页（不改变模型，只是把"该拍哪里"说清楚） */
+const reshoot = (kind) => {
+  router.push({ path: '/detect', query: { shot: kind } });
+};
 
 /**
  * 一键求助（第 176 批）
@@ -543,6 +637,18 @@ const confidenceColor = computed(() => {
   if (confidencePercent.value >= 40) return '#f0a020';
   return '#d9534f';
 });
+
+/** 第 637 批：置信度不只是数字 —— 高/中/低各给一句"下一步"，阈值与标签 70/40 同口径 */
+const confidenceLevel = computed(() => {
+  if (confidencePercent.value >= 70) return 'high';
+  if (confidencePercent.value >= 40) return 'medium';
+  return 'low';
+});
+const guideText = computed(() => ({
+  high: t('result.guideHigh'),
+  medium: t('result.guideMedium'),
+  low: t('result.guideLow'),
+})[confidenceLevel.value]);
 
 const previewImage = () => {
   if (displayImage.value) showImagePreview([displayImage.value]);
@@ -894,4 +1000,129 @@ onMounted(async () => {
   flex-direction: column;
   gap: 10px;
 }
+
+/* ── 第 637 批：结论 → 处理 → 下一步（置信度指引 / 补拍 / sticky 操作条 / 快捷提问） ── */
+.confidence-guide {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin-top: 10px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  font-size: 0.82rem;
+  line-height: 1.55;
+  background: #f4f8f5;
+  color: #3c5748;
+}
+
+.confidence-guide .van-icon {
+  margin-top: 2px;
+  flex: none;
+}
+
+.confidence-guide.is-high { background: #eef8f1; color: #23613e; }
+.confidence-guide.is-medium { background: #fff8ea; color: #8a5a12; }
+.confidence-guide.is-low { background: #fff1ef; color: #9c3a32; }
+
+.reshoot-actions { margin-top: 8px; }
+
+.reshoot-label {
+  display: block;
+  margin-bottom: 6px;
+  font-size: 0.78rem;
+  color: #8a6a3a;
+}
+
+.reshoot-btns {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.treatment-card {
+  background: linear-gradient(180deg, #f4fbf6 0%, #fff 100%);
+  border-left: 3px solid var(--brand, #2e7d32);
+}
+
+.text-toggle {
+  margin-top: 6px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--brand, #2e7d32);
+  font-size: 0.8rem;
+}
+
+.ask-quick { margin: 4px 0 10px; }
+
+.ask-quick-title {
+  display: block;
+  margin-bottom: 6px;
+  font-size: 12px;
+  color: #7b8a82;
+}
+
+.ask-quick-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.ask-quick-btn {
+  padding: 6px 10px;
+  border: 1px solid #cfe4d7;
+  border-radius: 999px;
+  background: #f4faf6;
+  color: #245a3d;
+  font-size: 12px;
+  line-height: 1.2;
+}
+
+.ask-quick-btn:disabled { opacity: 0.55; }
+
+.result-page .page-pad {
+  padding-bottom: calc(92px + env(safe-area-inset-bottom, 0px));
+}
+
+.sticky-actions {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px calc(8px + env(safe-area-inset-bottom, 0px));
+  background: rgba(255, 255, 255, 0.97);
+  border-top: 1px solid #e3ece6;
+  box-shadow: 0 -4px 16px rgba(20, 50, 35, 0.08);
+}
+
+.sticky-btn {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  padding: 7px 2px;
+  border: 1px solid #d9e8de;
+  border-radius: 10px;
+  background: #fff;
+  color: #2c4b3b;
+  font-size: 0.72rem;
+  line-height: 1.2;
+}
+
+.sticky-btn .van-icon { font-size: 17px; }
+
+.sticky-btn--primary {
+  background: var(--brand, #2e7d32);
+  border-color: var(--brand, #2e7d32);
+  color: #fff;
+}
+
+.sticky-btn:disabled { opacity: 0.6; }
 </style>

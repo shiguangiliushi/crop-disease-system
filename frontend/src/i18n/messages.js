@@ -539,6 +539,8 @@ export const zhCN = {
     intro: '基于人工智能的农作物病虫害识别与防治建议平台，帮助农户及时发现并解决作物病害问题。',
     farmTools: '农事工具',
     quickLinks: '快速导航',
+    // 第 637 批：移动 H5 入口（生产 /m/ 已上线但此前全站没有入口）
+    mobileEntry: '手机拍照识别',
     contact: '联系我们',
     resources: '相关资源',
     userAgreement: '用户协议',
@@ -561,6 +563,10 @@ export const zhCN = {
     heroPoint1: '1–3 秒出结果',
     heroPoint2: '38 类病害词条',
     heroPoint3: '结果仅供参考',
+    // 第 637 批：首页手机端入口（田间拍照识别 → /m/）
+    mobileEntryTitle: '在田里，用手机拍一张就够了',
+    mobileEntryDesc: '打开手机版：拍照优先、弱网可先拍后传、结果先给处理建议，还能一键问助手或复制求助。',
+    mobileEntryCta: '打开手机版',
     coreFeatures: '核心功能',
     coreFeaturesDesc: '全方位解决您的作物健康管理需求',
     hotCrops: '热门作物',
@@ -758,6 +764,7 @@ export const zhCN = {
     eyebrowDefault: '欢迎使用',
     loginTitleDefault: '欢迎回来',
     backToSite: '返回首页',
+    mobileEntry: '手机拍照识别',
     // 左侧那一栏：原来是「客服坐席专用入口 / 工单全流程 / 服务数据看板 / 内部支持 15977807530」——
     // 那是给坐席看的，而打开这一屏的人是农户。现在按"农户想知道什么"重写。
     asideBadge: 'AI 病害识别 · 免费使用',
@@ -4513,6 +4520,8 @@ export const en = {
     intro: 'An AI platform for crop pest and disease diagnosis and treatment advice, helping farmers spot and solve crop problems early.',
     farmTools: 'Farm tools',
     quickLinks: 'Quick Links',
+    // Batch 637: mobile H5 entry (the live /m/ build had no entry anywhere)
+    mobileEntry: 'Phone camera version',
     contact: 'Contact Us',
     resources: 'Resources',
     userAgreement: 'Terms of Service',
@@ -4535,6 +4544,10 @@ export const en = {
     heroPoint1: 'Results in 1–3 seconds',
     heroPoint2: '38 disease entries',
     heroPoint3: 'Reference only',
+    // Batch 637: home-page entry to the mobile H5 (/m/)
+    mobileEntryTitle: 'In the field, one phone photo is enough',
+    mobileEntryDesc: 'Open the phone version: camera-first, shoot now and upload when the signal returns, treatment advice first, one-tap assistant or copy a help request.',
+    mobileEntryCta: 'Open phone version',
     coreFeatures: 'Core Features',
     coreFeaturesDesc: 'Everything you need to keep your crops healthy',
     hotCrops: 'Popular Crops',
@@ -4719,6 +4732,7 @@ export const en = {
     eyebrowDefault: 'Welcome',
     loginTitleDefault: 'Welcome back',
     backToSite: 'Back to home',
+    mobileEntry: 'Phone camera version',
     asideBadge: 'AI disease detection · Free to use',
     asideTitle: 'Something wrong with your leaves? Take a photo.',
   asideDesc: 'Upload a leaf photo and get the disease name, confidence and a treatment plan in seconds — plus a wiki of 38 common crop diseases and prevention tips.',

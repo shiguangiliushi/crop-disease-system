@@ -22,6 +22,12 @@
       <!-- 第 439 批：游客试用条（登录用户不显示） -->
       <GuestTrialBar kind="detect" />
 
+      <!-- 第 637 批：低置信度结果页「补拍近景/叶背/整株」跳过来时，把拍摄要点放在入口上方 -->
+      <div v-if="shotHint" class="shot-hint">
+        <i class="bi bi-info-circle"></i>
+        <span>{{ shotHint }}</span>
+      </div>
+
       <!-- 未选图：两个大入口（拍照是主路径，做成整块可点，田里戴手套也点得中） -->
       <div v-if="!previewUrl" class="card">
         <button type="button" class="entry entry--primary" @click="openCamera">
@@ -124,7 +130,7 @@
  *   · 识别完成后把结果交给 detect store 再跳结果页（见 stores/detect.js 的说明）。
  */
 import { computed, onBeforeUnmount, ref } from 'vue';
-import { useRouter } from 'vue-router';
+import { useRoute, useRouter } from 'vue-router';
 import { showDialog, showFailToast, showToast } from 'vant';
 import CameraCapture from '@/components/CameraCapture.vue';
 import { detectDisease } from '@/api/detection';
@@ -141,6 +147,7 @@ import GuestTrialBar from '@/components/GuestTrialBar.vue';
 import { useI18n } from '@/i18n';
 
 const router = useRouter();
+const route = useRoute();
 const detectStore = useDetectStore();
 const authStore = useAuthStore();
 const { t, locale, setLocale } = useI18n();
@@ -161,6 +168,15 @@ const progressDetail = ref('');
 let progressTimer = null;
 
 const tips = computed(() => [t('detect.tip1'), t('detect.tip2'), t('detect.tip3')]);
+
+/** 第 637 批：结果页低置信度补拍跳转（`?shot=near|back|whole`）→ 明确告诉农户这次该怎么拍 */
+const shotHint = computed(() => {
+  const shot = String(route.query.shot || '');
+  if (shot === 'near') return t('detect.shotNear');
+  if (shot === 'back') return t('detect.shotBack');
+  if (shot === 'whole') return t('detect.shotWhole');
+  return '';
+});
 
 const toggleLocale = () => setLocale(locale.value === 'en' ? 'zh-CN' : 'en');
 
@@ -348,6 +364,24 @@ onBeforeUnmount(stopProgressTimer);
 <style scoped>
 .detect-page {
   min-height: 100vh;
+}
+
+.shot-hint {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin-bottom: 10px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: #eef8f1;
+  color: #23613e;
+  font-size: 0.84rem;
+  line-height: 1.55;
+}
+
+.shot-hint i {
+  margin-top: 2px;
+  flex: none;
 }
 
 .entry {

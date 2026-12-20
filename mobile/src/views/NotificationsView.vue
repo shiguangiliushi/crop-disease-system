@@ -16,7 +16,7 @@
           :key="item.id"
           :title="titleOf(item)"
           :label="labelOf(item)"
-          is-link
+          :is-link="Boolean(notificationTarget(item))"
           @click="openItem(item)"
         >
           <template #icon>
@@ -34,6 +34,7 @@
 import { computed, onMounted, ref } from 'vue';
 import { useRouter } from 'vue-router';
 import { fetchNotifications, fetchUnreadCount, markAllRead } from '@/api/notify';
+import { notificationTarget } from '@/utils/notificationTarget';
 import { useI18n } from '@/i18n';
 
 const router = useRouter();
@@ -52,7 +53,9 @@ const labelOf = (item) => {
 };
 
 function openItem(item) {
-  if (item.url) router.push(item.url).catch(() => {});
+  // 第 637 批：反馈回复按 type 映射到「我的反馈」（后端 url=/feedback 是桌面路由；移动端 /feedback 是提交表单）
+  const target = notificationTarget(item);
+  if (target) router.push(target).catch(() => {});
 }
 
 async function load() {

@@ -484,6 +484,18 @@ const popularCrops = computed(() => {
       </div>
     </section>
 
+    <!-- 第 637 批：手机版入口 —— 生产 /m/ 已上线但此前没有任何入口；带 from 便于 nginx 统计来源 -->
+    <section class="mobile-entry">
+      <a class="mobile-entry-card" href="/m/?from=home_cta">
+        <span class="mobile-entry-icon"><i class="fas fa-mobile-screen-button"></i></span>
+        <span class="mobile-entry-text">
+          <strong>{{ t('home.mobileEntryTitle') }}</strong>
+          <span>{{ t('home.mobileEntryDesc') }}</span>
+        </span>
+        <span class="mobile-entry-btn">{{ t('home.mobileEntryCta') }} <i class="bi bi-arrow-right"></i></span>
+      </a>
+    </section>
+
     <!-- 核心功能 -->
     <section class="section features">
       <header class="section-head">
@@ -949,6 +961,85 @@ const popularCrops = computed(() => {
   padding: 46px 0;
 }
 
+/* 第 637 批：首页手机版入口（桌面横向卡片，窄屏换行） */
+.mobile-entry {
+  margin: 18px 0 0;
+}
+
+.mobile-entry-card {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 16px 20px;
+  border: 1px solid #bfe3cb;
+  border-radius: 16px;
+  background: linear-gradient(135deg, #e8f7ee 0%, #d5f0df 100%);
+  color: #17432f;
+  text-decoration: none;
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+
+.mobile-entry-card:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 8px 24px rgba(31, 122, 87, 0.12);
+  color: #17432f;
+}
+
+.mobile-entry-icon {
+  width: 42px;
+  height: 42px;
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 12px;
+  background: #1f7a57;
+  color: #fff;
+  font-size: 1.2rem;
+}
+
+.mobile-entry-text {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  flex: 1;
+}
+
+.mobile-entry-text strong { font-size: 1rem; }
+
+.mobile-entry-text span {
+  font-size: 0.84rem;
+  line-height: 1.5;
+  color: #4c6a5b;
+}
+
+.mobile-entry-btn {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 9px 16px;
+  border-radius: 999px;
+  background: #1f7a57;
+  color: #fff;
+  font-size: 0.85rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+@media (max-width: 640px) {
+  .mobile-entry-card {
+    flex-wrap: wrap;
+    padding: 14px;
+  }
+
+  .mobile-entry-btn {
+    width: 100%;
+    justify-content: center;
+  }
+}
+
 .section-head {
   margin-bottom: 32px;
   text-align: center;
@@ -1343,4 +1434,3 @@ const popularCrops = computed(() => {
   font-variant-numeric: tabular-nums;
 }
 </style>
-
