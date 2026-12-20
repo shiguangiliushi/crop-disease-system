@@ -310,6 +310,9 @@ def get_audit_summary(days: int = 7, action: str | None = None,
         'by_actor': by_actor,
         'recent': recent,
         'detail_included': bool(include_detail),
+        'note': '只使用 total / by_action / by_actor / recent 里出现的数字；'
+                '不要写"其余 N 条 / 另外 N 条 / 最近一条，其余 N 条"这类由总数减出来的数量'
+                '（会触发数字校验降级）；要列就逐条列 recent。',
         'source': 'AdminAuditLog（与「操作日志」页同一张表）',
     }
     evidence = [{
