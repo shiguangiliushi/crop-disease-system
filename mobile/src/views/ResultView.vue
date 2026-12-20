@@ -304,25 +304,31 @@
       </div>
     </div>
 
-    <!-- 第 637 批：田间单手高频动作固定在底部（结果页不显示 TabBar；safe-area 已垫） -->
-    <div v-if="result && !loading" class="sticky-actions" role="group" :aria-label="t('result.actionsLabel')">
-      <button type="button" class="sticky-btn sticky-btn--primary" @click="router.replace('/detect')">
-        <van-icon name="photograph" />
-        <span>{{ t('result.retry') }}</span>
-      </button>
-      <button type="button" class="sticky-btn" @click="openAsk">
-        <van-icon name="chat-o" />
-        <span>{{ t('assistantAsk.openShort') }}</span>
-      </button>
-      <button type="button" class="sticky-btn" :disabled="askingHelp" @click="askForHelp">
-        <van-icon name="records-o" />
-        <span>{{ t('askHelp.copyShort') }}</span>
-      </button>
-      <button type="button" class="sticky-btn" @click="onInaccurate">
-        <van-icon name="warning-o" />
-        <span>{{ t('result.feedbackShort') }}</span>
-      </button>
-    </div>
+    <!--
+      第 637 批：田间单手高频动作固定在底部（结果页不显示 TabBar；safe-area 已垫）。
+      必须 Teleport 到 body：页面切换给 `.page` 留了 transform（matrix），fixed 会相对它定位，
+      不 Teleport 的话操作条会掉到文档最底部、首屏根本看不见（上线首轮实测踩到）。
+    -->
+    <Teleport to="body">
+      <div v-if="result && !loading" class="sticky-actions" role="group" :aria-label="t('result.actionsLabel')">
+        <button type="button" class="sticky-btn sticky-btn--primary" @click="router.replace('/detect')">
+          <van-icon name="photograph" />
+          <span>{{ t('result.retry') }}</span>
+        </button>
+        <button type="button" class="sticky-btn" @click="openAsk">
+          <van-icon name="chat-o" />
+          <span>{{ t('assistantAsk.openShort') }}</span>
+        </button>
+        <button type="button" class="sticky-btn" :disabled="askingHelp" @click="askForHelp">
+          <van-icon name="records-o" />
+          <span>{{ t('askHelp.copyShort') }}</span>
+        </button>
+        <button type="button" class="sticky-btn" @click="onInaccurate">
+          <van-icon name="warning-o" />
+          <span>{{ t('result.feedbackShort') }}</span>
+        </button>
+      </div>
+    </Teleport>
   </div>
 </template>
 
