@@ -376,17 +376,17 @@ const router = createRouter({
       }
     },
 
-    // 新闻相关路由
-    {
-      path: '/news',
-      name: 'news',
-      component: NewsView,
-      meta: {
-        requiresAuth: true,
-        title: '行业动态',
-        breadcrumb: ['新闻']
-      }
-    },
+// 新闻相关路由
+{
+  path: '/news',
+  name: 'news',
+  component: NewsView,
+  meta: {
+    // 第 640 批：农技资讯改为公开可读（自有内容、无外部转载；API 同步开放）
+    title: '农技资讯',
+    breadcrumb: ['农技资讯']
+  }
+},
     {
       // 第 121 批：这两条是**历史深链**（"打开行业动态页并把新增/编辑弹窗打开"）。
       // 它们以前直接渲染 `NewsView` —— 也就是**农户端外观**的页面 + 一个弹窗，
@@ -397,33 +397,33 @@ const router = createRouter({
       path: '/news/create',
       name: 'news-create',
       redirect: () => ({ name: 'news-management', query: { action: 'create' } }),
-      meta: {
-        requiresAuth: true,
-        requiresAdmin: true,
-        title: '添加新闻'
-      }
-    },
+  meta: {
+    requiresAuth: true,
+    requiresAdmin: true,
+    title: '添加资讯'
+  }
+},
     {
       path: '/news/:id/edit',
       name: 'news-edit',
       redirect: (to) => ({ name: 'news-management', query: { action: 'edit', id: to.params.id } }),
-      meta: {
-        requiresAuth: true,
-        requiresAdmin: true,
-        title: '编辑新闻'
-      }
-    },
+  meta: {
+    requiresAuth: true,
+    requiresAdmin: true,
+    title: '编辑资讯'
+  }
+},
     {
       path: '/news/:id',
       name: 'news-detail',
-      component: NewsDetailView,
-      props: true,
-      meta: {
-        requiresAuth: true,
-        title: '新闻详情',
-        breadcrumb: ['新闻', '详情']
-      }
-    },
+  component: NewsDetailView,
+  props: true,
+  meta: {
+    // 第 640 批：资讯详情公开可读
+    title: '资讯详情',
+    breadcrumb: ['农技资讯', '详情']
+  }
+},
 
     // 论坛相关路由
     {

@@ -134,7 +134,8 @@ const filterFaqItems = (group) => {
     const why = keepOnlyWhyClosed('打不开');
     return why.length ? why : items;
   }
-  if (group?.key === 'news' && !FEATURE_NEWS) {
+  // 第 640 批：FAQ 分组 key 随文案改为 info（原 news）；功能关闭时仍只保留"反馈/为什么看不到"
+  if (group?.key === 'info' && !FEATURE_NEWS) {
     // 资讯分组里混着"反馈"问答（仍然有效），只剔除资讯相关条目、保留"为什么看不到"
     return items.filter((item) => {
       const q = item?.q || '';

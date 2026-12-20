@@ -6,8 +6,10 @@
         <!-- 第 33 批：原来这里是 `el-icon-news` —— Element Plus 2 已经没有图标字体了，
              这类类名不会渲染出任何字形（实测 ::before content 为 none、宽度 0），
              下面这些图标统一换成 Font Awesome。 -->
-        <h1><i class="fas fa-newspaper"></i> {{ t('news.title') }}</h1>
-        <p class="header-desc">{{ t('news.subtitle') }}</p>
+    <h1><i class="fas fa-newspaper"></i> {{ t('news.title') }}</h1>
+    <p class="header-desc">{{ t('news.subtitle') }}</p>
+    <!-- 第 640 批：栏目定位为自有农技内容，不转载外部新闻；把口径直接写在页头 -->
+    <p class="own-content-note"><i class="fas fa-leaf"></i> {{ t('news.ownContentNote') }}</p>
       </div>
       <div class="header-actions" v-if="isAdmin">
         <el-button
@@ -1034,19 +1036,23 @@ const rules = {
   ]
 };
 
-// 新闻分类（标签走 i18n，第 63 批；value 保持后端约定的英文标识）
+// 第 640 批：农技资讯只保留「农技科普 / 平台公告」两个公开筛选；其余分类仅为旧数据/后台兼容保留标签
 const categories = computed(() => [
-  { label: t('news.catPolicy'), value: 'policy' },
   { label: t('news.catTech'), value: 'tech' },
-  { label: t('news.catMarket'), value: 'market' },
-  { label: t('news.catReport'), value: 'report' },
-  { label: t('news.catNotice'), value: 'notice' }
+  { label: t('news.catNotice'), value: 'notice' },
 ]);
+
+const categoryLabels = computed(() => ({
+  policy: t('news.catPolicy'),
+  tech: t('news.catTech'),
+  market: t('news.catMarket'),
+  report: t('news.catReport'),
+  notice: t('news.catNotice'),
+}));
 
 // 获取分类标签
 const getCategoryLabel = (value) => {
-  const category = categories.value.find(item => item.value === value);
-  return category ? category.label : value;
+  return categoryLabels.value[value] || value;
 };
 
 // 标签类型
@@ -1772,6 +1778,20 @@ watch(() => Boolean(authStore.user), () => {
   font-size: 1.1rem;
   margin: 10px 0 0;
   line-height: 1.6;
+}
+
+/* 第 640 批：自有内容口径提示 */
+.own-content-note {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 10px 0 0;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: #eef8f1;
+  color: #23613e;
+  font-size: 0.84rem;
+  line-height: 1.5;
 }
 
 .add-news-btn {

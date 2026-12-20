@@ -51,11 +51,12 @@ export function formatNewsError(error, fallback = '') {
  * `label` 仅作为 i18n 缺 key 时的兜底。
  */
 export const NEWS_CATEGORIES = [
-  { value: 'policy', label: '政策解读', labelKey: 'news.catPolicy' },
-  { value: 'tech', label: '农业技术', labelKey: 'news.catTech' },
-  { value: 'market', label: '市场动态', labelKey: 'news.catMarket' },
-  { value: 'report', label: '行业报告', labelKey: 'news.catReport' },
-  { value: 'notice', label: '通知公告', labelKey: 'news.catNotice' },
+  // 第 640 批：栏目改为「农技资讯」后的分类显示名（value 不变，兼容后端旧数据）
+  { value: 'policy', label: '农技政策', labelKey: 'news.catPolicy' },
+  { value: 'tech', label: '农技科普', labelKey: 'news.catTech' },
+  { value: 'market', label: '市场行情', labelKey: 'news.catMarket' },
+  { value: 'report', label: '参考资料', labelKey: 'news.catReport' },
+  { value: 'notice', label: '平台公告', labelKey: 'news.catNotice' },
 ];
 
 /**
