@@ -201,6 +201,9 @@ export const zhCN = {
     statsLinkClicks: '下一步点击（{rate} · {total} 次）',
     statsRepeat: '重复提问率（{turns} 次）',
     statsPendingOutcome: '待确认写：确认 {confirmed} / 取消 {cancelled} / 过期 {expired}',
+    // 第 636 批：入口来源分布
+    statsSources: '入口来源',
+    sourceUnknown: '未标记（旧问答）',
     expand: '展开全文',
     collapse: '收起',
     copy: '复制',
@@ -522,6 +525,9 @@ export const zhCN = {
     roleAdmin: '管理员',
     roleEditor: '信息编辑员',   // 第 126 批：信息编辑员也能进后台了，身份标签要如实显示
     roleUser: '普通用户',
+    // 第 636 批：全局「问助手」入口（顶栏，仅全权管理员可见）
+    askAssistant: '问助手',
+    askAssistantHint: '有问题直接问系统助手：系统状态、运行数据、反馈处理、告警诊断',
   },
   language: {
     label: '语言',
@@ -1703,6 +1709,10 @@ export const zhCN = {
     isCorrectTrue: '识别正确',
     isCorrectFalse: '识别错误',
     filterVerifyStatus: '样本状态',
+    // 第 636 批：反馈列表排序（清旧账用最久优先）
+    sortFilter: '排序',
+    sortNewest: '最新优先',
+    sortOldest: '最久优先',
     dateRange: '时间范围',
     // ── 第 225 批（P2-7 / P2-8 / P2-9 / P2-10）──
     exportCsv: '导出 CSV',
@@ -4203,6 +4213,9 @@ export const en = {
     statsLinkClicks: 'Next-step clicks ({rate} · {total})',
     statsRepeat: 'Repeat-question rate ({turns})',
     statsPendingOutcome: 'Pending writes: confirmed {confirmed} / cancelled {cancelled} / expired {expired}',
+    // Batch 636: entry-source distribution
+    statsSources: 'Entry sources',
+    sourceUnknown: 'unmarked (older turns)',
     expand: 'Show all',
     collapse: 'Collapse',
     copy: 'Copy',
@@ -4486,6 +4499,9 @@ export const en = {
     roleAdmin: 'Administrator',
     roleEditor: 'Editor',   // 第 126 批：信息编辑员也能进后台了（英文侧）
     roleUser: 'Regular user',
+    // Batch 636: global Ask-assistant entry in the top bar (full admins only)
+    askAssistant: 'Ask assistant',
+    askAssistantHint: 'Ask the assistant about system status, data, feedback tasks or alerts',
   },
   language: {
     label: 'Language',
@@ -5622,6 +5638,10 @@ export const en = {
     isCorrectTrue: 'Correct',
     isCorrectFalse: 'Incorrect',
     filterVerifyStatus: 'Sample status',
+    // Batch 636: feedback list ordering (oldest first for backlog cleanup)
+    sortFilter: 'Sort',
+    sortNewest: 'Newest first',
+    sortOldest: 'Oldest first',
     dateRange: 'Date range',
     exportCsv: 'Export CSV',
     exportTraining: 'Export training set',

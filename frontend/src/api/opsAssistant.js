@@ -36,10 +36,11 @@ import { useAuthStore } from '@/stores/auth';
  * @param {object} payload
  * @param {string} payload.question   问题（后端上限 2000 字，闸门另有 500 字软上限）
  * @param {Array<{role: string, content: string}>} [payload.history] 最近几轮
+ * @param {string} [payload.source] 入口来源（typed / suggestion / global_entry / feedback_row / alert_email；只用于观测）
  * @returns {Promise<{answer, intent, tools, degraded, degrade_reason, verified,
  *   evidence, usage, latency_ms, pending, token, turn_id}>}
  */
-export async function askOpsAssistant({ question, history, lang = 'zh' } = {}) {
+export async function askOpsAssistant({ question, history, lang = 'zh', source = '' } = {}) {
   const authStore = useAuthStore();
   const response = await fetch(`${baseURL}/admin/assistant/ops/ask/`, {
     method: 'POST',
@@ -47,7 +48,7 @@ export async function askOpsAssistant({ question, history, lang = 'zh' } = {}) {
       'Content-Type': 'application/json',
       ...(authStore.authToken ? { Authorization: `Token ${authStore.authToken}` } : {}),
     },
-    body: JSON.stringify({ question, history, lang }),
+    body: JSON.stringify({ question, history, lang, source }),
   });
   if (!response.ok) throw await httpError(response);
   return response.json();
@@ -59,9 +60,15 @@ export async function askOpsAssistant({ question, history, lang = 'zh' } = {}) {
  * `onDelta(text)` 收增量；`onDelta(null, finalAnswer)` 表示"定稿，请整体替换"。
  * 这个双参数约定与农户侧的 `askAssistantStream` 一致 —— 两处不要写成两种。
  *
+ * 第 636 批：`source` 是入口来源（typed / suggestion / global_entry / feedback_row /
+ * alert_email），只用于观测"哪个入口带来使用"；不传时后端记空。
+ *
  * @returns {Promise<{answer, intent, tools, degraded, degrade_reason, verified, evidence, usage, latency_ms, links}>}
  */
-export async function askOpsAssistantStream({ question, history, lang = 'zh' } = {}, { onDelta } = {}) {
+export async function askOpsAssistantStream(
+  { question, history, lang = 'zh', source = '' } = {},
+  { onDelta } = {},
+) {
   const authStore = useAuthStore();
   const response = await fetch(`${baseURL}/admin/assistant/ops/ask/stream/`, {
     method: 'POST',
@@ -70,7 +77,7 @@ export async function askOpsAssistantStream({ question, history, lang = 'zh' } =
       Accept: 'text/event-stream',
       ...(authStore.authToken ? { Authorization: `Token ${authStore.authToken}` } : {}),
     },
-    body: JSON.stringify({ question, history, lang }),
+    body: JSON.stringify({ question, history, lang, source }),
   });
   if (!response.ok) throw await httpError(response);
   if (!response.body) throw new Error('当前环境不支持流式响应（response.body 为空）');

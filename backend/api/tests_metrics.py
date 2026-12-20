@@ -379,6 +379,7 @@ class AlertCooldownTests(TestCase):
         self.assertEqual(parsed.path, '/admin/health')
         self.assertEqual(query.get('tab'), ['assistant'])
         self.assertEqual(query.get('autorun'), ['1'])
+        self.assertEqual(query.get('source'), ['alert_email'])
         question = query['q'][0]
         self.assertIn('请诊断这次告警', question)
         self.assertIn('异地备份已', question)

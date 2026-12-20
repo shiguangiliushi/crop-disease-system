@@ -76,6 +76,11 @@
           <el-button @click="handleFilter"><i class="fas fa-search"></i></el-button>
         </template>
       </el-input>
+      <!-- 第 636 批：清旧账时按最久未处理排序（写进 URL：?ordering=timestamp；后端白名单） -->
+      <el-select v-model="ordering" :placeholder="t('feedbackAdmin.sortFilter')" style="width: 128px" @change="handleFilter">
+        <el-option :label="t('feedbackAdmin.sortNewest')" value="-timestamp" />
+        <el-option :label="t('feedbackAdmin.sortOldest')" value="timestamp" />
+      </el-select>
       <span class="total-hint">{{ t('feedbackAdmin.totalHint', { count: total }) }}</span>
     </div>
 
@@ -724,7 +729,8 @@ export default {
     const hasActiveFilter = computed(() => Boolean(
       filters.value.status || filters.value.category || filters.value.search.trim()
       || filters.value.is_correct || filters.value.verify_status
-      || filters.value.date_from || filters.value.date_to,
+      || filters.value.date_from || filters.value.date_to
+      || ordering.value === 'timestamp',
     ));
 
     const clearFilters = () => {
@@ -733,6 +739,7 @@ export default {
         is_correct: '', verify_status: '', date_from: '', date_to: '',
       };
       dateRange.value = [];
+      ordering.value = '-timestamp';
       page.value = 1;
       handleFilter();
     };
@@ -884,6 +891,8 @@ export default {
       date_from: '',
       date_to: '',
     });
+    //: 第 636 批：反馈排序（`-timestamp` 最新优先 / `timestamp` 最久优先）—— 写进 URL
+    const ordering = ref('-timestamp');
     //: 日期区间的 UI 模型 → 拆成 date_from / date_to 两个查询参数。
     //: ⚠️ 必须用 watch 同步：`el-date-picker` 的 daterange 值是个数组，
     //: 直接绑到两个查询参数上做不到；而且 `@change` 只在交互时触发，
@@ -968,6 +977,8 @@ export default {
     const buildParams = () => ({
       page: page.value,
       page_size: pageSize.value,
+      //: 默认最新不放进 URL/参数；最久优先传 ordering=timestamp（后端只认这个白名单值）
+      ...(ordering.value === 'timestamp' ? { ordering: 'timestamp' } : {}),
       ...buildFilterParams(),
     });
 
@@ -1012,6 +1023,7 @@ export default {
         status: { ref: filterRef('status'), type: 'string', default: '' },
         category: { ref: filterRef('category'), type: 'string', default: '' },
         search: { ref: filterRef('search'), type: 'string', default: '' },
+        ordering: { ref: ordering, type: 'string', default: '-timestamp' },
       },
       onExternalChange: () => loadList(),
     });
@@ -1128,6 +1140,7 @@ export default {
       deletingId,
       canDeleteOthers,   // 第 126 批：删除按钮只给全权管理员
       filters,
+      ordering,
       replyVisible,
       replying,
       current,

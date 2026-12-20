@@ -142,6 +142,17 @@
               </ul>
               <p v-else class="ops-dim">{{ t('opsAssistant.statsEmpty') }}</p>
             </div>
+            <!-- 第 636 批：入口来源分布（哪个入口真的带来使用） -->
+            <div>
+              <h4>{{ t('opsAssistant.statsSources') }}</h4>
+              <ul v-if="(stats.by_source || []).length">
+                <li v-for="row in stats.by_source" :key="row.source">
+                  <code>{{ row.source === 'unknown' ? t('opsAssistant.sourceUnknown') : row.source }}</code>
+                  {{ row.count }}
+                </li>
+              </ul>
+              <p v-else class="ops-dim">{{ t('opsAssistant.statsEmpty') }}</p>
+            </div>
           </div>
 
           <div v-if="stats.recent_unverified.length" class="ops-stats-unverified">
@@ -601,7 +612,7 @@ const answerLang = computed(() => (String(locale.value).startsWith('en') ? 'en' 
 /* ── 观测（E） ─────────────────────────────────────────────────────── */
 const stats = ref({
   totals: {}, by_intent: [], tool_failures: [], recent_unverified: [],
-  outcomes: null,
+  outcomes: null, by_source: [], suggestions: [],
 });
 const statsDays = ref(7);
 const statsOpen = ref([]);
@@ -626,32 +637,41 @@ function pct(value) {
 }
 
 /* ── 第 635 批：外部深链 `?q=...` 预填 / `autorun=1` 自动诊断 ─────────────
- * 来源：告警邮件（autorun=1，一键诊断）、反馈行「问助手」（只预填，不自动发送）。
+ * 来源：告警邮件（autorun=1，一键诊断）、反馈行「问助手」（只预填，不自动发送）、
+ * 全局入口（第 636 批：只带 source=global_entry，不预填）。
  * 安全口径：q 只是**问题文本**，不改变任何写权限；自动提问只发生在管理员亲自打开
- * 带 autorun=1 的链接之后。消费后把 q/autorun 从地址栏移除（保留 tab），刷新不会重复提问。
+ * 带 autorun=1 的链接之后。消费后把 q/autorun/source 从地址栏移除（保留 tab），刷新不会重复提问。
+ * 第 636 批：`source` 作为**本轮提问的入口来源**随 ask 发给后端落库（只用于观测）。
  */
 const queryText = (key) => {
   const raw = route.query[key];
   return String(Array.isArray(raw) ? raw[0] : raw || '').trim();
 };
+const DEEP_LINK_SOURCES = ['global_entry', 'feedback_row', 'alert_email'];
 let prefillBusy = false;
+let entrySource = '';
 async function consumeDeepLink() {
   const q = queryText('q');
-  if (!q || prefillBusy) return;
+  const rawSource = queryText('source');
+  const source = DEEP_LINK_SOURCES.includes(rawSource) ? rawSource : '';
+  if ((!q && !source) || prefillBusy) return;
   prefillBusy = true;
   const auto = queryText('autorun') === '1';
   const nextQuery = { ...route.query };
   delete nextQuery.q;
   delete nextQuery.autorun;
-  question.value = q.slice(0, 480);
+  delete nextQuery.source;
+  if (source) entrySource = source;
+  if (q) question.value = q.slice(0, 480);
   try {
     await router.replace({ query: nextQuery }).catch(() => {});
-    if (auto && !opsStore.loading) await submit();
+    if (q && auto && !opsStore.loading) await submit(source || 'deep_link');
   } finally {
     prefillBusy = false;
   }
 }
-watch([() => route.query.q, () => route.query.autorun], () => { consumeDeepLink(); });
+watch([() => route.query.q, () => route.query.autorun, () => route.query.source],
+  () => { consumeDeepLink(); });
 
 // 进这一页就取好两样东西：看板（一次只读聚合）与待确认队列（刷新后靠它找回凭据）
 onMounted(async () => {
@@ -660,21 +680,38 @@ onMounted(async () => {
   await consumeDeepLink();
 });
 
-const examples = computed(() => [
-  t('opsAssistant.example1'),
-  t('opsAssistant.example2'),
-  t('opsAssistant.example3'),
-  t('opsAssistant.example4'),
-  t('opsAssistant.example5'),
-]);
+/**
+ * 第 636 批：示例从"固定体检句"改成**当下真实待办**（后端 `stats.suggestions`：
+ * 最久未处理 N 条反馈 / 超过 30 天未处理 / 系统健康 / 备份恢复 / 谁删了帖子）。
+ * 看板还没回来或接口失败时退回原来的 5 句静态示例，不出现空列表。
+ */
+const examples = computed(() => {
+  const dynamic = (stats.value.suggestions || [])
+    .map((item) => (typeof item === 'string' ? item : item?.question))
+    .filter(Boolean);
+  if (dynamic.length) return dynamic.slice(0, 5);
+  return [
+    t('opsAssistant.example1'),
+    t('opsAssistant.example2'),
+    t('opsAssistant.example3'),
+    t('opsAssistant.example4'),
+    t('opsAssistant.example5'),
+  ];
+});
 
-async function submit() {
+/**
+ * @param {string} [source] 入口来源：typed（手输）/ suggestion（点动态示例）/
+ *   global_entry / feedback_row / alert_email / deep_link；只用于观测，不影响问答内容/权限。
+ */
+async function submit(source = '') {
   const text = question.value.trim();
   if (!text || opsStore.loading) return;
 
+  const origin = source || entrySource || 'typed';
+  entrySource = '';
   question.value = '';
   try {
-    await opsStore.ask(text, { lang: answerLang.value });
+    await opsStore.ask(text, { lang: answerLang.value, source: origin });
   } catch (error) {
     // 失败（400 / 403 / 429 / 网络）才走这里；`degraded=true` 是 200，不算失败
     ElMessage.error(formatApiError(error, t('opsAssistant.failed')));
@@ -689,7 +726,7 @@ async function submit() {
 
 function askExample(example) {
   question.value = example;
-  submit();
+  submit('suggestion');
 }
 
 /* ── 不可逆写的确认 / 取消（第 426 批） ─────────────────────────────── */

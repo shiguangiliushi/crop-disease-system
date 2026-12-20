@@ -64,6 +64,9 @@ class OpsAssistantTurn(models.Model):
                                choices=(('helpful', '有用'), ('useless', '没用')))
     feedback_note = models.CharField('判定备注', max_length=200, blank=True, default='')
     feedback_at = models.DateTimeField('判定时间', null=True, blank=True)
+    #: 第 636 批：入口来源（global_entry / feedback_row / alert_email / suggestion / typed …）。
+    #: 只用于回答"哪个入口真的带来使用"；不参与任何权限/写操作判定。
+    source = models.CharField('入口来源', max_length=32, blank=True, default='')
     created_at = models.DateTimeField('时间', auto_now_add=True)
 
     class Meta:

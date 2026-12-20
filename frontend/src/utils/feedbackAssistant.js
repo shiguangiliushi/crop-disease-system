@@ -24,11 +24,12 @@ export function feedbackAssistantQuestion(item) {
 
 /**
  * @param {{id?: number, status?: string}} item 反馈行
- * @returns {{path: string, query: {tab: string, q: string}}|null}
- *   跳到系统助手页的地址；不带 `autorun`，所以只预填、等管理员确认后再提问。
+ * @returns {{path: string, query: {tab: string, q: string, source: string}}|null}
+ *   跳到系统助手页的地址；不带 `autorun`，所以只预填、等管理员确认后再提问；
+ *   `source=feedback_row` 用于入口来源观测（第 636 批）。
  */
 export function feedbackAssistantRoute(item) {
   const q = feedbackAssistantQuestion(item);
   if (!q) return null;
-  return { path: '/admin/health', query: { tab: 'assistant', q } };
+  return { path: '/admin/health', query: { tab: 'assistant', q, source: 'feedback_row' } };
 }

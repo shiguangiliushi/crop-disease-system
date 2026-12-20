@@ -50,10 +50,11 @@ export const useOpsAssistantStore = defineStore('opsAssistant', () => {
    * 问一个问题的完整流程（含流式）
    *
    * @param {string} question
-   * @param {{lang?: string}} [options] 回答语言（`zh` / `en`，来自界面语言）
+   * @param {{lang?: string, source?: string}} [options] 回答语言（`zh` / `en`，来自界面语言）；
+   *   `source` 是入口来源（第 636 批：typed / suggestion / global_entry / feedback_row / alert_email，只用于观测）
    * @returns {Promise<object|null>} 后端返回体；被拒（空问题/正在加载）时为 null
    */
-  async function ask(question, { lang = 'zh' } = {}) {
+  async function ask(question, { lang = 'zh', source = '' } = {}) {
     const text = String(question || '').trim();
     if (!text || loading.value) return null;
 
@@ -78,7 +79,7 @@ export const useOpsAssistantStore = defineStore('opsAssistant', () => {
     turns.value.push(turn);
 
     try {
-      const result = await askOpsAssistantStream({ question: text, history, lang }, {
+      const result = await askOpsAssistantStream({ question: text, history, lang, source }, {
         // 双参数约定（与农户侧一致）：`(text)` 增量，`(null, final)` 定稿整体替换
         onDelta: (chunk, finalAnswer) => {
           turn.answer = typeof finalAnswer === 'string' ? finalAnswer : turn.answer + chunk;

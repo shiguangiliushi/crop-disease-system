@@ -343,6 +343,17 @@ const handleLogout = async () => {
         </nav>
 
         <div class="admin-topbar-actions">
+          <!-- 第 636 批：全局「问助手」入口（仅全权管理员；source=global_entry 用于入口归因） -->
+          <RouterLink
+            v-if="authStore.isAdmin"
+            :to="{ path: '/admin/health', query: { tab: 'assistant', source: 'global_entry' } }"
+            class="admin-ask-assistant"
+            :title="t('adminLayout.askAssistantHint')"
+          >
+            <i class="fas fa-comments"></i>
+            <span>{{ t('adminLayout.askAssistant') }}</span>
+          </RouterLink>
+
           <LanguageSwitcher />
 
           <span class="admin-who" :title="authStore.user?.username || ''">
@@ -736,6 +747,37 @@ const handleLogout = async () => {
   font-style: normal;
   font-size: 11px;
   color: var(--ink-400, #9dada5);
+}
+
+/* 第 636 批：顶栏全局「问助手」入口（绿色主按钮，区别于普通操作） */
+.admin-ask-assistant {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 8px 14px;
+  border-radius: var(--radius-pill, 999px);
+  background: #1f7a57;
+  color: #fff;
+  font-size: 0.82rem;
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: background 0.15s ease;
+}
+
+.admin-ask-assistant:hover {
+  background: #166246;
+  color: #fff;
+}
+
+@media (max-width: 720px) {
+  .admin-ask-assistant {
+    padding: 8px 10px;
+  }
+
+  .admin-ask-assistant span {
+    display: none;
+  }
 }
 
 .admin-logout {

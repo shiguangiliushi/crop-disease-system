@@ -1495,6 +1495,10 @@ class FeedbackView(viewsets.ModelViewSet):
         if date_to:
             queryset = queryset.filter(timestamp__date__lte=date_to)
 
+        # 第 636 批：管理端「清旧账」要按最久未处理排序 —— 只接受白名单值
+        # `ordering=timestamp`（最旧优先）；其它/缺省仍是最新优先（老行为不变）。
+        if (self.request.query_params.get('ordering') or '').strip() == 'timestamp':
+            return queryset.order_by('timestamp', 'id')
         return queryset.order_by('-timestamp')
 
     def get_permissions(self):

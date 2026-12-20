@@ -71,6 +71,8 @@ _REQUEST_BODY = inline_serializer(
     fields={
         'question': serializers.CharField(),
         'history': serializers.ListField(child=serializers.DictField(), required=False),
+        # 第 636 批：入口来源（global_entry / feedback_row / alert_email / suggestion / typed …）
+        'source': serializers.CharField(required=False),
     },
 )
 
@@ -107,7 +109,8 @@ def _parse(request):
                               status=status.HTTP_400_BAD_REQUEST)
 
     return {'question': question, 'history': history[-MAX_HISTORY:],
-            'lang': _lang_of(request)}, None
+            'lang': _lang_of(request),
+            'source': orchestrator.normalize_source(request.data.get('source'))}, None
 
 
 class OpsAssistantAskView(APIView):
@@ -143,6 +146,7 @@ class OpsAssistantAskView(APIView):
             question=payload['question'],
             history=payload['history'],
             lang=payload['lang'],
+            source=payload['source'],
         )
         # 限流单独回 429：它不属于"答得保守"，而是"这次请求没被受理"（与农户侧一致）
         if result.get('degrade_reason') == 'rate_limited':
@@ -195,6 +199,7 @@ class OpsAssistantAskStreamView(APIView):
             question=payload['question'],
             history=payload['history'],
             lang=payload['lang'],
+            source=payload['source'],
         )
         response = StreamingHttpResponse(stream, content_type='text/event-stream; charset=utf-8')
         response['Content-Encoding'] = 'identity'
@@ -450,11 +455,12 @@ class OpsAssistantStatsView(APIView):
 
         # 原因标签按界面语言取：原始码（`llm_disabled`）不该直接露给管理员，
         # 与操作日志"action 必须有中文标签"是同一条约定。
-        reason_labels = prompts.REASON_TEXT_EN if normalize_lang(
+        lang = normalize_lang(
             request.query_params.get('lang')
             or getattr(request, 'LANGUAGE_CODE', '')
             or request.META.get('HTTP_ACCEPT_LANGUAGE', '')
-        ) == 'en' else prompts.REASON_TEXT
+        )
+        reason_labels = prompts.REASON_TEXT_EN if lang == 'en' else prompts.REASON_TEXT
         by_reason = [
             {
                 'reason': row['degrade_reason'] or 'unknown',
@@ -553,6 +559,64 @@ class OpsAssistantStatsView(APIView):
             'repeat_rate': round(repeat_turns / total, 4) if total else None,
         }
 
+        # ── 第 636 批：入口来源 + 动态待办建议（"今天有什么需要处理"）─────────
+        by_source = [
+            {'source': row['source'] or 'unknown', 'count': row['n']}
+            for row in turns.values('source').annotate(n=Count('id')).order_by('-n')[:8]
+        ]
+        from .models import Feedback
+
+        pending_qs = Feedback.objects.filter(status='pending')
+        pending_count = pending_qs.count()
+        oldest = pending_qs.order_by('timestamp').first()
+        oldest_days = (max(0, int((timezone.now() - oldest.timestamp).total_seconds() // 86400))
+                       if oldest else 0)
+        suggestions = []
+        if lang == 'en':
+            if pending_count:
+                n = min(5, pending_count)
+                suggestions.append({
+                    'key': 'oldest_pending',
+                    'label': f'Oldest {n} pending feedback',
+                    'question': f'Show the oldest {n} pending feedback items',
+                })
+                if oldest_days >= 30:
+                    suggestions.append({
+                        'key': 'stale_30d',
+                        'label': 'How many feedback items are older than 30 days?',
+                        'question': 'How many pending feedback items are older than 30 days?',
+                    })
+            suggestions += [
+                {'key': 'health', 'label': 'What is the current system health?',
+                 'question': 'What is the current system health?'},
+                {'key': 'backup', 'label': 'How do I restore an expired backup?',
+                 'question': 'How do I restore an expired backup?'},
+                {'key': 'audit', 'label': 'Who deleted posts this week?',
+                 'question': 'Who deleted posts this week?'},
+            ]
+        else:
+            if pending_count:
+                n = min(5, pending_count)
+                suggestions.append({
+                    'key': 'oldest_pending',
+                    'label': f'最久未处理的 {n} 条反馈',
+                    'question': f'最久未处理的 {n} 条反馈',
+                })
+                if oldest_days >= 30:
+                    suggestions.append({
+                        'key': 'stale_30d',
+                        'label': '超过 30 天未处理的反馈有多少条？',
+                        'question': '超过 30 天未处理的反馈有多少条？',
+                    })
+            suggestions += [
+                {'key': 'health', 'label': '系统健康现在什么状态？',
+                 'question': '系统健康现在什么状态？'},
+                {'key': 'backup', 'label': '备份过期了该怎么恢复？',
+                 'question': '备份过期了该怎么恢复？'},
+                {'key': 'audit', 'label': '这周谁删了帖子？',
+                 'question': '这周谁删了帖子？'},
+            ]
+
         return Response({
             'range': {'days': days, 'since': since.date().isoformat()},
             'totals': {
@@ -576,6 +640,10 @@ class OpsAssistantStatsView(APIView):
             'recent_unverified': recent_unverified,
             #: 第 635 批：任务是否办完 —— 可逆写/撤销、待确认结果、下一步点击、重复提问
             'outcomes': outcomes,
+            #: 第 636 批：入口来源分布（哪个入口真的带来使用）
+            'by_source': by_source,
+            #: 第 636 批：动态待办建议（当前 23 条待处理全部很旧 → 优先"最久未处理"）
+            'suggestions': suggestions,
         })
 
 

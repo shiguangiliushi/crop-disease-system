@@ -146,3 +146,17 @@ it('done 缺 links 时是空数组（旧后端/普通回答不会让模板报错
   const result = await askOpsAssistantStream({ question: 'q' });
   expect(result.links).toEqual([]);
 });
+
+it('第 636 批：source 随提问发到后端（入口来源埋点）', async () => {
+  let sent = null;
+  vi.stubGlobal('fetch', vi.fn(async (url, init) => {
+    sent = JSON.parse(init.body);
+    return sseResponse([
+      event('meta', { intent: 'health', tools: [] }),
+      event('done', { answer: 'ok' }),
+    ]);
+  }));
+  await askOpsAssistantStream({ question: '系统健康', source: 'global_entry' });
+  expect(sent.source).toBe('global_entry');
+  expect(sent.question).toBe('系统健康');
+});

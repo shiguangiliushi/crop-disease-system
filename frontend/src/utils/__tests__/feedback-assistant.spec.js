@@ -23,11 +23,11 @@ describe('feedbackAssistantTest（反馈行「问助手」预填）', () => {
     expect(feedbackAssistantRoute({ id: null })).toBeNull();
   });
 
-  it('路由带 tab=assistant + q；不带 autorun（只预填，等管理员点提问）', () => {
+  it('路由带 tab=assistant + q + source=feedback_row；不带 autorun（只预填，等管理员点提问）', () => {
     const route = feedbackAssistantRoute({ id: 34, status: 'pending' });
     expect(route).toEqual({
       path: '/admin/health',
-      query: { tab: 'assistant', q: '把反馈 #34 标为已处理' },
+      query: { tab: 'assistant', q: '把反馈 #34 标为已处理', source: 'feedback_row' },
     });
     expect(route.query.autorun).toBeUndefined();
   });

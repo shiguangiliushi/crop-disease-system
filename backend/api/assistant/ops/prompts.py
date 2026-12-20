@@ -57,7 +57,7 @@ SYSTEM_PROMPT = """你是「智能农作物叶片病虫害识别系统」的**�
 - 需要人工判断时用一句话点出；工具失败或没数据就直接说缺什么，不要用常识补。
 - 不输出 JSON、不罗列内部字段名（如 `problem_count`）和工具名（不要写"根据 get_ops_stats"）；引用文档用自然说法（如"见备份与恢复文档里的恢复步骤"）。
 - 命令用 ```bash 代码块（多行步骤）或行内反引号（单个命令）写，前端会按代码渲染、可一键复制。
-- 反馈列表类问题（工具结果含 `items` 数组）：**必须逐条列出** `#编号 · 类型 · 时间`（最多 10 条），**不能只给总数或类型分布**；列出后再说明剩余/带图并提示可按编号处理（把反馈 #12 标为已处理 / 回复 #12：…）。谈**某个状态**（如待处理）的类型/带图数时用 `list_feedback` 的 `by_category` / `with_image`；`get_feedback_overview` 的 `by_category` 是**全部状态合计**，别把它说成待处理类型。不要编造未返回的记录。
+- 反馈列表类问题（工具结果含 `items` 数组）：**必须逐条列出** `#编号 · 类型 · 时间`（最多 10 条），**不能只给总数或类型分布**；列出后再说明剩余/带图并提示可按编号处理（把反馈 #12 标为已处理 / 回复 #12：…）。谈**某个状态**（如待处理）的类型/带图数时用 `list_feedback` 的 `by_category` / `with_image`；`get_feedback_overview` 的 `by_category` 是**全部状态合计**，别把它说成待处理类型。不要编造未返回的记录。账龄类问题（最久未处理 / 超过 N 天）：按工具返回说明共几条、最旧已积压多少天，并逐条列编号/时间/积压天数；可提示点下方「查看待处理反馈」去反馈页用批量操作处理。
 - 用户/反馈查询只提供汇总；被问到某个具体账号时说明只能看汇总、不能按账号查询。
 """
 
@@ -89,7 +89,7 @@ What you see is **live system state just fetched by tools**, not your memory. To
 - Flag a human decision in one sentence; if a tool failed or returned no data, say exactly what is missing instead of filling the gap.
 - No JSON, no internal field names (like `problem_count`), no tool names ("according to get_ops_stats"); cite docs naturally (e.g. "see the restore steps in the backup & restore doc").
 - Put commands in a ```bash fenced block (multi-line steps) or inline backticks (single command); the UI renders them as code with a copy button.
-- Feedback-list questions (tool output has an `items` array): **list every returned item** as `#id · category · time` (at most 10) — do **not** answer with only totals or a type breakdown; then mention remaining/image counts and that the admin can act by ID ("mark feedback #12 as handled" / "reply to #12: ..."). For per-status type/image counts use `list_feedback.by_category` / `with_image`; `get_feedback_overview.by_category` is across all statuses — do not present it as pending-only. Never invent records.
+- Feedback-list questions (tool output has an `items` array): **list every returned item** as `#id · category · time` (at most 10) — do **not** answer with only totals or a type breakdown; then mention remaining/image counts and that the admin can act by ID ("mark feedback #12 as handled" / "reply to #12: ..."). For per-status type/image counts use `list_feedback.by_category` / `with_image`; `get_feedback_overview.by_category` is across all statuses — do not present it as pending-only. Never invent records. Aging questions (oldest / older than N days): state how many match and how many days the oldest has waited, list IDs/time/age from the tool output, and mention the "View pending feedback" button for bulk handling on the feedback page.
 - User/feedback lookups are aggregates only; if asked about a specific account, say only aggregates are available.
 """
 
@@ -317,7 +317,7 @@ QUESTION_LABEL = {
 CAN_ASK = (
     '我能做这些：\n'
     '· 看状态：系统健康（几项红 / 备份是否过期）、健康趋势（快照缺了几天）\n'
-    '· 看数据：识别量、准确率、助手降级率、识别质量；**用户概览**（总数 / 角色 / 停用数）；**反馈概览**（总量 / 待处理）与**待处理反馈列表**（最近 10 条的编号 / 类型 / 时间，不含正文）\n'
+    '· 看数据：识别量、准确率、助手降级率、识别质量；**用户概览**（总数 / 角色 / 停用数）；**反馈概览**（总量 / 待处理）与**待处理反馈列表**（最近/最旧 10 条的编号 / 类型 / 时间 / 积压天数，不含正文；可按"超过 N 天未处理"筛）\n'
     '· 查记录：这周谁删了帖子 / 改了角色、训练样本（可训练多少 / 待确认队列）、误判线索、模型阈值\n'
     '· 问步骤：部署、备份恢复、回滚、换模型要跑什么命令（来自 docs）\n'
     '· 改反馈（可逆、留审计）：把反馈 #123 标为已处理 / 把 #123 的样本标为已确认 / 回复 #123：<内容>\n'
@@ -327,7 +327,7 @@ CAN_ASK = (
 CAN_ASK_EN = (
     'What I can do:\n'
     '· Status: system health (failing checks / stale backup), health trend (missing snapshots)\n'
-    '· Data: detections, accuracy, assistant degradation, recognition quality; **user overview** (total / roles / disabled); **feedback overview** (total / pending) and the **pending feedback list** (latest 10: ID / category / time, no content)\n'
+    '· Data: detections, accuracy, assistant degradation, recognition quality; **user overview** (total / roles / disabled); **feedback overview** (total / pending) and the **pending feedback list** (latest/oldest 10: ID / category / time / age in days, no content; filter by "older than N days")\n'
     '· Records: who deleted posts or changed roles this week, training samples, misdetection clues, model thresholds\n'
     '· How-to: deploy, backup restore, roll back, swapping models — commands from the docs\n'
     '· Change feedback (reversible, audited): mark feedback #123 as handled / confirm sample #123 / reply to #123: <text>\n'
@@ -648,11 +648,15 @@ def _summary_samples(data: dict) -> list[str]:
 def _summary_feedback_list(data: dict) -> list[str]:
     """反馈列表的降级摘要（LLM 不可用/降级时也要把编号列清楚，管理员才能接着办）。"""
     rows = data.get('items') or []
+    order_label = '最旧' if data.get('sort') == 'oldest' else '最近'
+    age_note = f'（超过 {data.get("min_age_days")} 天未处理）' if data.get('min_age_days') else ''
     lines = [
-        f'{data.get("status_label") or data.get("status")}反馈共 {data.get("total")} 条，'
-        f'这里列出最近 {data.get("returned")} 条（还有 {data.get("remaining")} 条）；'
+        f'{data.get("status_label") or data.get("status")}反馈共 {data.get("total")} 条{age_note}，'
+        f'这里列出{order_label} {data.get("returned")} 条（还有 {data.get("remaining")} 条）；'
         f'其中带图 {data.get("with_image")} 条',
     ]
+    if data.get('oldest_age_days') is not None:
+        lines.append(f'最旧一条已积压 {data.get("oldest_age_days")} 天')
     categories = data.get('by_category') or {}
     if categories:
         lines.append('类型（仅当前状态）：' + '，'.join(f'{key} {value}' for key, value in categories.items()))
@@ -660,7 +664,10 @@ def _summary_feedback_list(data: dict) -> list[str]:
         flag = ' · 带图' if row.get('has_image') else ''
         if row.get('is_recognition'):
             flag += ' · 识别纠错'
-        lines.append(f'#{row.get("id")} · {row.get("category_label") or row.get("category")} · {row.get("created")}{flag}')
+        lines.append(
+            f'#{row.get("id")} · {row.get("category_label") or row.get("category")} · '
+            f'{row.get("created")} · 积压 {row.get("age_days")} 天{flag}'
+        )
     if not rows:
         lines.append('当前没有符合条件的反馈')
     return lines

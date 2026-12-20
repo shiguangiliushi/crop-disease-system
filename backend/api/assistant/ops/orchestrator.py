@@ -56,6 +56,17 @@ ACTION_INTENT = 'action'
 #: 不支持的动作（停用用户/删帖/改配置…）的意图标识（第 630 批）
 CAPABILITY_INTENT = 'capability'
 
+#: 第 636 批：入口来源白名单（只用于观测"哪个入口真的带来使用"；未知值归空）。
+TURN_SOURCES = ('typed', 'example', 'suggestion', 'global_entry', 'feedback_row',
+                'alert_email', 'deep_link')
+
+
+def normalize_source(value) -> str:
+    """把请求里的 `source` 归一成白名单值；未知/脏值一律空串（不影响问答/权限）。"""
+    text = str(value or '').strip().lower()[:32]
+    return text if text in TURN_SOURCES else ''
+
+
 #: 第 634 批：回答后面的"下一步"按钮（固定动作 → 管理页深链；页面已用 useQueryState 支持这些参数）。
 #: 只做**导流**，不改变任何权限/写能力边界——高风险操作仍然只能由人在对应页面完成。
 _INTENT_LINKS: dict[str, tuple[tuple[str, str], ...]] = {
@@ -169,8 +180,26 @@ def _plan(intents: list[str], question: str) -> list[tuple[str, dict]]:
                 elif any(word in question for word in ('处理中', 'processing')):
                     args['status'] = 'processing'
                 match = re.search(r'前\s*(\d{1,2})\s*条', question or '')
+                if not match:
+                    match = re.search(r'(\d{1,2})\s*条', question or '')
                 if match:
                     args['limit'] = max(1, min(20, int(match.group(1))))
+                # 第 636 批：账龄（清理旧反馈）—— 最久/最旧 → oldest；超过 N 天 → min_age_days
+                wanted_oldest = any(word in question for word in (
+                    '最久', '最旧', '最早', '积压最久', '老反馈', '账龄'))
+                age_match = (re.search(r'(?:超过|大于|满|≥|>=)\s*(\d{1,4})\s*天', question or '')
+                             or re.search(r'(\d{1,4})\s*天(?:以上|以前|之前|未处理|没处理)', question or ''))
+                if age_match:
+                    args['min_age_days'] = max(1, min(3650, int(age_match.group(1))))
+                else:
+                    for phrase, days in (('超过一周', 7), ('一周以上', 7), ('一周前', 7),
+                                         ('超过一个月', 30), ('一个月以上', 30), ('一个月前', 30),
+                                         ('超过三个月', 90), ('三个月以上', 90)):
+                        if phrase in (question or ''):
+                            args['min_age_days'] = days
+                            break
+                if wanted_oldest or args.get('min_age_days', 0) > 0:
+                    args['sort'] = 'oldest'
             if name in DEFAULT_WINDOWS:
                 # 时间窗跟问题走："这个月" => 30 天。否则口径与问题不符（见 intent.window_days）
                 args['days'] = intent_mod.window_days(question, DEFAULT_WINDOWS[name])
@@ -296,7 +325,7 @@ def _failure_reason(result) -> str:
 
 
 def _action_payload(result: tools.ToolResult, *, user, question: str, started: float,
-                    lang: str = 'zh') -> dict:
+                    lang: str = 'zh', source: str = '') -> dict:
     """写操作这一轮的完整返回体（**不经模型**，见模块说明）。"""
     answer = prompts.deterministic_action_answer(result, lang=lang)
     return _respond(
@@ -304,7 +333,7 @@ def _action_payload(result: tools.ToolResult, *, user, question: str, started: f
         results=[result],
         # 成功执行**不算降级**：答案是准确的，只是不经模型（见模块说明）
         degraded=not result.ok, reason='' if result.ok else _failure_reason(result),
-        verified=True, started=started, lang=lang,
+        verified=True, started=started, lang=lang, source=source,
     )
 
 
@@ -363,7 +392,7 @@ def _respond(*, user, question: str, answer: str, intents: list[str],
              results: list[tools.ToolResult], degraded: bool, reason: str,
              verified: bool, started: float, usage: dict | None = None,
              model: str = '', persist: bool = True,
-             links: list[dict] | None = None, lang: str = 'zh') -> dict:
+             links: list[dict] | None = None, lang: str = 'zh', source: str = '') -> dict:
     """统一出口：算耗时、落库、拼返回体"""
     latency = int((time.time() - started) * 1000)
     payload = {
@@ -398,6 +427,7 @@ def _respond(*, user, question: str, answer: str, intents: list[str],
                 latency_ms=latency,
                 usage=payload['usage'],
                 model=model,
+                source=normalize_source(source),
             )
         except Exception:  # noqa: BLE001 —— 观测写不进去不该让回答失败
             logger.exception('系统助手问答落库失败')
@@ -458,7 +488,8 @@ def _release_agent_slot() -> None:
         logger.warning('agent 并发锁释放失败（靠 TTL 自动过期）', exc_info=True)
 
 
-def ask_with_agent(*, user, question: str, history=None, lang: str = 'zh') -> dict:
+def ask_with_agent(*, user, question: str, history=None, lang: str = 'zh',
+                   source: str = '') -> dict:
     """走 agent 层（LangGraph）的问答入口（第 425 批）—— 由开关决定是否启用。
 
     ## 为什么开关放在这里，不放在视图里
@@ -491,7 +522,7 @@ def ask_with_agent(*, user, question: str, history=None, lang: str = 'zh') -> di
         # 依赖没装（或版本不对）：这是配置问题，不是这次提问的问题 ——
         # 记 error 让运维找得到，同时退回老路径，别让管理员看到 500。
         logger.error('agent 层不可用（多半是没装 langgraph），本次退回意图路由', exc_info=True)
-        return ask(user=user, question=question, history=history, lang=lang)
+        return ask(user=user, question=question, history=history, lang=lang, source=source)
 
     started = time.time()
 
@@ -501,6 +532,7 @@ def ask_with_agent(*, user, question: str, history=None, lang: str = 'zh') -> di
             user=user, question=question, answer=_guard_text(gate, lang=lang),
             intents=[], results=[], degraded=True, reason=gate.reason,
             verified=True, started=started, persist=gate.reason != 'rate_limited', lang=lang,
+            source=source,
         )
 
     if rate_limited(user):
@@ -509,7 +541,7 @@ def ask_with_agent(*, user, question: str, history=None, lang: str = 'zh') -> di
             user=user, question=question,
             answer=words['rate_limited'].format(limit=_rate_limit()),
             intents=[], results=[], degraded=True, reason='rate_limited',
-            verified=True, started=started, persist=False, lang=lang,
+            verified=True, started=started, persist=False, lang=lang, source=source,
         )
 
     # 第 427 批：同一时刻只跑一次 agent（见 AGENT_LOCK_KEY 的说明）。
@@ -521,7 +553,7 @@ def ask_with_agent(*, user, question: str, history=None, lang: str = 'zh') -> di
             user=user, question=question,
             answer=words['agent_busy'],
             intents=[AGENT_INTENT], results=[], degraded=True, reason='agent_busy',
-            verified=True, started=started, lang=lang,
+            verified=True, started=started, lang=lang, source=source,
         )
 
     try:
@@ -531,11 +563,11 @@ def ask_with_agent(*, user, question: str, history=None, lang: str = 'zh') -> di
         # 是因为"图在模型调用之外崩了"（状态机、序列化）同样不该变成 500。
         logger.warning('agent 调用模型失败：%s', exc)
         return _degrade(user=user, question=question, intents=[AGENT_INTENT], results=[],
-                        reason='llm_error', started=started, lang=lang)
+                        reason='llm_error', started=started, lang=lang, source=source)
     except Exception:  # noqa: BLE001 —— 助手是旁路，不能反向拖垮页面
         logger.exception('agent 执行异常，本次降级')
         return _degrade(user=user, question=question, intents=[AGENT_INTENT], results=[],
-                        reason='agent_error', started=started, lang=lang)
+                        reason='agent_error', started=started, lang=lang, source=source)
     finally:
         _release_agent_slot()
 
@@ -565,12 +597,13 @@ def ask_with_agent(*, user, question: str, history=None, lang: str = 'zh') -> di
             else:
                 return _degrade(user=user, question=question, intents=[AGENT_INTENT],
                                 results=results, reason='verify_failed', started=started,
-                                verified=False, note=note, lang=lang)
+                                verified=False, note=note, lang=lang, source=source)
 
     payload = _respond(
         user=user, question=question, answer=answer,
         intents=[AGENT_INTENT], results=results,
         degraded=bool(reason), reason=reason, verified=verified, started=started, lang=lang,
+        source=source,
     )
     if pending:
         # 不可逆写的提议：把 token 交给前端，执行发生在 /confirm/（不经过模型）
@@ -580,16 +613,18 @@ def ask_with_agent(*, user, question: str, history=None, lang: str = 'zh') -> di
 
 
 def _degrade(*, user, question, intents, results, reason, started, note='',
-             verified: bool = True, persist: bool = True, lang: str = 'zh') -> dict:
+             verified: bool = True, persist: bool = True, lang: str = 'zh',
+             source: str = '') -> dict:
     answer = prompts.deterministic_answer(results, reason=reason, note=note, lang=lang)
     return _respond(
         user=user, question=question, answer=answer, intents=intents, results=results,
         degraded=True, reason=reason, verified=verified,
-        started=started, persist=persist, lang=lang,
+        started=started, persist=persist, lang=lang, source=source,
     )
 
 
-def _prepare(*, user, question: str, started: float, lang: str = 'zh', history=None):
+def _prepare(*, user, question: str, started: float, lang: str = 'zh', history=None,
+             source: str = ''):
     """闸门 → 限流 → 写操作 → 意图 → 工具 → 能不能调模型。
 
     :returns: `(early, intents, results)`。`early` 非空表示"这条路已经走完了" ——
@@ -603,7 +638,7 @@ def _prepare(*, user, question: str, started: float, lang: str = 'zh', history=N
         return _respond(
             user=user, question=question, answer=_guard_text(gate, lang=lang), intents=[], results=[],
             degraded=True, reason=gate.reason, verified=True, started=started,
-            persist=gate.reason != 'rate_limited', lang=lang,
+            persist=gate.reason != 'rate_limited', lang=lang, source=source,
         ), [], []
 
     # ①' 限流（被拦下的请求**不落库**，否则重试会把自己锁得更久）
@@ -613,7 +648,7 @@ def _prepare(*, user, question: str, started: float, lang: str = 'zh', history=N
             user=user, question=question,
             answer=words['rate_limited'].format(limit=_rate_limit()),
             intents=[], results=[], degraded=True, reason='rate_limited',
-            verified=True, started=started, persist=False, lang=lang,
+            verified=True, started=started, persist=False, lang=lang, source=source,
         ), [], []
 
     # ②' 不支持的动作（第 630 批；第 634 批提前到写链路之前）——
@@ -629,7 +664,7 @@ def _prepare(*, user, question: str, started: float, lang: str = 'zh', history=N
             user=user, question=question,
             answer=prompts.unsupported_answer(unsupported, lang=lang),
             intents=[CAPABILITY_INTENT], results=[], degraded=False, reason='',
-            verified=True, started=started, lang=lang,
+            verified=True, started=started, lang=lang, source=source,
             links=prompts.unsupported_links(question, unsupported, lang=lang),
         ), [CAPABILITY_INTENT], []
 
@@ -639,7 +674,7 @@ def _prepare(*, user, question: str, started: float, lang: str = 'zh', history=N
                                            history=history, lang=lang)
     if is_action:
         payload = _action_payload(action_result, user=user, question=question,
-                                  started=started, lang=lang)
+                                  started=started, lang=lang, source=source)
         return payload, [ACTION_INTENT], [action_result]
 
     # ③ 意图
@@ -650,22 +685,22 @@ def _prepare(*, user, question: str, started: float, lang: str = 'zh', history=N
             user=user, question=question,
             answer=words['no_intent'] + _can_ask(lang),
             intents=[], results=[], degraded=True, reason='no_intent',
-            verified=True, started=started, lang=lang,
+            verified=True, started=started, lang=lang, source=source,
         ), [], []
 
     # ③ 工具
     results = _execute(_plan(intents, question), user=user)
     if results and not any(result.ok for result in results):
         return _degrade(user=user, question=question, intents=intents, results=results,
-                        reason='tool_failed', started=started, lang=lang), intents, results
+                        reason='tool_failed', started=started, lang=lang, source=source), intents, results
     if all(_is_empty(result) for result in results):
         return _degrade(user=user, question=question, intents=intents, results=results,
-                        reason='empty', started=started, lang=lang), intents, results
+                        reason='empty', started=started, lang=lang, source=source), intents, results
 
     # ④ 模型不可用就降级，不报错（助手是旁路，不能反过来拖垮页面）
     if not llm.enabled():
         return _degrade(user=user, question=question, intents=intents, results=results,
-                        reason='llm_disabled', started=started, lang=lang), intents, results
+                        reason='llm_disabled', started=started, lang=lang, source=source), intents, results
 
     return None, intents, results
 
@@ -706,12 +741,12 @@ def _postprocess(raw: str, results, intents: list[str],
             True, 'verify_failed', False, note)
 
 
-def ask(*, user, question: str, history=None, lang: str = 'zh') -> dict:
+def ask(*, user, question: str, history=None, lang: str = 'zh', source: str = '') -> dict:
     """系统助手的唯一入口（一次返回完整答案）。返回体见框架文档第八节。"""
     started = time.time()
 
     early, intents, results = _prepare(user=user, question=question, started=started,
-                                       lang=lang, history=history)
+                                       lang=lang, history=history, source=source)
     if early is not None:
         return early
 
@@ -727,12 +762,13 @@ def ask(*, user, question: str, history=None, lang: str = 'zh') -> dict:
         logger.warning('系统助手模型调用失败：%s', exc)
         reason = 'timeout' if '超时' in str(exc) else 'llm_error'
         return _degrade(user=user, question=question, intents=intents, results=results,
-                        reason=reason, started=started, lang=lang)
+                        reason=reason, started=started, lang=lang, source=source)
 
     answer, degraded, reason, verified, note = _postprocess(chat.text, results, intents, lang)
     if degraded:
         return _degrade(user=user, question=question, intents=intents, results=results,
-                        reason=reason, started=started, verified=verified, note=note, lang=lang)
+                        reason=reason, started=started, verified=verified, note=note, lang=lang,
+                        source=source)
 
     usage = {
         'prompt_tokens': chat.prompt_tokens,
@@ -742,7 +778,7 @@ def ask(*, user, question: str, history=None, lang: str = 'zh') -> dict:
     return _respond(
         user=user, question=question, answer=answer, intents=intents, results=results,
         degraded=False, reason='', verified=verified, started=started,
-        usage=usage, model=chat.model, lang=lang,
+        usage=usage, model=chat.model, lang=lang, source=source,
     )
 
 
@@ -800,7 +836,7 @@ def _done(payload: dict) -> dict:
     }
 
 
-def ask_stream(*, user, question: str, history=None, lang: str = 'zh'):
+def ask_stream(*, user, question: str, history=None, lang: str = 'zh', source: str = ''):
     """流式版 `ask()`：`meta` → `delta`（多条）→ `done`。
 
     事件序列与农户侧一致（前端可以共用一套解析），差别只有两点：
@@ -818,7 +854,8 @@ def ask_stream(*, user, question: str, history=None, lang: str = 'zh'):
     与"降级时不装成流式"是同一条理由：没有真正的逐字生成，就不该假装有。
     """
     if getattr(settings, 'OPS_AGENT_ENABLED', False):
-        payload = ask_with_agent(user=user, question=question, history=history, lang=lang)
+        payload = ask_with_agent(user=user, question=question, history=history, lang=lang,
+                                 source=source)
         yield _sse('meta', _meta(payload))
         yield _sse('delta', {'text': payload.get('answer') or ''})
         yield _sse('done', _done(payload))
@@ -827,7 +864,7 @@ def ask_stream(*, user, question: str, history=None, lang: str = 'zh'):
     started = time.time()
 
     early, intents, results = _prepare(user=user, question=question, started=started,
-                                       lang=lang, history=history)
+                                       lang=lang, history=history, source=source)
     if early is not None:
         yield _sse('meta', _meta(early))
         yield _sse('delta', {'text': early.get('answer') or ''})
@@ -874,7 +911,7 @@ def ask_stream(*, user, question: str, history=None, lang: str = 'zh'):
         reason = 'timeout' if '超时' in str(exc) else 'llm_error'
         payload = _degrade(
             user=user, question=question, intents=intents, results=results,
-            reason=reason, started=started, lang=lang,
+            reason=reason, started=started, lang=lang, source=source,
         )
         interrupted = ('\n\n（模型调用中断，以下是工具查到的原始结果）\n' if lang != 'en'
                        else '\n\nThe model call was interrupted. Raw tool output follows.\n')
@@ -885,12 +922,13 @@ def ask_stream(*, user, question: str, history=None, lang: str = 'zh'):
     answer, degraded, reason, verified, note = _postprocess(''.join(chunks), results, intents, lang)
     if degraded:
         payload = _degrade(user=user, question=question, intents=intents, results=results,
-                           reason=reason, started=started, verified=verified, note=note, lang=lang)
+                           reason=reason, started=started, verified=verified, note=note, lang=lang,
+                           source=source)
     else:
         payload = _respond(
             user=user, question=question, answer=answer, intents=intents, results=results,
             degraded=False, reason='', verified=verified, started=started,
-            usage=usage, model=model, lang=lang,
+            usage=usage, model=model, lang=lang, source=source,
         )
     yield _sse('done', _done(payload))
 

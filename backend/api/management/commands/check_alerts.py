@@ -52,7 +52,8 @@ def assistant_diagnose_url(question: str) -> str:
     base = (getattr(settings, 'ADMIN_SITE_URL', '') or '').strip().rstrip('/')
     if not base:
         return ''
-    return f'{base}/admin/health?tab=assistant&autorun=1&q={quote(question, safe="")}'
+    return (f'{base}/admin/health?tab=assistant&autorun=1&source=alert_email'
+            f'&q={quote(question, safe="")}')
 
 
 class Command(BaseCommand):

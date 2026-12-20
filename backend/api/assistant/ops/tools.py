@@ -1129,13 +1129,17 @@ def get_feedback_overview(days: int = 30) -> ToolResult:
 
 
 @_tool
-def list_feedback(status: str = 'pending', limit: int = 10) -> ToolResult:
+def list_feedback(status: str = 'pending', limit: int = 10,
+                  sort: str = 'newest', min_age_days: int = 0) -> ToolResult:
     """反馈列表（第 634 批）：只回编号 / 类型 / 状态 / 时间 / 是否带图 / 是否识别纠错。
 
     为什么只回这些：管理员问完"待处理反馈有多少条"后的下一步是"是哪几条"——
     但反馈正文、联系方式、提交人都是用户可控的个人信息，不进外部模型上下文。
     拿到编号后走已有的可逆写（`把反馈 #12 标为已处理` / `回复 #12：…`），
     每次写都有确认/审计/撤销（`docs/系统助手框架.md` 17.5）。
+
+    第 636 批补账龄（清理旧反馈用）：`sort='oldest'` 最旧优先、`min_age_days=N` 只看超过
+    N 天未处理的；每条带 `age_days`（已积压天数），并给 `oldest_age_days`。只读、口径同列表。
     """
     from ...models import Feedback
 
@@ -1147,19 +1151,33 @@ def list_feedback(status: str = 'pending', limit: int = 10) -> ToolResult:
         limit = max(1, min(20, int(limit)))
     except (TypeError, ValueError):
         limit = 10
+    sort = 'oldest' if str(sort or '').strip().lower() in ('oldest', 'asc', 'old') else 'newest'
+    try:
+        min_age_days = max(0, min(3650, int(min_age_days or 0)))
+    except (TypeError, ValueError):
+        min_age_days = 0
     labels = dict(Feedback.STATUS_CHOICES)
     category_labels = dict(Feedback.CATEGORY_CHOICES)
 
-    queryset = Feedback.objects.filter(status=status).order_by('-timestamp', '-id')
+    now = timezone.now()
+    queryset = Feedback.objects.filter(status=status)
+    if min_age_days > 0:
+        queryset = queryset.filter(timestamp__lte=now - timedelta(days=min_age_days))
+    if sort == 'oldest':
+        queryset = queryset.order_by('timestamp', 'id')
+    else:
+        queryset = queryset.order_by('-timestamp', '-id')
     total = queryset.count()
     items = []
     for item in queryset[:limit]:
+        age_days = max(0, int((now - item.timestamp).total_seconds() // 86400))
         items.append({
             'id': item.id,
             'category': item.category,
             'category_label': category_labels.get(item.category, item.category),
             'status': item.status,
             'created': timezone.localtime(item.timestamp).strftime('%Y-%m-%d %H:%M'),
+            'age_days': age_days,
             'has_image': bool(item.image),
             'is_recognition': item.category == 'recognition',
             'is_correct': item.is_correct,
@@ -1170,6 +1188,9 @@ def list_feedback(status: str = 'pending', limit: int = 10) -> ToolResult:
         if row['category'] in by_category:
             by_category[row['category']] = row['n']
     with_image = queryset.exclude(image__isnull=True).exclude(image='').count()
+    oldest = queryset.order_by('timestamp').first()
+    oldest_age_days = (max(0, int((now - oldest.timestamp).total_seconds() // 86400))
+                       if oldest else None)
     remaining = max(0, total - len(items))
     data = {
         'status': status,
@@ -1178,11 +1199,15 @@ def list_feedback(status: str = 'pending', limit: int = 10) -> ToolResult:
         'returned': len(items),
         'limit': limit,
         'remaining': remaining,
+        'sort': sort,
+        'min_age_days': min_age_days,
+        'oldest_age_days': oldest_age_days,
         'items': items,
         'by_category': by_category,
         'with_image': with_image,
         'source': 'Feedback（只含编号/类型/时间，不含正文/联系方式/提交人）',
-        'note': '回答时请逐条列出 items 的编号/类型/时间（不能只给类型分布）；'
+        'note': '回答时请逐条列出 items 的编号/类型/时间/积压天数（不能只给类型分布）；'
+                '问最久/超过 N 天时说明 oldest_age_days 与 total（超过 N 天未处理共几条）；'
                 '处理请按编号：把反馈 #12 标为已处理 / 回复 #12：<内容>；'
                 '更完整的筛选与正文请到 /admin/feedback 查看',
     }
@@ -1191,11 +1216,14 @@ def list_feedback(status: str = 'pending', limit: int = 10) -> ToolResult:
         flag = ' · 带图' if row['has_image'] else ''
         if row['is_recognition']:
             flag += ' · 识别纠错'
-        lines.append(f'#{row["id"]} · {row["category_label"]} · {row["created"]}{flag}')
+        lines.append(f'#{row["id"]} · {row["category_label"]} · {row["created"]} · 积压 {row["age_days"]} 天{flag}')
     if not lines:
         lines = [f'当前没有{labels.get(status, status)}反馈']
+    order_label = '最旧' if sort == 'oldest' else '最近'
+    age_note = f'，超过 {min_age_days} 天未处理' if min_age_days else ''
     evidence = [{
-        'title': f'{labels.get(status, status)}反馈（最近 {len(items)} 条 / 共 {total} 条）',
+        'title': f'{labels.get(status, status)}反馈（{order_label} {len(items)} 条 / 共 {total} 条{age_note}'
+                 + (f'，最旧已 {oldest_age_days} 天' if oldest_age_days is not None else '') + '）',
         'source': 'Feedback（仅编号/类型/时间）',
         'lines': lines,
     }]

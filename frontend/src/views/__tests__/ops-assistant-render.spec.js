@@ -222,8 +222,8 @@ describe('系统助手：?q= 深链预填 / 自动诊断 + 点击观测（第 63
     expect(SOURCE).toContain('delete nextQuery.q');
     expect(SOURCE).toContain('delete nextQuery.autorun');
     expect(SOURCE).toContain('await router.replace({ query: nextQuery })');
-    expect(SOURCE).toContain('if (auto && !opsStore.loading) await submit()');
-    expect(SOURCE).toContain('watch([() => route.query.q, () => route.query.autorun]');
+    expect(SOURCE).toContain("if (q && auto && !opsStore.loading) await submit(source || 'deep_link')");
+    expect(SOURCE).toContain('watch([() => route.query.q, () => route.query.autorun, () => route.query.source]');
   });
 
   it('点击"下一步"先记观测（不阻塞跳转；失败静默）', () => {
@@ -244,5 +244,32 @@ describe('系统助手：?q= 深链预填 / 自动诊断 + 点击观测（第 63
     expect(MESSAGES).toContain('Outcomes (did the task get done?)');
     expect(MESSAGES).toContain('下一步点击');
     expect(MESSAGES).toContain('Next-step clicks');
+  });
+});
+
+describe('系统助手：入口来源 + 动态待办建议（第 636 批）', () => {
+  const API = readFileSync(resolve(HERE, '../../api/opsAssistant.js'), 'utf8');
+  const MESSAGES = readFileSync(resolve(HERE, '../../i18n/messages.js'), 'utf8');
+
+  it('全局/反馈/告警/示例/手输各有 source，随 ask 提交（只用于观测）', () => {
+    expect(SOURCE).toContain("const DEEP_LINK_SOURCES = ['global_entry', 'feedback_row', 'alert_email']");
+    expect(SOURCE).toContain('delete nextQuery.source');
+    expect(SOURCE).toContain('await opsStore.ask(text, { lang: answerLang.value, source: origin })');
+    expect(SOURCE).toContain("submit('suggestion')");
+    expect(STORE).toContain('source = \'\'');
+    expect(API).toContain('body: JSON.stringify({ question, history, lang, source })');
+  });
+
+  it('示例来自 stats.suggestions（当下真实待办）；没有时退回固定 5 句', () => {
+    expect(SOURCE).toContain('stats.value.suggestions');
+    expect(SOURCE).toContain('dynamic.length');
+    expect(SOURCE).toContain("t('opsAssistant.example1')");
+  });
+
+  it('观测区展示入口来源分布', () => {
+    expect(SOURCE).toContain('stats.by_source');
+    expect(SOURCE).toContain("t('opsAssistant.statsSources')");
+    expect(MESSAGES).toContain("statsSources: '入口来源'");
+    expect(MESSAGES).toContain("statsSources: 'Entry sources'");
   });
 });
