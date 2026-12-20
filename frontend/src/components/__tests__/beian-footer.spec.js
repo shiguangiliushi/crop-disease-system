@@ -4,7 +4,9 @@
  * 上线前用到的两个号必须真的进构建：ICP 号（VITE_ICP_NUMBER）与公安联网备案号
  * （VITE_POLICE_NUMBER，用户 2026-12 提供的 粤公网安备44030002021079号）。
  * 公安备案同时要展示官方徽标并链接到 beian.mps.gov.cn；徽标使用官方下载的 PNG，不自绘。
- * ⚠️ 若 ICP 号后续更换（当前代码里是 桂ICP备2026029123号-1），请同步改 .env.production 与本测试。
+ * 2026-12-21 已按备案记录核对：网站 `shiguangiliushi.com`、状态有效；ICP 为 桂ICP备2026029123号-1、
+ * 公安为 粤公网安备44030002021079号（两号省份字头不同，以备案记录为准）。
+ * ⚠️ 若 ICP 号后续更换，请同步改 .env.production 与本测试。
  */
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
