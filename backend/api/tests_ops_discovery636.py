@@ -195,7 +195,9 @@ class OpsSourceAndSuggestions636Tests(APITestCase):
         self.assertLess(answer.index(f'#{oldest.id}'), answer.index(f'#{newer.id}'))
         self.assertIn('积压 120 天', answer)
         self.assertIn('最旧', answer)
-        self.assertEqual(body['links'][0]['to'], '/admin/feedback?status=pending')
+        self.assertEqual(body['links'][0]['key'], 'feedback_oldest')
+        self.assertEqual(body['links'][0]['to'], '/admin/feedback?status=pending&ordering=timestamp')
+        self.assertEqual(body['links'][0]['label'], '查看最久未处理的反馈')
         self.assertEqual(OpsAssistantTurn.objects.latest('id').source, 'suggestion')
 
 

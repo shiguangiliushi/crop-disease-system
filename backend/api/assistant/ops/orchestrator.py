@@ -85,6 +85,7 @@ _INTENT_LINKS: dict[str, tuple[tuple[str, str], ...]] = {
 }
 _INTENT_LINK_LABELS: dict[str, dict[str, str]] = {
     'feedback_pending': {'zh': '查看待处理反馈', 'en': 'View pending feedback'},
+    'feedback_oldest': {'zh': '查看最久未处理的反馈', 'en': 'View oldest pending feedback'},
     'feedback': {'zh': '打开反馈管理', 'en': 'Open feedback management'},
     'users': {'zh': '打开用户管理', 'en': 'Open user management'},
     'health': {'zh': '打开系统健康', 'en': 'Open system health'},
@@ -95,13 +96,22 @@ _INTENT_LINK_LABELS: dict[str, dict[str, str]] = {
 }
 
 
-def _intent_links(intents: list[str], lang: str = 'zh') -> list[dict]:
-    """按意图给出"回答后面可点的下一步"（固定动作，不经过模型/不改变权限）。"""
+def _intent_links(intents: list[str], lang: str = 'zh', question: str = '') -> list[dict]:
+    """按意图给出"回答后面可点的下一步"（固定动作，不经过模型/不改变权限）。
+
+    第 636 批：反馈问题里问"最久 / 最旧 / 超过 N 天 / 没处理"时，深链带上
+    `ordering=timestamp`（最旧优先），页面下拉同步为「最久优先」——清旧账少一步手动排序。
+    """
     code = 'en' if str(lang or '').lower().startswith('en') else 'zh'
     links: list[dict] = []
     seen: set[str] = set()
     for intent in intents or []:
         for key, to in _INTENT_LINKS.get(intent, ()):
+            if key == 'feedback_pending' and any(
+                    word in (question or '')
+                    for word in ('最久', '最旧', '最早', '积压', '账龄', '超过', '没处理', '未处理')):
+                key = 'feedback_oldest'
+                to = '/admin/feedback?status=pending&ordering=timestamp'
             if to in seen:
                 continue
             seen.add(to)
@@ -410,7 +420,7 @@ def _respond(*, user, question: str, answer: str, intents: list[str],
         'compacted': prompts.is_compacted(results),
         #: 第 634 批：可点击的"下一步"（管理页深链）；由意图或能力边界给出，模型不参与。
         #: 恒定存在（没有就是 []）——前端不需要判断"有没有这个键"。
-        'links': list(links) if links is not None else _intent_links(intents, lang),
+        'links': list(links) if links is not None else _intent_links(intents, lang, question=question),
     }
     turn = None
     if persist and user is not None:
