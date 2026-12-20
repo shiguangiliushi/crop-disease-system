@@ -379,7 +379,7 @@ export const zhCN = {
     calendar: '日历',
     reminders: '农事提醒',
     consult: '咨询',
-    news: '动态',
+    news: '资讯',
     forum: '论坛',
     about: '关于',
   },
