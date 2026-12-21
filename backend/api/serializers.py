@@ -1252,6 +1252,23 @@ class NewsSerializer(serializers.ModelSerializer):
         """
         if 'external_url' in attrs and attrs['external_url'] is None:
             attrs['external_url'] = ''
+
+        # 第 641 批：农技资讯「只发自有内容」发布约束（开启时生效；草稿不拦）
+        # 只允许：source='本站编辑整理' + category in ('tech','notice') 的已发布内容；
+        # 管理员把外部来源/政策/行情等设为 is_published=True 时直接 400，避免再次误发。
+        from django.conf import settings as _django_settings
+        from .agri_info_content import AGRI_SOURCE, PUBLIC_NEWS_CATEGORIES
+
+        if getattr(_django_settings, 'NEWS_AGRI_ONLY_PUBLIC', False):
+            instance = self.instance
+            category = attrs.get('category', getattr(instance, 'category', None))
+            source = attrs.get('source', getattr(instance, 'source', '')) or ''
+            # 新建时模型默认 is_published=True；未显式传也要按"将发布"校验，避免绕过
+            want_publish = attrs.get('is_published', getattr(instance, 'is_published', True))
+            if want_publish and (category not in PUBLIC_NEWS_CATEGORIES or source.strip() != AGRI_SOURCE):
+                raise serializers.ValidationError({
+                    'detail': '农技资讯只允许发布来源为「本站编辑整理」且分类为「农技科普 / 平台公告」的内容；请存为草稿，或调整来源/分类后再发布。',
+                })
         return super().validate(attrs)
 
     def validate_summary(self, value):

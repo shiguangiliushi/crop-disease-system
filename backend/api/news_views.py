@@ -33,6 +33,8 @@ from .views_news_subscription import notify_news_subscribers
 from .capabilities import MODULE_NEWS, has_content_module
 # 第 639 批：新闻模块服务端开关（关闭时非管理/非内容维护者 → 404；管理员/编辑员仍可管理）
 from .public_modules import NewsModulePermission
+# 第 641 批：农技资讯只公开自有内容（来源/分类口径与数据订正共用一份）
+from .agri_info_content import AGRI_SOURCE, PUBLIC_NEWS_CATEGORIES
 # 第 91 批：图片上传统一校验（大小上限 + 按文件头探测真实格式 + 随机文件名）
 from .image_validation import (
     ALLOWED_FORMATS,
@@ -322,9 +324,13 @@ class NewsViewSet(viewsets.ModelViewSet):
         queryset = News.objects.all().prefetch_related('related_pests').order_by('-created_at')
         if self._can_manage_news(self.request.user):
             return queryset
-        return queryset.filter(is_published=True).filter(
+        public_qs = queryset.filter(is_published=True).filter(
             Q(published_at__isnull=True) | Q(published_at__lte=timezone.now())
         )
+        # 第 641 批：开启「只发自有内容」约束后，非管理员即使拿到旧文/误发内容也读不到
+        if getattr(settings, 'NEWS_AGRI_ONLY_PUBLIC', False):
+            public_qs = public_qs.filter(category__in=PUBLIC_NEWS_CATEGORIES, source=AGRI_SOURCE)
+        return public_qs
 
     # ------------------------------------------------------------------
     # 第 399 批：列表公共筛选 / 排序（list 与 recent 共用，避免两个列表接口参数同名不同行为）

@@ -1066,6 +1066,14 @@ PUBLIC_FORUM_ENABLED = _env_bool('PUBLIC_FORUM_ENABLED', _PUBLIC_MODULES_DEFAULT
 PUBLIC_NEWS_ENABLED = _env_bool('PUBLIC_NEWS_ENABLED', _PUBLIC_MODULES_DEFAULT)
 PUBLIC_CONSULT_ENABLED = _env_bool('PUBLIC_CONSULT_ENABLED', _PUBLIC_MODULES_DEFAULT)
 
+# 第 641 批：农技资讯「只发自有内容」的发布约束。
+# 开启时（生产默认开、开发/测试默认关；便于既有 news 测试保持原行为）：
+#   · 公开列表/详情/最近/标签/相关推荐只返回 source='本站编辑整理' 且 category in ('tech','notice') 的已发布资讯；
+#   · 管理员/新闻编辑仍可在后台看到全部；但通过 API 把不合规内容设为 is_published=True 会被 400 拦截；
+#   · 草稿（is_published=False）不拦，便于保存历史旧文或待整理素材。
+# 生产 backend/.env 可显式写 NEWS_AGRI_ONLY_PUBLIC=true。
+NEWS_AGRI_ONLY_PUBLIC = _env_bool('NEWS_AGRI_ONLY_PUBLIC', not _PUBLIC_MODULES_DEFAULT)
+
 # ============================================================================
 # AI 识别（第 107 批）
 # ----------------------------------------------------------------------------

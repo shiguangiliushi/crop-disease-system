@@ -1,26 +1,27 @@
 """
-添加示例新闻（演示数据）
+添加示例资讯（演示数据，**全部为明确标注的示例内容 + 虚拟来源**）
 
-⚠️ **不要在生产库上跑**。它会：
-  · 写入 5 条假新闻 —— 来源写的是"农业农村部""中国农业科学院"等**真实机构名**，
-    混进真数据里很难分辨；
-  · 库里没有超管时**顺手建一个超管账号** —— 改前用的是 admin/admin123 这种弱口令，
-    而这个仓库是公开的，等于把后台入口一起公开了。
+⚠️ 不要在生产库上跑。它会：
+  · 写入 3 条【示例】资讯 —— 标题以「【示例】」开头、来源为「示例来源（本站演示数据）」，
+    正文开头写明「示例内容·非真实资讯」；**不再冒充农业农村部/中国农业科学院等真实机构**；
+  · 库里没有超管时顺手建一个超管账号（口令由 --admin-password 指定，或随机生成只打印一次）。
 
-护栏（2026-10 安全核查）：
-  · DJANGO_DEBUG=False（生产）时**默认拒绝执行**，确需执行加 --force；
-  · 建超管的口令由 --admin-password 指定，不传则随机生成并打印一次。
+护栏：DJANGO_DEBUG=False（生产）时默认拒绝执行；确需执行加 --force。
 """
 from django.conf import settings
 from django.core.management.base import BaseCommand, CommandError
 from django.contrib.auth import get_user_model
-from django.utils import timezone
+
 from api.models import News
+
 import secrets
-import random
+
+SAMPLE_SOURCE = '示例来源（本站演示数据）'
+SAMPLE_SOURCE_EN = 'Demo source (sample content)'
+
 
 class Command(BaseCommand):
-    help = 'Adds sample news articles to the database（演示数据，禁止在生产库运行）'
+    help = 'Adds sample news articles to the database（演示数据：明确标注示例内容 + 虚拟来源，禁止在生产库运行）'
 
     def add_arguments(self, parser):
         parser.add_argument('--force', action='store_true',
@@ -35,15 +36,12 @@ class Command(BaseCommand):
                 '确实需要就加 --force。'
             )
         User = get_user_model()
-        
-        # Get or create a superuser for the author
+
         admin_user = User.objects.filter(is_superuser=True).first()
         if not admin_user:
             password = options['admin_password'] or secrets.token_urlsafe(16)
             admin_user = User.objects.create_superuser(
-                username='admin',
-                email='admin@example.com',
-                password=password
+                username='admin', email='admin@example.com', password=password,
             )
             self.stdout.write(self.style.SUCCESS('Created admin user'))
             self.stdout.write(self.style.WARNING(
@@ -52,40 +50,23 @@ class Command(BaseCommand):
 
         sample_news = [
             {
-                'title': '2025年农作物病虫害防治新技术研讨会圆满结束',
-                'content': '2025年5月15日，全国农作物病虫害防治新技术研讨会在北京成功举办。来自全国各地的农业专家、学者和从业人员齐聚一堂，共同探讨了最新的病虫害防治技术和发展趋势。会议重点讨论了生物防治、智能监测和绿色防控等前沿技术。',
-                'source': '中国农业科学院',
-                'is_published': True,
-                'created_at': timezone.now() - timezone.timedelta(days=10)
+                'title': '【示例】本站演示：农技资讯内容说明',
+                'content': '【示例内容·非真实资讯】本文仅用于演示农技资讯的列表、详情与分类展示，不代表任何真实机构、政策或农事建议。演示环境之外请以本站正式发布的编辑整理内容为准。',
+                'source': SAMPLE_SOURCE,
+                'category': 'notice',
             },
             {
-                'title': '智能识别系统助力农作物病虫害精准防治',
-                'content': '近日，国内首款基于深度学习的农作物病虫害智能识别系统正式上线。该系统能够识别200多种常见病虫害，准确率达95%以上，为农民提供了便捷的病虫害诊断服务。专家表示，该技术将大幅提升我国农作物病虫害防治水平。',
-                'source': '农业农村部',
-                'is_published': True,
-                'created_at': timezone.now() - timezone.timedelta(days=5)
+                'title': '【示例】本站演示：田间拍照识别小贴士',
+                'content': '【示例内容·非真实资讯】拍摄时让叶片占满画面、病斑清晰可见；顺光拍摄，避开阴影反光。低置信度时可按结果页提示补拍近景、叶背或整株。本文仅用于演示，不构成诊断或用药建议。',
+                'source': SAMPLE_SOURCE,
+                'category': 'tech',
             },
             {
-                'title': '2025年第二季度全国农作物病虫害发生趋势预测',
-                'content': '根据农业农村部最新监测数据，预计2025年第二季度全国农作物病虫害总体呈中等偏重发生态势。其中，小麦赤霉病、水稻稻飞虱等病虫害在部分地区可能偏重发生。专家建议各地加强监测预警，及时采取防治措施。',
-                'source': '全国农业技术推广服务中心',
-                'is_published': True,
-                'created_at': timezone.now() - timezone.timedelta(days=2)
+                'title': '【示例】本站演示：冬季清园要点（演示）',
+                'content': '【示例内容·非真实资讯】休眠期结合修剪清除病僵果、死枝与病残体，集中处理。本文仅用于演示资讯详情、目录与关联病害展示；具体农事操作请以当地植保部门指导为准。',
+                'source': SAMPLE_SOURCE,
+                'category': 'tech',
             },
-            {
-                'title': '绿色防控技术助力农业可持续发展',
-                'content': '在近日举办的绿色农业论坛上，专家指出，推广绿色防控技术是实现农业可持续发展的重要途径。通过天敌利用、生物农药等绿色防控手段，不仅可以有效控制病虫害，还能减少化学农药使用，保护生态环境。',
-                'source': '中国农业科技报',
-                'is_published': True,
-                'created_at': timezone.now() - timezone.timedelta(days=1)
-            },
-            {
-                'title': '智慧农业：病虫害远程诊断系统即将上线',
-                'content': '由多家科研机构联合研发的农作物病虫害远程诊断系统已完成测试，预计下月正式上线。该系统整合了人工智能、大数据和物联网技术，农民只需上传作物照片，即可获得专业的病虫害诊断和防治建议。',
-                'source': '农业信息化研究所',
-                'is_published': True,
-                'created_at': timezone.now()
-            }
         ]
 
         for news_data in sample_news:
@@ -94,14 +75,15 @@ class Command(BaseCommand):
                 defaults={
                     'content': news_data['content'],
                     'source': news_data['source'],
-                    'is_published': news_data['is_published'],
-                    'created_at': news_data['created_at'],
-                    'author': admin_user
-                }
+                    'source_en': SAMPLE_SOURCE_EN,
+                    'category': news_data['category'],
+                    'is_published': True,
+                    'author': admin_user,
+                },
             )
             if created:
-                self.stdout.write(self.style.SUCCESS(f'Successfully added news: {news.title}'))
+                self.stdout.write(self.style.SUCCESS(f'Successfully added sample news: {news.title}'))
             else:
                 self.stdout.write(self.style.WARNING(f'News already exists: {news.title}'))
 
-        self.stdout.write(self.style.SUCCESS('Successfully added sample news articles'))
+        self.stdout.write(self.style.SUCCESS('Successfully added sample news articles (clearly marked demo content)'))
