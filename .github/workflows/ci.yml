@@ -12,6 +12,7 @@
 #
 #   backend  —— Django check + 迁移一致性 + 全量测试 + 覆盖率门禁（fail_under=60）
 #   frontend —— eslint / i18n 三查 / 组件注册 / 文档标题 / vitest / 构建
+#   mobile   —— /m/ 的 i18n 对称、助手回答受控排版、通知落点纯函数 + /m/ 构建（第 642 批）
 #   docs     —— 行尾必须 LF + 相对链接必须存在
 #
 # 依赖漏洞扫描（第 532 批）挂在前两个 job 里：python 用 pip-audit 扫已装环境，
@@ -164,6 +165,38 @@ jobs:
       - name: 生产构建
         working-directory: frontend
         run: npm run build
+
+  mobile:
+    name: 移动端 /m/ · i18n + 助手排版/通知落点 + 构建（第 642 批）
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 安装 Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+
+      - name: 安装依赖
+        working-directory: mobile
+        run: npm ci
+
+      - name: i18n 中英 key 对称
+        working-directory: mobile
+        run: npm run check:i18n
+
+      - name: 助手回答受控排版 + 通知点击落点（纯函数）
+        working-directory: mobile
+        run: |
+          node scripts/verify-assistant-text.mjs
+          node scripts/verify-notification-target.mjs
+
+      - name: 生产构建（/m/ 基路径）
+        working-directory: mobile
+        run: npm run build -- --base=/m/
 
   docs:
     name: 文档 · 行尾与相对链接

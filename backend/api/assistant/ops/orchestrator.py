@@ -93,7 +93,16 @@ _INTENT_LINK_LABELS: dict[str, dict[str, str]] = {
     'dashboard': {'zh': '打开数据看板', 'en': 'Open dashboard'},
     'quality': {'zh': '打开识别质量', 'en': 'Open recognition quality'},
     'models': {'zh': '打开模型版本', 'en': 'Open model versions'},
+    'feedback_item': {'zh': '前往处理反馈', 'en': 'Handle this feedback'},
 }
+
+#: 第 642 批：单条反馈详情 / 回复草稿的识别词（读问题；写操作已在 `_run_action` 独占）
+_FEEDBACK_DETAIL_WORDS = (
+    '详情', '内容', '正文', '写了什么', '说的是什么', '具体情况', '完整', '截图',
+    '怎么回', '如何回', '回复建议', '回复草稿', '怎么答复', '如何答复', '回什么',
+    '怎么回复', '如何回复', '回复什么', '怎么写回复', 'detail', 'reply', 'draft',
+    'respond', 'response', 'content',
+)
 
 
 def _intent_links(intents: list[str], lang: str = 'zh', question: str = '') -> list[dict]:
@@ -105,7 +114,19 @@ def _intent_links(intents: list[str], lang: str = 'zh', question: str = '') -> l
     code = 'en' if str(lang or '').lower().startswith('en') else 'zh'
     links: list[dict] = []
     seen: set[str] = set()
+    fb_id = intent_mod.find_feedback_id(question)
+    fb_detail = bool(fb_id is not None and any(
+        word in (question or '').lower() for word in _FEEDBACK_DETAIL_WORDS))
     for intent in intents or []:
+        if intent == 'feedback' and fb_detail:
+            # 第 642 批：指明编号的详情/回复问题 → 直接带搜索参数打开该反馈（现有搜索支持按编号）
+            base = _INTENT_LINK_LABELS['feedback_item'][code]
+            label = f'{base} #{fb_id}'
+            to = f'/admin/feedback?search={fb_id}'
+            if to not in seen:
+                seen.add(to)
+                links.append({'key': 'feedback_item', 'label': label, 'to': to})
+            continue
         for key, to in _INTENT_LINKS.get(intent, ()):
             if key == 'feedback_pending' and any(
                     word in (question or '')
@@ -177,6 +198,19 @@ def _plan(intents: list[str], question: str) -> list[tuple[str, dict]]:
     plan: list[tuple[str, dict]] = []
     names: set[str] = set()
     for item in intents:
+        # 第 642 批：反馈详情 / 回复草稿（T2 最小闭环）——
+        #   · 管理员原话里点名了反馈编号 → 只查该条详情（含 2 条只读草稿），不再泛查概览/列表；
+        #   · 问"这条反馈怎么回"但没编号 → 只列最近待处理候选（3 条），让管理员补编号，绝不猜是哪条。
+        if item == 'feedback':
+            fb_id = intent_mod.find_feedback_id(question)
+            if fb_id is not None:
+                plan.append(('get_feedback_detail', {'feedback_id': fb_id}))
+                names.add('get_feedback_detail')
+                continue
+            if any(word in (question or '').lower() for word in _FEEDBACK_DETAIL_WORDS):
+                plan.append(('list_feedback', {'status': 'pending', 'limit': 3}))
+                names.add('list_feedback')
+                continue
         for name, kwargs in INTENT_TOOLS.get(item, ()):
             if name in names:
                 continue

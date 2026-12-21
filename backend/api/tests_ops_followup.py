@@ -159,7 +159,8 @@ class OpsFeedbackList634Tests(TestCase):
 
     def test_tool_registered_and_schema_covered(self):
         self.assertIn('list_feedback', tools.TOOLS)
-        self.assertEqual(len(tools.TOOLS), 13)
+        # 第 642 批：+ get_feedback_detail（T2 反馈详情/回复草稿），13 → 14
+        self.assertEqual(len(tools.TOOLS), 14)
         from .assistant.agent import tools as agent_tools
         names = {item['function']['name'] for item in agent_tools.read_schemas()}
         self.assertEqual(names, set(tools.TOOLS))

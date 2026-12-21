@@ -1465,12 +1465,18 @@ class FeedbackView(viewsets.ModelViewSet):
         # 第 27 批：关键字搜索（管理端"反馈管理"按提交人或内容查）
         search = (self.request.query_params.get('search') or '').strip()
         if search:
-            queryset = queryset.filter(
+            condition = (
                 Q(user__username__icontains=search) |
                 Q(suggestion__icontains=search) |
                 Q(disease_name__icontains=search) |
                 Q(admin_reply__icontains=search)
             )
+            # 第 642 批：支持按反馈编号直达（「#12」/「12」）—— 助手详情回答的
+            # 「前往处理反馈 #12」按钮链到 /admin/feedback?search=12，页面无需新增加载逻辑。
+            search_id = search.lstrip('#＃')
+            if search_id.isdigit():
+                condition |= Q(pk=int(search_id))
+            queryset = queryset.filter(condition)
 
         # 管理员可按提交人筛选
         user_id = (self.request.query_params.get('user') or '').strip()
