@@ -59,3 +59,23 @@ describe('农技资讯栏目定位（第 640 批）', () => {
     expect(ROUTER).toMatch(/path: '\/news\/:id\/edit',[\s\S]{0,220}requiresAdmin: true/);
   });
 });
+
+describe('农技资讯空列表口径（第 643 批：C 暂时保留入口）', () => {
+  it('暂无已发布内容：有明确说明与下一步提示（中英成对），不再只写“暂无资讯”', () => {
+    expect(MESSAGES).not.toContain("noNews: '暂无资讯'");
+    expect(MESSAGES).toContain("noNews: '当前暂无已发布内容'");
+    expect(MESSAGES).toContain("noNews: 'No info published yet'");
+    expect(MESSAGES).toContain("noNewsHint: '本栏目只发布本站编辑整理的农技科普与平台公告，有新内容会在这里更新。'");
+    expect(MESSAGES).toContain("noNewsHint: 'This section only publishes in-house agronomy guides and platform notices. New items will appear here.'");
+    expect(NEWS_VIEW).toContain("t('news.noNewsHint')");
+    expect(NEWS_VIEW).toContain('class="news-empty-hint"');
+  });
+
+  it('筛选无匹配与整栏为空区分；空列表时隐藏“怎么用好农技资讯”指南', () => {
+    expect(MESSAGES).toContain("noMatch: '没有找到符合条件的资讯'");
+    expect(MESSAGES).toContain("noMatchHint: '可以试试更换关键词、分类或时间范围。'");
+    expect(NEWS_VIEW).toContain("hasActiveFilter ? t('news.noMatch') : t('news.noNews')");
+    expect(NEWS_VIEW).toContain('const hasActiveFilter = computed');
+    expect(NEWS_VIEW).toMatch(/<PageExtras\s+v-if="newsList\.length > 0"/);
+  });
+});

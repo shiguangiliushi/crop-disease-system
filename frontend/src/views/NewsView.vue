@@ -416,7 +416,13 @@
           </el-card>
         </div>
 
-        <el-empty v-if="!listLoading && newsList.length === 0" :description="t('news.noNews')" />
+        <el-empty
+          v-if="!listLoading && newsList.length === 0"
+          :description="hasActiveFilter ? t('news.noMatch') : t('news.noNews')"
+          class="news-empty"
+        >
+          <p class="news-empty-hint">{{ hasActiveFilter ? t('news.noMatchHint') : t('news.noNewsHint') }}</p>
+        </el-empty>
 
         <div class="pagination" v-if="total > 0">
           <el-pagination
@@ -439,8 +445,9 @@
 
     <!-- 第 31 批：新闻列表下面原来直接就是页脚，补一块"怎么用好行业动态"的说明 -->
     <!-- 第 63 批：卡片内容改由脚本 computed 生成，随语言切换 -->
-    <PageExtras
-      icon="fas fa-newspaper"
+<PageExtras
+  v-if="newsList.length > 0"
+  icon="fas fa-newspaper"
       :title="t('news.guideTitle')"
       :subtitle="t('news.guideSubtitle')"
       :items="guideItems"
@@ -996,6 +1003,10 @@ const ordering = ref('recent');
 const dateRange = ref('all');
 const selectedTags = ref([]);
 const hotTags = ref([]);
+// 第 643 批：空列表文案区分「整栏暂无已发布内容」与「当前筛选无匹配」
+const hasActiveFilter = computed(() => Boolean(
+  activeCategory.value || searchQuery.value.trim() || dateRange.value !== 'all' || selectedTags.value.length
+));
 // 第 399 批 · P0-1：头条段。列表请求带 featured=1 时后端单独返回，
 // 且这几条已从 results/count 里剔除；老后端没有该字段时保持 []。
 const featuredList = ref([]);
@@ -3068,5 +3079,18 @@ watch(() => Boolean(authStore.user), () => {
   .subscribe-btn {
     flex: 0 1 auto;
   }
+}
+/* 第 643 批：空状态说明（暂无已发布内容 / 筛选无匹配） */
+.news-empty {
+  padding: 36px 16px;
+}
+
+.news-empty-hint {
+  margin: 4px auto 0;
+  max-width: 520px;
+  color: #6b7280;
+  font-size: 14px;
+  line-height: 1.75;
+  text-align: center;
 }
 </style>
