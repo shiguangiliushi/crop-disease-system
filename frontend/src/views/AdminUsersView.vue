@@ -193,8 +193,18 @@
               {{ row.username?.[0]?.toUpperCase() }}
             </el-avatar>
             <div class="user-cell-text">
-              <span class="user-name">{{ row.username }}</span>
-              <span class="user-email">{{ row.email || t('adminUsers.noEmail') }}</span>
+                  <span class="user-name">{{ row.username }}</span>
+                  <span class="user-email">{{ row.email || t('adminUsers.noEmail') }}</span>
+                  <!-- 第 644 批：管理员备注此前只在详情弹窗的文本框里可见；列表补一个徽标，
+                       保存后 reload 即出现（备注≠用户名/姓名，不改变用户身份展示）。 -->
+                  <span
+                    v-if="row.admin_note"
+                    class="user-admin-note"
+                    :title="row.admin_note"
+                  >
+                    <i class="fas fa-note-sticky"></i>
+                    {{ t('adminUsers.adminNoteShow', { note: row.admin_note }) }}
+                  </span>
               <!--
                 第 128 批：编辑员要能一眼看出"他管哪几块" ——
                 否则列表里只剩一个"信息编辑员"标签，还得点开弹窗才知道细节。
@@ -350,9 +360,17 @@
             <div class="detail-tags">
               <el-tag size="small" effect="plain" :type="roleTagType(detail)">{{ roleLabel(detail) }}</el-tag>
               <el-tag size="small" :type="statusTagType(detail)" effect="light">{{ statusLabel(detail) }}</el-tag>
-              <el-tag v-if="detail.is_expert" size="small" type="success" effect="dark">
-                <i class="fas fa-user-tie"></i> {{ detail.expert_title || t('adminUsers.statusExpert') }}
-              </el-tag>
+                  <el-tag v-if="detail.is_expert" size="small" type="success" effect="dark">
+                    <i class="fas fa-user-tie"></i> {{ detail.expert_title || t('adminUsers.statusExpert') }}
+                  </el-tag>
+                  <span
+                    v-if="detail.admin_note"
+                    class="detail-admin-note"
+                    :title="detail.admin_note"
+                  >
+                    <i class="fas fa-note-sticky"></i>
+                    {{ t('adminUsers.adminNoteShow', { note: detail.admin_note }) }}
+                  </span>
             </div>
           </div>
         </div>
@@ -2356,6 +2374,28 @@ export default {
   white-space: nowrap;
 }
 
+/* 第 644 批：管理员备注徽标（列表用户列 + 详情头部）；备注过长省略，悬浮看全文 */
+.user-admin-note {
+  align-self: flex-start;
+  margin-top: 2px;
+  max-width: 100%;
+  padding: 1px 6px;
+  border: 1px solid #f1d88a;
+  border-radius: 6px;
+  background: #fff8e1;
+  color: #8a5a00;
+  font-size: 11.5px;
+  line-height: 1.5;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.user-admin-note i {
+  margin-right: 4px;
+  font-size: 10px;
+}
+
 /* 第 128 批：编辑员的模块标签（列表里一眼看出"他管哪几块"） */
 .user-modules {
   margin-top: 2px;
@@ -2419,6 +2459,24 @@ export default {
   gap: 6px;
   flex-wrap: wrap;
   margin-top: 5px;
+}
+
+/* 第 644 批：详情头部的管理员备注徽标 */
+.detail-admin-note {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  padding: 1px 7px;
+  border: 1px solid #f1d88a;
+  border-radius: 6px;
+  background: #fff8e1;
+  color: #8a5a00;
+  font-size: 12px;
+  line-height: 1.6;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .detail-section {
