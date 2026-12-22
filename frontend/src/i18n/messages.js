@@ -201,6 +201,13 @@ export const zhCN = {
     statsLinkClicks: '下一步点击（{rate} · {total} 次）',
     statsRepeat: '重复提问率（{turns} 次）',
     statsPendingOutcome: '待确认写：确认 {confirmed} / 取消 {cancelled} / 过期 {expired}',
+    // 第 645 批：模型 token 用量（只统计 provider 返回的 usage；不含金额）
+    statsTokensTitle: '模型 token 用量（仅模型调用，不含金额）',
+    statsTokensTotal: '合计 token（输入 + 输出）',
+    statsTokensPrompt: '输入 token',
+    statsTokensCompletion: '输出 token',
+    statsTokensCoverage: '有模型用量 {used}/{total} 轮',
+    statsTokensNote: '只统计模型供应商返回的 usage；规则应答、降级、限流、待确认/取消等未调用模型（或供应商未返回 usage）的轮次不计入。写操作规划与 Agent 多轮调用已汇总；不换算金额。',
     // 第 636 批：入口来源分布
     statsSources: '入口来源',
     sourceUnknown: '未标记（旧问答）',
@@ -4226,6 +4233,13 @@ export const en = {
     statsLinkClicks: 'Next-step clicks ({rate} · {total})',
     statsRepeat: 'Repeat-question rate ({turns})',
     statsPendingOutcome: 'Pending writes: confirmed {confirmed} / cancelled {cancelled} / expired {expired}',
+    // Batch 645: model token usage (provider-reported usage only; no cost estimate)
+    statsTokensTitle: 'Model token usage (model calls only; no cost)',
+    statsTokensTotal: 'Total tokens (input + output)',
+    statsTokensPrompt: 'Input tokens',
+    statsTokensCompletion: 'Output tokens',
+    statsTokensCoverage: 'Turns with reported usage: {used}/{total}',
+    statsTokensNote: 'Counts only provider-reported usage; rule-based replies, degraded/rate-limited turns, pending confirmations/cancellations that did not call the model (or had no usage returned) are excluded. Write-action planning and multi-step agent calls are included. No monetary estimate.',
     // Batch 636: entry-source distribution
     statsSources: 'Entry sources',
     sourceUnknown: 'unmarked (older turns)',

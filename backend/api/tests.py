@@ -21433,7 +21433,11 @@ class OpsAssistantStatsTests(APITestCase):
         self.assertAlmostEqual(totals['unverified_rate'], round(2 / 3, 4))
         # 只算没降级的那两条：(4000 + 2000) / 2
         self.assertEqual(totals['avg_latency_ms'], 3000)
-        self.assertEqual(totals['tokens'], {'prompt': 300, 'completion': 60})
+        # 第 645 批：tokens 增补 total / 覆盖轮次 / 覆盖率（仅模型调用、不含金额）
+        self.assertEqual(totals['tokens'], {
+            'prompt': 300, 'completion': 60, 'total': 360,
+            'turns_with_usage': 3, 'coverage_rate': 1.0,
+        })
         self.assertEqual(data['range']['days'], 7)
 
     def test_reason_labels_and_intent_breakdown(self):

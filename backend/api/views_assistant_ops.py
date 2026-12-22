@@ -367,22 +367,45 @@ def _days_from(request) -> int:
 
 
 def _token_totals(turns) -> dict:
-    """token 合计（与 `views_assistant_admin._token_totals` 同一手法：库不支持就退化成 Python）"""
+    """token 合计 + 覆盖轮次（第 645 批：改读整数字段，SQL 聚合；不再受 JSON 聚合/500 条扫描限制）。
+
+    口径：
+      · `prompt/completion/total` 只来自**模型供应商返回**的 usage（不估算、不写死）；
+      · `turns_with_usage` = 输入或输出 token > 0 的问答数；`coverage_rate` = 它 / 窗口内总问答数；
+      · 规则应答、降级、限流、待确认/取消等未调用模型（或供应商未返回 usage）的轮次不进分子，
+        但仍进分母 —— 用来看"有多少问答真的带用量"；不含金额换算。
+      · 老库/异常时退回 Python 全量扫描整数字段（不再截断 500 条）；仅当字段缺失（迁移未跑）才可能异常。
+    """
+    total_turns = turns.count()
+    prompt = completion = with_usage = 0
     try:
         row = turns.aggregate(
-            prompt=Sum('usage__prompt_tokens'),
-            completion=Sum('usage__completion_tokens'),
+            prompt=Sum('prompt_tokens'),
+            completion=Sum('completion_tokens'),
         )
-        return {'prompt': int(row['prompt'] or 0), 'completion': int(row['completion'] or 0)}
+        prompt = int(row['prompt'] or 0)
+        completion = int(row['completion'] or 0)
+        with_usage = turns.filter(
+            Q(prompt_tokens__gt=0) | Q(completion_tokens__gt=0)
+        ).count()
     except Exception:  # noqa: BLE001 —— 只读路径，宁慢不 500
-        prompt = completion = 0
-        for usage in turns.values_list('usage', flat=True)[:TOOL_SCAN_LIMIT]:
+        prompt = completion = with_usage = 0
+        for p, c in turns.values_list('prompt_tokens', 'completion_tokens'):
             try:
-                prompt += int((usage or {}).get('prompt_tokens') or 0)
-                completion += int((usage or {}).get('completion_tokens') or 0)
+                pi, ci = int(p or 0), int(c or 0)
             except (TypeError, ValueError):
                 continue
-        return {'prompt': prompt, 'completion': completion}
+            prompt += pi
+            completion += ci
+            if pi or ci:
+                with_usage += 1
+    return {
+        'prompt': prompt,
+        'completion': completion,
+        'total': prompt + completion,
+        'turns_with_usage': with_usage,
+        'coverage_rate': round(with_usage / total_turns, 4) if total_turns else None,
+    }
 
 
 def _tool_failures(turns) -> list[dict]:

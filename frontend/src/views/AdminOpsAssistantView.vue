@@ -119,10 +119,38 @@
                   expired: stats.outcomes.pending_writes?.expired ?? 0,
                 }) }}</span>
               </div>
-            </div>
-          </div>
+</div>
+</div>
 
-          <div class="ops-stats-cols">
+<!-- 第 645 批：模型 token 用量 —— 只统计 provider 返回的 usage，不含金额；
+     规则应答/降级/待确认等未调用模型的轮次不进分子，覆盖轮次用独立分母展示。 -->
+<div v-if="stats.totals.tokens" class="ops-tokens">
+<h4>{{ t('opsAssistant.statsTokensTitle') }}</h4>
+<div class="ops-stats-grid">
+<div class="ops-stat">
+<strong>{{ num(tokenTotal) }}</strong>
+<span>{{ t('opsAssistant.statsTokensTotal') }}</span>
+</div>
+<div class="ops-stat">
+<strong>{{ num(stats.totals.tokens.prompt) }}</strong>
+<span>{{ t('opsAssistant.statsTokensPrompt') }}</span>
+</div>
+<div class="ops-stat">
+<strong>{{ num(stats.totals.tokens.completion) }}</strong>
+<span>{{ t('opsAssistant.statsTokensCompletion') }}</span>
+</div>
+<div class="ops-stat">
+<strong>{{ pct(stats.totals.tokens.coverage_rate) }}</strong>
+<span>{{ t('opsAssistant.statsTokensCoverage', {
+used: stats.totals.tokens.turns_with_usage ?? 0,
+total: stats.totals.turns ?? 0,
+}) }}</span>
+</div>
+</div>
+<p class="ops-tokens-note">{{ t('opsAssistant.statsTokensNote') }}</p>
+</div>
+
+<div class="ops-stats-cols">
             <div>
               <h4>{{ t('opsAssistant.statsIntents') }}</h4>
               <ul v-if="stats.by_intent.length">
@@ -633,7 +661,18 @@ async function loadStats() {
 
 /** 比率 → 百分比；后端在没有数据时给的是 null，这里显示 "—" 而不是 0% */
 function pct(value) {
-  return typeof value === 'number' ? `${Math.round(value * 1000) / 10}%` : '—';
+return typeof value === 'number' ? `${Math.round(value * 1000) / 10}%` : '—';
+}
+
+/* 第 645 批：token 合计（后端已带 total 时直接用；老接口只有 prompt/completion 也能算） */
+const tokenTotal = computed(() => {
+const tk = stats.value.totals?.tokens || {};
+return Number(tk.total ?? ((tk.prompt || 0) + (tk.completion || 0)));
+});
+
+/** 数字千分位；非数字/空值归 0，避免 `undefined` 显示到看板 */
+function num(value) {
+return Number(value || 0).toLocaleString('en-US');
 }
 
 /* ── 第 635 批：外部深链 `?q=...` 预填 / `autorun=1` 自动诊断 ─────────────
@@ -927,6 +966,26 @@ function reset() {
   margin: 0 0 8px;
   font-size: 12.5px;
   color: var(--el-text-color-regular);
+}
+
+/* 第 645 批：模型 token 用量面板 */
+.ops-tokens {
+  margin-top: 14px;
+  padding-top: 10px;
+  border-top: 1px dashed var(--el-border-color-lighter);
+}
+
+.ops-tokens h4 {
+  margin: 0 0 8px;
+  font-size: 12.5px;
+  color: var(--el-text-color-regular);
+}
+
+.ops-tokens-note {
+  margin: 8px 0 0;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--el-text-color-secondary);
 }
 
 .ops-stats-cols h4,

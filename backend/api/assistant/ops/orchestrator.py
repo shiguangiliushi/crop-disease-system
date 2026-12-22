@@ -301,12 +301,23 @@ def _merge_guide(message: str, *, lang: str) -> str:
     return f'{message}\n\n{prompts.action_guide("missing_verb", lang=lang)}'
 
 
+def _usage_from_chat(chat) -> dict:
+    """第 645 批：一次 `llm.chat()` 的 provider 用量 → 落库结构（不估算、不补数）。"""
+    return {
+        'prompt_tokens': int(getattr(chat, 'prompt_tokens', 0) or 0),
+        'completion_tokens': int(getattr(chat, 'completion_tokens', 0) or 0),
+        'latency_ms': int(getattr(chat, 'latency_ms', 0) or 0),
+    }
+
+
 def _run_action(*, user, question: str, history=None, lang: str = 'zh'):
     """判断并执行写操作。
 
-    :returns: `(是否写请求, ToolResult)`。`ok=True` 表示**真的改了库**；
+    :returns: `(是否写请求, ToolResult, usage, model)`。`ok=True` 表示**真的改了库**；
         其余情况（拒绝、参数不合法、目标不存在、模型挂了）都是 `ok=False`，
         且此时**没有任何写入发生**。
+        第 645 批：模型规划写操作时也会产生 token；usage/model 随结果返回并落库
+        （规则直读/拒绝/模型失败没有可记录的 usage 时为 None）。
     """
     hint = intent_mod.detect_action(question)
 
@@ -314,8 +325,8 @@ def _run_action(*, user, question: str, history=None, lang: str = 'zh'):
     if hint is not None and hint.tool is not None:
         validated, error = action_tools.validate(hint.tool, hint.args, question=question)
         if validated is None:
-            return True, _refuse(hint.tool, error)
-        return True, action_tools.execute(validated, user=user)
+            return True, _refuse(hint.tool, error), None, ''
+        return True, action_tools.execute(validated, user=user), None, ''
 
     # ② 句式是命令、但规则没读懂 → 请模型选工具（只这一次调用，不循环）
     if _model_may_plan(question):
@@ -326,30 +337,32 @@ def _run_action(*, user, question: str, history=None, lang: str = 'zh'):
         except LLMError as exc:
             logger.warning('写操作规划调用失败：%s', exc)
             return True, _refuse('', _merge_guide(
-                f'没能解析这条写命令（模型调用失败：{exc}）。', lang=lang))
+                f'没能解析这条写命令（模型调用失败：{exc}）。', lang=lang)), None, ''
 
+        usage = _usage_from_chat(chat)
+        model = str(getattr(chat, 'model', '') or '')
         calls = chat.tool_calls or []
         if not calls:
             # 模型也觉得这不是一条能执行的命令。**不执行任何事**，回引导。
             return True, _refuse('', _merge_guide(
-                '没能从这句话里确定要改哪一条反馈、改成什么。', lang=lang))
+                '没能从这句话里确定要改哪一条反馈、改成什么。', lang=lang)), usage, model
         if len(calls) > 1:
             # 一次要求多个写操作：这是模型没读懂，不是它更聪明。全部拒绝。
-            return True, _refuse('', prompts.action_guide('missing_verb', lang=lang))
+            return True, _refuse('', prompts.action_guide('missing_verb', lang=lang)), usage, model
 
         call = calls[0]
         validated, error = action_tools.validate(call.name, call.arguments, question=question)
         if validated is None:
-            return True, _refuse(call.name, _merge_guide(error, lang=lang))
-        return True, action_tools.execute(validated, user=user)
+            return True, _refuse(call.name, _merge_guide(error, lang=lang)), usage, model
+        return True, action_tools.execute(validated, user=user), usage, model
 
     # ③ 看得出是写请求、但连目标都没说清 → 回一句引导，**什么都不改**
     if hint is not None:
         feedback_id = (hint.args or {}).get('feedback_id')
         return True, _refuse('', prompts.action_guide(
-            hint.reason, lang=lang, feedback_id=feedback_id))
+            hint.reason, lang=lang, feedback_id=feedback_id)), None, ''
 
-    return False, None
+    return False, None, None, ''
 
 
 #: 失败分类 → 降级原因（第 459 批）。
@@ -369,7 +382,8 @@ def _failure_reason(result) -> str:
 
 
 def _action_payload(result: tools.ToolResult, *, user, question: str, started: float,
-                    lang: str = 'zh', source: str = '') -> dict:
+                    lang: str = 'zh', source: str = '',
+                    usage: dict | None = None, model: str = '') -> dict:
     """写操作这一轮的完整返回体（**不经模型**，见模块说明）。"""
     answer = prompts.deterministic_action_answer(result, lang=lang)
     return _respond(
@@ -377,7 +391,8 @@ def _action_payload(result: tools.ToolResult, *, user, question: str, started: f
         results=[result],
         # 成功执行**不算降级**：答案是准确的，只是不经模型（见模块说明）
         degraded=not result.ok, reason='' if result.ok else _failure_reason(result),
-        verified=True, started=started, lang=lang, source=source,
+        verified=True, started=started, usage=usage or {}, model=model,
+        lang=lang, source=source,
     )
 
 
@@ -470,6 +485,8 @@ def _respond(*, user, question: str, answer: str, intents: list[str],
                 verified=verified,
                 latency_ms=latency,
                 usage=payload['usage'],
+                prompt_tokens=int((payload['usage'] or {}).get('prompt_tokens') or 0),
+                completion_tokens=int((payload['usage'] or {}).get('completion_tokens') or 0),
                 model=model,
                 source=normalize_source(source),
             )
@@ -620,6 +637,9 @@ def ask_with_agent(*, user, question: str, history=None, lang: str = 'zh',
     answer = str(outcome.get('answer') or '')
     pending = outcome.get('pending')
     verified = True
+    # 第 645 批：agent 多轮调用的 provider usage / 实际模型（runner 已累加）
+    usage = outcome.get('usage') or {}
+    model = str(outcome.get('model') or '')
 
     # 第 630 批：agent 路径补上与读链路同一套后处理（命令白名单 + 数字校验）。
     # 之前 `verified` 直接写死 True —— 模型说"9 项红"但工具里没有，也会被当成已校验。
@@ -641,13 +661,14 @@ def ask_with_agent(*, user, question: str, history=None, lang: str = 'zh',
             else:
                 return _degrade(user=user, question=question, intents=[AGENT_INTENT],
                                 results=results, reason='verify_failed', started=started,
-                                verified=False, note=note, lang=lang, source=source)
+                                verified=False, note=note, lang=lang, source=source,
+                                usage=usage, model=model)
 
     payload = _respond(
         user=user, question=question, answer=answer,
         intents=[AGENT_INTENT], results=results,
         degraded=bool(reason), reason=reason, verified=verified, started=started, lang=lang,
-        source=source,
+        source=source, usage=usage, model=model,
     )
     if pending:
         # 不可逆写的提议：把 token 交给前端，执行发生在 /confirm/（不经过模型）
@@ -658,12 +679,13 @@ def ask_with_agent(*, user, question: str, history=None, lang: str = 'zh',
 
 def _degrade(*, user, question, intents, results, reason, started, note='',
              verified: bool = True, persist: bool = True, lang: str = 'zh',
-             source: str = '') -> dict:
+             source: str = '', usage: dict | None = None, model: str = '') -> dict:
+    """降级为确定性答案。第 645 批：模型已调用但答案被校验拦下时，仍保留真实 usage。"""
     answer = prompts.deterministic_answer(results, reason=reason, note=note, lang=lang)
     return _respond(
         user=user, question=question, answer=answer, intents=intents, results=results,
         degraded=True, reason=reason, verified=verified,
-        started=started, persist=persist, lang=lang, source=source,
+        started=started, persist=persist, usage=usage, model=model, lang=lang, source=source,
     )
 
 
@@ -714,11 +736,12 @@ def _prepare(*, user, question: str, started: float, lang: str = 'zh', history=N
 
     # ② 写操作（第 423 批）—— **独占这一轮**：命中就不再看读意图、不跑读工具。
     #    理由见模块说明：这一轮的产品是"改没改成"，混进读工具会让答案变成两份结论。
-    is_action, action_result = _run_action(user=user, question=question,
-                                           history=history, lang=lang)
+    is_action, action_result, action_usage, action_model = _run_action(
+        user=user, question=question, history=history, lang=lang)
     if is_action:
         payload = _action_payload(action_result, user=user, question=question,
-                                  started=started, lang=lang, source=source)
+                                  started=started, lang=lang, source=source,
+                                  usage=action_usage, model=action_model)
         return payload, [ACTION_INTENT], [action_result]
 
     # ③ 意图
@@ -808,17 +831,14 @@ def ask(*, user, question: str, history=None, lang: str = 'zh', source: str = ''
         return _degrade(user=user, question=question, intents=intents, results=results,
                         reason=reason, started=started, lang=lang, source=source)
 
+    # 第 645 批：模型已经调用，无论答案是否被校验拦下，provider usage 都要落库
+    usage = _usage_from_chat(chat)
     answer, degraded, reason, verified, note = _postprocess(chat.text, results, intents, lang)
     if degraded:
         return _degrade(user=user, question=question, intents=intents, results=results,
                         reason=reason, started=started, verified=verified, note=note, lang=lang,
-                        source=source)
+                        source=source, usage=usage, model=chat.model)
 
-    usage = {
-        'prompt_tokens': chat.prompt_tokens,
-        'completion_tokens': chat.completion_tokens,
-        'latency_ms': chat.latency_ms,
-    }
     return _respond(
         user=user, question=question, answer=answer, intents=intents, results=results,
         degraded=False, reason='', verified=verified, started=started,
@@ -933,6 +953,8 @@ def ask_stream(*, user, question: str, history=None, lang: str = 'zh', source: s
     chunks: list[str] = []
     model = ''
     usage = {'prompt_tokens': 0, 'completion_tokens': 0, 'latency_ms': 0}
+    # 第 645 批：即使 provider 最后事件没带 latency_ms，也用本次流式调用耗时兜底（>0）
+    stream_started = time.time()
 
     try:
         # temperature=0（理由见 ask()：复述数据，不要发挥）
@@ -963,11 +985,16 @@ def ask_stream(*, user, question: str, history=None, lang: str = 'zh', source: s
         yield _sse('done', _done({**payload, 'answer': payload.get('answer') or ''}))
         return
 
+    if usage['latency_ms'] <= 0:
+        # 已完成一次模型调用：按至少 1ms 记（本地桩/极快端点四舍五入为 0 时，
+        # 0 会被看成"没调模型"）；真实请求通常远大于 1ms。
+        usage['latency_ms'] = max(1, int((time.time() - stream_started) * 1000))
+
     answer, degraded, reason, verified, note = _postprocess(''.join(chunks), results, intents, lang)
     if degraded:
         payload = _degrade(user=user, question=question, intents=intents, results=results,
                            reason=reason, started=started, verified=verified, note=note, lang=lang,
-                           source=source)
+                           source=source, usage=usage, model=model)
     else:
         payload = _respond(
             user=user, question=question, answer=answer, intents=intents, results=results,

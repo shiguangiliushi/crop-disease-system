@@ -57,6 +57,10 @@ class OpsAssistantTurn(models.Model):
     verified = models.BooleanField('数字已校验', default=True)
     latency_ms = models.PositiveIntegerField('耗时（毫秒）', default=0)
     usage = models.JSONField('token 用量', default=dict, blank=True)
+    #: 第 645 批：从 usage 冗余出的整数字段，供 SQL 聚合与覆盖率统计使用；
+    #: 避免 SQLite 上 JSON 聚合退化后只能扫描最近 500 条、以及数据量上涨后的性能问题。
+    prompt_tokens = models.PositiveIntegerField('输入 token', default=0)
+    completion_tokens = models.PositiveIntegerField('输出 token', default=0)
     model = models.CharField('实际使用的模型', max_length=60, blank=True, default='')
     #: 第 460 批：管理员的"有用 / 没用"判定（与农户侧 `AssistantMessage.verdict`
     #: 同一套取值，便于将来合并统计）。**只记判定，不回写答案**。
@@ -82,6 +86,27 @@ class OpsAssistantTurn(models.Model):
 
     def __str__(self):
         return f'{self.intent or "?"} · {(self.question or "")[:20]}'
+
+    def save(self, *args, **kwargs):
+        """第 645 批：写入时把 usage 里的 token 同步到整数列（两条口径保持一致）。
+
+        `usage` 仍是唯一事实来源（保留 latency_ms / model_calls 等扩展字段）；
+        整数列只做聚合冗余。调用方显式只更新其它字段（如 verdict）时，不会改动 token 列。
+        """
+        usage = self.usage if isinstance(self.usage, dict) else {}
+        if 'prompt_tokens' in usage or 'completion_tokens' in usage:
+            try:
+                self.prompt_tokens = max(0, int(usage.get('prompt_tokens') or 0))
+                self.completion_tokens = max(0, int(usage.get('completion_tokens') or 0))
+            except (TypeError, ValueError):
+                pass
+        update_fields = kwargs.get('update_fields')
+        if update_fields is not None:
+            fields = set(update_fields)
+            if fields & {'usage', 'prompt_tokens', 'completion_tokens'}:
+                fields.update({'prompt_tokens', 'completion_tokens'})
+            kwargs['update_fields'] = list(fields)
+        super().save(*args, **kwargs)
 
 
 class OpsPendingWrite(models.Model):

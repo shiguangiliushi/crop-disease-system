@@ -313,8 +313,9 @@ def chat_stream(messages: list[dict], *, max_tokens: int | None = None,
                 temperature: float = 0.2, timeout: float | None = None):
     """流式调用：逐段 yield SSE 事件字典。
 
-    事件种类：`{"text": ...}`（正文增量）/ `{"usage": ...}` / 
-    `{"model": ..., "finish_reason": ...}`（**最后一个事件**，第 204 批补 `finish_reason`）。
+事件种类：`{"text": ...}`（正文增量）/ `{"usage": ...}` /
+`{"model": ..., "finish_reason": ..., "latency_ms": ...}`（**最后一个事件**，第 204 批补
+`finish_reason`；第 645 批补本次流式调用的 `latency_ms`，与 `chat()` 的 `ChatResult.latency_ms` 同口径）。
 
     `finish_reason == 'length'` 表示**被 max_tokens 截断** —— 上层据此如实告知用户，
     否则界面上就是"半句话 + 看起来答完了"。
@@ -356,6 +357,8 @@ def chat_stream(messages: list[dict], *, max_tokens: int | None = None,
         'Authorization': f'Bearer {_cfg("LLM_API_KEY", "")}',
         'Accept': 'text/event-stream',
     }
+    # 第 645 批：流式调用耗时（与 `chat()` 的 latency_ms 同口径：从发请求到流结束）
+    started = time.time()
 
     try:
         resp = requests.post(_endpoint(), json=payload, headers=headers,
@@ -420,7 +423,11 @@ def chat_stream(messages: list[dict], *, max_tokens: int | None = None,
 
     if actual_model and actual_model != configured:
         logger.warning('LLM 配置模型 %s，实际落到 %s（端点侧重定向）', configured, actual_model)
-    yield {'model': actual_model or configured, 'finish_reason': finish_reason}
+    yield {
+        'model': actual_model or configured,
+        'finish_reason': finish_reason,
+        'latency_ms': int((time.time() - started) * 1000),
+    }
 
 
 def probe() -> dict:

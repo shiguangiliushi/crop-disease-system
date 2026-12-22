@@ -26,6 +26,7 @@ import { describe, expect, it } from 'vitest';
 const HERE = dirname(fileURLToPath(import.meta.url));
 const SOURCE = readFileSync(resolve(HERE, '../AdminOpsAssistantView.vue'), 'utf8');
 const STORE = readFileSync(resolve(HERE, '../../stores/opsAssistant.js'), 'utf8');
+const MESSAGES = readFileSync(resolve(HERE, '../../i18n/messages.js'), 'utf8');
 
 describe('系统助手页签的回答渲染', () => {
   it('用共用的受控解析器，而不是把回答直出', () => {
@@ -63,6 +64,34 @@ describe('系统助手：命令行按代码渲染（第 631 批）', () => {
   it('整条复制走 toPlainText：去掉围栏/反引号/**，命令与缩进保留', () => {
     expect(SOURCE).toContain('navigator.clipboard.writeText(toPlainText(String(turn.answer || \'\')))');
     expect(SOURCE).not.toContain('navigator.clipboard.writeText(String(turn.answer');
+  });
+});
+
+describe('系统助手：token 用量面板（第 645 批）', () => {
+  it('看板展示 token 合计/输入/输出/有模型用量轮次，以及口径说明', () => {
+    expect(SOURCE).toContain('class="ops-tokens"');
+    expect(SOURCE).toContain("t('opsAssistant.statsTokensTitle')");
+    expect(SOURCE).toContain('num(tokenTotal)');
+    expect(SOURCE).toContain('num(stats.totals.tokens.prompt)');
+    expect(SOURCE).toContain('num(stats.totals.tokens.completion)');
+    expect(SOURCE).toContain("t('opsAssistant.statsTokensCoverage'");
+    expect(SOURCE).toContain('stats.totals.tokens.coverage_rate');
+    expect(SOURCE).toContain("t('opsAssistant.statsTokensNote')");
+    // 合计优先用后端 total；老接口只有 prompt/completion 时兜底相加
+    expect(SOURCE).toContain('Number(tk.total ?? ((tk.prompt || 0) + (tk.completion || 0)))');
+  });
+
+  it('口径明确：仅模型调用、不含金额；写操作规划/Agent 已汇总；中英成对', () => {
+    for (const key of [
+      'statsTokensTitle', 'statsTokensTotal', 'statsTokensPrompt',
+      'statsTokensCompletion', 'statsTokensCoverage', 'statsTokensNote',
+    ]) {
+      expect(MESSAGES.match(new RegExp(`\\b${key}:`, 'g'))?.length).toBeGreaterThanOrEqual(2);
+    }
+    expect(MESSAGES).toContain("statsTokensTitle: '模型 token 用量（仅模型调用，不含金额）'");
+    expect(MESSAGES).toContain("statsTokensTitle: 'Model token usage (model calls only; no cost)'");
+    expect(MESSAGES).toContain('写操作规划与 Agent 多轮调用已汇总；不换算金额。');
+    expect(MESSAGES).toContain('Write-action planning and multi-step agent calls are included. No monetary estimate.');
   });
 });
 

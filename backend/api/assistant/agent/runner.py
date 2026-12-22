@@ -101,12 +101,16 @@ def run_agent(*, question: str, user=None, lang: str = 'zh', history=None,
         return _fail(thread_id, '抱歉，模型暂时不可用，这条问题没能查成。可以稍后再问，或者换个说法。',
                      degraded='model_unavailable')
 
+    usage, model = _aggregate_usage(result)
     base = {
         'thread_id': thread_id,
         'interrupted': False,
         'steps': int(result.get('steps') or 0),
         'events': _events(result),
         'results': list(result.get('results') or []),
+        # 第 645 批：多轮模型调用的 provider usage 汇总（不再丢弃成 {}）
+        'usage': usage,
+        'model': model,
     }
 
     pending = result.get('pending')
@@ -145,6 +149,45 @@ def _events(result) -> list:
     ]
 
 
+def _aggregate_usage(result) -> tuple[dict, str]:
+    """第 645 批：把图里每轮 AIMessage 的 provider usage 累加（不估算、不写死）。
+
+    `DjangoLLM._generate()` 已把 `llm.chat()` 返回的
+    `usage_metadata={input_tokens, output_tokens, total_tokens}` 与
+    `response_metadata={model, latency_ms}` 放在每条 AIMessage 上；
+    LangGraph 的 `add_messages` 会把每轮 AIMessage 都留在最终 `messages` 里。
+    这里只做求和：provider 没返回 usage 的轮次贡献 0（`model_calls` 仍计数）。
+    """
+    prompt = completion = latency = calls = 0
+    model = ''
+    for message in (result.get('messages') or []):
+        if getattr(message, 'type', '') != 'ai' and not hasattr(message, 'usage_metadata'):
+            continue
+        calls += 1
+        usage_meta = getattr(message, 'usage_metadata', None) or {}
+        response_meta = getattr(message, 'response_metadata', None) or {}
+        if isinstance(usage_meta, dict):
+            try:
+                prompt += int(usage_meta.get('input_tokens') or 0)
+                completion += int(usage_meta.get('output_tokens') or 0)
+            except (TypeError, ValueError):
+                pass
+        if isinstance(response_meta, dict):
+            try:
+                latency += int(response_meta.get('latency_ms') or 0)
+            except (TypeError, ValueError):
+                pass
+            model = str(response_meta.get('model') or model)
+    if calls == 0:
+        return {}, ''
+    return {
+        'prompt_tokens': prompt,
+        'completion_tokens': completion,
+        'latency_ms': latency,
+        'model_calls': calls,
+    }, model
+
+
 def _fail(thread_id: str, answer: str, *, degraded: str) -> dict:
     return {
         'thread_id': thread_id,
@@ -156,6 +199,8 @@ def _fail(thread_id: str, answer: str, *, degraded: str) -> dict:
         'results': [],
         'steps': 0,
         'events': [],
+        'usage': {},
+        'model': '',
     }
 
 
